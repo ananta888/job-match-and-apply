@@ -415,6 +415,18 @@
           @if (cvImport) { <button class="secondary" type="button" (click)="reloadCvImport()" [disabled]="cvBusy">↻ Aktuelle Revision laden</button> }
         </section>
 
+        @if (profileSetup === undefined) {
+          <div class="info-box" role="status" data-testid="cv-profile-check">Der Profilstatus wird geprüft … Der Upload bleibt bis zur Antwort gesperrt.</div>
+        } @else if (!cvProfileReady()) {
+          <div class="warning-box" data-testid="cv-profile-required">
+            <strong>Vor dem Lebenslauf-Import fehlt dein Profil</strong>
+            <p>Der Import speichert erkannte Fakten in deinem Kandidatenprofil. Lege zuerst die leeren Profilvorlagen an — oder öffne „Profil & Identität", um Bewerbungsprofil und Stil einzurichten.</p>
+            <label class="explicit-confirmation"><input data-testid="cv-profile-init-confirmation" type="checkbox" [(ngModel)]="profileSetupConfirmed"><span>Leere Kandidaten- und Stilprofilvorlagen lokal anlegen.</span></label>
+            <button class="primary compact" data-testid="cv-profile-init" type="button" (click)="initializeApplicationProfiles()" [disabled]="busy || !profileSetupConfirmed">Profilvorlagen anlegen</button>
+            <button class="secondary compact" type="button" (click)="select('identity')">Profil & Identität öffnen</button>
+          </div>
+        }
+
         <nav class="cv-step-navigation panel" aria-label="Lebenslauf-Schritte">
           <ol>
             @for (step of cvSteps; track step.id) {
@@ -427,6 +439,7 @@
             }
           </ol>
         </nav>
+        @if (!cvImport) { <p class="field-help" data-testid="cv-step-hint">Schritt 2 wird nach einem erfolgreichen Import automatisch freigeschaltet.</p> }
 
         <div class="cv-live-region" aria-live="polite" aria-atomic="true">
           @if (cvBusy) { <p role="status">Der Lebenslauf wird verarbeitet …</p> }
@@ -439,7 +452,8 @@
             <div class="cv-step-heading"><span class="cv-step-number">01</span><div><span class="kicker">QUELLDOKUMENT</span><h2 id="cv-step-heading-1" tabindex="-1">Lebenslauf sicher importieren</h2><p>Die Datei wird lokal extrahiert. Der Upload wird danach gelöscht; nur normalisierte, zunächst ungeprüfte Fakten bleiben erhalten.</p></div></div>
             <fieldset class="cv-upload-fieldset"><legend>Datei auswählen</legend>
               <label for="cv-import-file">PDF, Word/DOCX, LibreOffice/ODT oder HTML · maximal 10 MiB</label>
-              <input id="cv-import-file" data-testid="cv-file-input" type="file" accept=".pdf,.docx,.odt,.html,.htm" (change)="importCvFile($event)" [disabled]="cvBusy">
+              <input id="cv-import-file" data-testid="cv-file-input" type="file" accept=".pdf,.docx,.odt,.html,.htm" (change)="importCvFile($event)" [disabled]="cvBusy || !cvProfileReady()">
+              @if (!cvProfileReady()) { <p class="field-help">Der Upload ist gesperrt, bis ein Kandidatenprofil angelegt ist.</p> }
               <p class="field-help">Makrohaltige, verschlüsselte, zu große oder nicht zum Dateityp passende Dokumente lehnt der Server ab.</p>
             </fieldset>
             @if (cvImportInventory.length) {

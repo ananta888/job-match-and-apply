@@ -74,18 +74,27 @@ export class CvFactsEditorComponent {
   addValues: Record<string, string> = {};
   addCustomField = '';
 
+  /** Rejected facts are collapsed into their own restore block below. */
+  get activeFacts(): CvFact[] {
+    return this.facts.filter((fact) => fact.decision !== 'rejected');
+  }
+
+  rejectedFacts(): CvFact[] {
+    return this.facts.filter((fact) => fact.decision === 'rejected');
+  }
+
   get sections(): Array<{ id: CvFactCategory; label: string; kind: 'card' | 'chips' | 'fields'; records: CvFactRecordView[] }> {
-    const records = groupCvFactRecords(this.facts);
+    const records = groupCvFactRecords(this.activeFacts);
     return CV_FACT_VIEW_SECTIONS
       .map((section) => ({ ...section, records: records.filter((record) => record.category === section.id && !cvFactGroupIsRaw(record)) }));
   }
 
   structuredRecords(): CvFactRecordView[] {
-    return groupCvFactRecords(this.facts).filter((record) => !cvFactGroupIsRaw(record));
+    return groupCvFactRecords(this.activeFacts).filter((record) => !cvFactGroupIsRaw(record));
   }
 
   rawRecords(): CvFactRecordView[] {
-    return groupCvFactRecords(this.facts).filter((record) => cvFactGroupIsRaw(record));
+    return groupCvFactRecords(this.activeFacts).filter((record) => cvFactGroupIsRaw(record));
   }
 
   label(fact: CvFact): string {
@@ -150,7 +159,7 @@ export class CvFactsEditorComponent {
 
   chipGroups(category: CvFactCategory): Array<{ group: string; records: CvFactRecordView[] }> {
     const groups = new Map<string, CvFactRecordView[]>();
-    for (const record of groupCvFactRecords(this.facts).filter((item) => item.category === category)) {
+    for (const record of groupCvFactRecords(this.activeFacts).filter((item) => item.category === category)) {
       const group = record.facts.find((fact) => fact.field === 'category')?.value || '';
       groups.set(group, [...(groups.get(group) ?? []), record]);
     }

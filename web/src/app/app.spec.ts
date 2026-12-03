@@ -2590,6 +2590,40 @@ describe('App', () => {
     fixture.destroy();
   });
 
+  it('blocks the CV upload without a candidate profile and explains what to do', async () => {
+    apiMock['applicationPipelineSetup'].mockReturnValue(of({
+      contract: 'application-profile-setup', contractVersion: '1.0',
+      candidateProfile: 'missing', styleProfile: 'missing', initialized: false,
+      containsCandidateFacts: false, note: 'Profile fehlen.'
+    }));
+    apiMock['importCv'] = vi.fn();
+    const fixture = TestBed.createComponent(App); fixture.detectChanges(); await fixture.whenStable();
+    const component = fixture.componentInstance;
+    component.select('cv'); fixture.detectChanges(); await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('[data-testid="cv-profile-required"]')).toBeTruthy();
+    expect(element.querySelector<HTMLInputElement>('[data-testid="cv-file-input"]')?.disabled).toBe(true);
+    expect(element.querySelector('[data-testid="cv-step-hint"]')?.textContent).toContain('Schritt 2');
+    fixture.destroy();
+  });
+
+  it('moves rejected facts into the collapsed restore block after a correction', async () => {
+    const record = cvImportFixture(['pending', 'rejected']);
+    const fixture = TestBed.createComponent(App); fixture.detectChanges(); await fixture.whenStable();
+    const component = fixture.componentInstance;
+    (component as unknown as { applyCvImport(value: CvImportRecord): void }).applyCvImport(record);
+    component.select('cv'); fixture.detectChanges(); await fixture.whenStable();
+    component.selectCvStep(2); fixture.detectChanges(); await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+    const rejectedBlock = element.querySelector('[data-testid="cv-rejected-facts"]');
+    expect(rejectedBlock).toBeTruthy();
+    expect(rejectedBlock?.textContent).toContain('Verworfene Angaben');
+    // The rejected fact no longer appears in the active station list.
+    const activeValues = [...element.querySelectorAll('.cv-facts-editor__section .cv-fact')].map((node) => node.textContent ?? '');
+    expect(activeValues.some((text) => text.includes('2022–2026'))).toBe(false);
+    fixture.destroy();
+  });
+
   it('keeps an incognito agent proposal inspectable but blocks HTML creation and download', async () => {
     const adopted = adoptedCvImportFixture();
     const incognitoCase: ApplicationCase = {

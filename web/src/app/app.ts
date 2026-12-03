@@ -460,6 +460,7 @@ export class App implements OnInit, OnDestroy {
 
   loadCvStudio(): void {
     if (!this.agentConfigProfile) this.loadAgentConfigProfile();
+    this.loadProfileSetup();
     this.loadCvImportInventory();
     this.loadApplicationCases();
     this.loadApplicationStyleProfile();
@@ -3984,6 +3985,11 @@ export class App implements OnInit, OnDestroy {
     this.cvAiBusy = false; this.cvAiError = this.message(error); this.cvAiNotice = ''; this.refreshView();
   }
 
+  /** The CV import stores facts through the local candidate profile, so it must exist first. */
+  cvProfileReady(): boolean {
+    return this.profileSetup?.initialized === true;
+  }
+
   cvStepAvailable(step: CvStudioStep): boolean {
     if (step === 1) return true;
     if (!this.cvImport) return false;
@@ -4197,6 +4203,10 @@ export class App implements OnInit, OnDestroy {
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
+    if (!this.cvProfileReady()) {
+      this.cvError = 'Vor dem Lebenslauf-Import wird ein vorhandenes Kandidatenprofil benötigt. Lege zuerst die Profilvorlagen an oder bearbeite dein Profil unter „Profil & Identität".';
+      this.refreshView(); return;
+    }
     const mimeType = this.cvMimeType(file.name);
     if (!mimeType) {
       this.cvError = 'Erlaubt sind ausschließlich PDF, DOCX, ODT, HTML und HTM.';

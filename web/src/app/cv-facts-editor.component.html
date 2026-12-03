@@ -217,6 +217,19 @@
     }
   </details>
 }
+@if (rejectedFacts().length) {
+  <details class="cv-raw-facts" data-testid="cv-rejected-facts">
+    <summary>Verworfene Angaben ({{ rejectedFacts().length }})</summary>
+    <p class="field-help">Diese Angaben werden nicht verwendet. Prüfe sie und bestätige sie erneut, wenn sie doch stimmen.</p>
+    @for (fact of rejectedFacts(); track fact.id) {
+      <div class="cv-fact cv-facts-editor__row" data-decision="rejected">
+        <span class="cv-facts-editor__label">{{ label(fact) }}</span>
+        <span class="cv-facts-editor__value">@if (masked(fact)) { •••••••• } @else { {{ fact.value }} }</span>
+        <span class="cv-facts-editor__actions"><button class="secondary compact" type="button" [disabled]="busy" (click)="decide(fact, 'confirm')">Bestätigen</button></span>
+      </div>
+    }
+  </details>
+}
 @if (rawRecords().length) {
   <details class="cv-raw-facts" data-testid="cv-raw-facts">
     <summary>Weitere Rohangaben ({{ rawRecords().length }} {{ rawRecords().length === 1 ? 'Gruppe' : 'Gruppen' }})</summary>

@@ -201,6 +201,44 @@ describe('OpenRouterHttpAgentAdapter', () => {
     await expect(broken.checkModel('deepseek/deepseek-v4.1-flash')).resolves.toMatchObject({ exists: false, reasoningSupported: null });
   });
 
+  it('uses a configured OpenAI-compatible base URL and appends the completion path once', async () => {
+    const calls: string[] = [];
+    const fetchImpl = (async (url: string | URL | Request) => {
+      calls.push(String(url));
+      return jsonResponse({ choices: [{ message: { content: FINAL_HTML } }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } });
+    }) as typeof fetch;
+    const make = (baseUrl: string | undefined) => new OpenRouterHttpAgentAdapter({
+      fetchImpl,
+      credentialEnv: () => ({ OPENROUTER_API_KEY: 'sk-test' }),
+      endpointProvider: async () => baseUrl,
+    });
+    const run = async (baseUrl: string | undefined) => {
+      calls.length = 0;
+      const provider = make(baseUrl);
+      const handle = await provider.start({
+        runId: 'run-endpoint-1',
+        installation: { provider: 'openrouter', runtimeTarget: 'linux', executable: 'x', version: 'v', support: 'supported' },
+        request: { provider: 'openrouter', task: 'Test', workspaceRoot: '/w', runtimeTarget: 'linux', sandbox: 'read-only', network: 'disabled', approvalMode: 'deny', metadata: { outputRefs: ['final_html'] } },
+        emit: async () => undefined,
+      });
+      expect((await handle.completion).state).toBe('succeeded');
+      return calls[0];
+    };
+    expect(await run('https://api.deepseek.com')).toBe('https://api.deepseek.com/chat/completions');
+    expect(await run('https://api.deepseek.com/')).toBe('https://api.deepseek.com/chat/completions');
+    expect(await run('https://openrouter.ai/api/v1')).toBe('https://openrouter.ai/api/v1/chat/completions');
+    expect(await run('https://example.com/v1/chat/completions')).toBe('https://example.com/v1/chat/completions');
+    // Invalid configuration fails closed with a provider error, never a silent default.
+    const broken = make('http://insecure.example.com');
+    const handle = await broken.start({
+      runId: 'run-endpoint-2',
+      installation: { provider: 'openrouter', runtimeTarget: 'linux', executable: 'x', version: 'v', support: 'supported' },
+      request: { provider: 'openrouter', task: 'Test', workspaceRoot: '/w', runtimeTarget: 'linux', sandbox: 'read-only', network: 'disabled', approvalMode: 'deny', metadata: { outputRefs: ['final_html'] } },
+      emit: async () => undefined,
+    });
+    expect((await handle.completion).state).toBe('failed');
+  });
+
   it('keeps the output and evidence contracts strict where they matter', () => {
     expect(openrouterOutputProblem('plain text', [])).toBeNull();
     expect(openrouterOutputProblem('plain text', ['final_html'])).toContain('HTML5');

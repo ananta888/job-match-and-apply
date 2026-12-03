@@ -33,7 +33,8 @@ const agentConfigProfileFixture: AgentConfigProfileView = {
     providers: [
       { provider: 'codex', enabled: true, runtimeTarget: 'windows', sandbox: 'read-only', network: 'disabled', approvalMode: 'explicit' },
       { provider: 'codex-exec', enabled: true, runtimeTarget: 'windows', sandbox: 'read-only', network: 'disabled', approvalMode: 'explicit' },
-      { provider: 'opencode', enabled: true, runtimeTarget: 'wsl', sandbox: 'read-only', network: 'disabled', approvalMode: 'deny' }
+      { provider: 'opencode', enabled: true, runtimeTarget: 'wsl', sandbox: 'read-only', network: 'disabled', approvalMode: 'deny' },
+      { provider: 'openrouter', enabled: true, runtimeTarget: 'linux', sandbox: 'read-only', network: 'disabled', approvalMode: 'deny' }
     ],
     budgets: { warningAtPercent: 80, maxTotalTokens: 100_000, maxToolCalls: 100, maxRunDurationMs: 1_800_000 },
     features: { codexAppServerExperimental: false, multiAgentExperimental: true, realtimeWebSocketExperimental: false, rawProviderLogs: false }
@@ -2621,6 +2622,22 @@ describe('App', () => {
     // The rejected fact no longer appears in the active station list.
     const activeValues = [...element.querySelectorAll('.cv-facts-editor__section .cv-fact')].map((node) => node.textContent ?? '');
     expect(activeValues.some((text) => text.includes('2022–2026'))).toBe(false);
+    fixture.destroy();
+  });
+
+  it('lets the openrouter provider use a custom base URL and offers current model presets', async () => {
+    const fixture = TestBed.createComponent(App); fixture.detectChanges(); await fixture.whenStable();
+    const component = fixture.componentInstance;
+    component.select('agents'); fixture.detectChanges(); await fixture.whenStable();
+    const profile = component.agentConfigProfileDraft!;
+    const openrouter = profile.providers.find((provider) => provider.provider === 'openrouter')!;
+    component.setAgentConfigProviderBaseUrl(openrouter, 'https://api.deepseek.com ');
+    expect(openrouter.baseUrl).toBe('https://api.deepseek.com');
+    expect(component.openRouterModelPresets).toContain('deepseek/deepseek-v4.1-flash-1017');
+    expect(component.openRouterModelPresets).toContain('xiaomi/mimo-v2.6-pro');
+    expect(component.openRouterBaseUrlPresets).toContain('https://openrouter.ai/api/v1');
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('[data-testid="agent-config-base-url"]')).toBeTruthy();
     fixture.destroy();
   });
 

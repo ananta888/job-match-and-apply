@@ -1089,9 +1089,18 @@
                       @if (provider.runtimeTarget === 'wsl') { <label>WSL-Distribution (optional)@if ((agentWslDistributions?.distributions?.length ?? 0) > 0) { <select [ngModel]="provider.wslDistribution ?? ''" (ngModelChange)="setAgentConfigWslDistribution(provider, $event || undefined)"><option value="">Automatisch (keine Angabe)</option>@for (distribution of agentWslDistributions?.distributions ?? []; track distribution.name) { <option [value]="distribution.name">{{ agentWslDistributionLabel(distribution) }}</option> }</select> } @else { <input [ngModel]="provider.wslDistribution" (ngModelChange)="setAgentConfigWslDistribution(provider, $event)" maxlength="128" pattern="[A-Za-z0-9][A-Za-z0-9._-]*" placeholder="Ubuntu-24.04"> }@if (agentWslDistributions?.note; as wslNote) { <small class="agent-config-contract-note">{{ wslNote }}</small> }</label> }
                       <label>Sandbox<select [ngModel]="provider.sandbox" (ngModelChange)="provider.sandbox = $event; invalidateAgentConfigConfirmation()"><option value="read-only">Nur lesen</option><option value="workspace-write">Workspace schreiben</option></select></label>
                       <label>Approval<select [ngModel]="provider.approvalMode" (ngModelChange)="provider.approvalMode = $event; invalidateAgentConfigConfirmation()"><option value="deny">Deny-by-default</option><option value="explicit">Explizite Freigabe</option></select></label>
+                      @if (provider.provider === 'openrouter') {
+                        <label>Basis-URL (optional)
+                          <input data-testid="agent-config-base-url" [ngModel]="provider.baseUrl ?? ''" (ngModelChange)="setAgentConfigProviderBaseUrl(provider, $event)" list="agent-base-url-presets" maxlength="512" autocomplete="off" spellcheck="false" placeholder="https://openrouter.ai/api/v1">
+                          <small class="agent-config-model-hint">Leer = eingebaute OpenRouter-Basis. Jede OpenAI-kompatible https-Basis (z. B. DeepSeek, Moonshot, Qwen, Mistral) ist möglich; der Schlüssel bleibt im sicheren Serverspeicher.</small>
+                        </label>
+                        <datalist id="agent-base-url-presets">
+                          @for (preset of openRouterBaseUrlPresets; track preset) { <option [value]="preset"></option> }
+                        </datalist>
+                      }
                       <label class="agent-config-model">Modell
                         <span class="agent-config-model-input">
-                          <input [ngModel]="provider.model" (ngModelChange)="setAgentConfigProviderModel(provider, $event)" [attr.list]="'models-' + provider.provider + '-' + provider.runtimeTarget" maxlength="192" placeholder="Providerstandard" autocomplete="off">
+                          <input [ngModel]="provider.model" (ngModelChange)="setAgentConfigProviderModel(provider, $event)" [attr.list]="provider.provider === 'openrouter' ? 'agent-model-presets-openrouter' : 'models-' + provider.provider + '-' + provider.runtimeTarget" maxlength="192" placeholder="Providerstandard" autocomplete="off">
                           <button type="button" (click)="loadProviderModels(provider)" [disabled]="agentModelCatalogBusy[modelCatalogKey(provider)]">{{ agentModelCatalogBusy[modelCatalogKey(provider)] ? 'Lade…' : 'Modelle laden' }}</button>
                         </span>
                         @if (providerModelCatalog(provider); as catalog) {
@@ -1111,6 +1120,12 @@
                           <small class="agent-config-model-hint error">{{ agentModelCatalogError[modelCatalogKey(provider)] }}</small>
                         } @else {
                           <small class="agent-config-model-hint">Frei eingeben oder „Modelle laden" für Vorschläge aus dem Tool.</small>
+                        }
+                        @if (provider.provider === 'openrouter') {
+                          <datalist id="agent-model-presets-openrouter">
+                            @for (preset of openRouterModelPresets; track preset) { <option [value]="preset"></option> }
+                          </datalist>
+                          <small class="agent-config-model-hint">Vorschläge aus dem aktuellen OpenRouter-Katalog (DeepSeek, MiMo, Qwen, Mistral, Kimi, GLM, MiniMax) — der Anbieter ergibt sich aus der Basis-URL. Bei nativen Basen gelten deren Modellnamen (z. B. deepseek-chat).</small>
                         }
                       </label>
                     </div>

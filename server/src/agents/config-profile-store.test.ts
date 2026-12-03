@@ -34,6 +34,22 @@ describe('AgentConfigProfileStore', () => {
     expect(before).not.toContain('CONFIG-CANARY');
   });
 
+  it('accepts a safe https base URL and rejects insecure or credential-bearing ones', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'agent-config-baseurl-'));
+    const store = new AgentConfigProfileStore(root);
+    const safe = await store.reset(new Date('2026-08-14T00:00:00Z'));
+    const openrouter = { ...safe.providers.find((provider) => provider.provider === 'openrouter')!, baseUrl: 'https://api.deepseek.com' };
+    const providers = safe.providers.map((provider) => provider.provider === 'openrouter' ? openrouter : provider);
+    const saved = await store.save({ ...safe, providers });
+    expect(saved.providers.find((provider) => provider.provider === 'openrouter')?.baseUrl).toBe('https://api.deepseek.com');
+    await expect(store.save({ ...safe, providers: safe.providers.map((provider) => provider.provider === 'openrouter' ? { ...openrouter, baseUrl: 'http://insecure.example.com' } : provider) }))
+      .rejects.toThrow('agent_config_provider_invalid');
+    await expect(store.save({ ...safe, providers: safe.providers.map((provider) => provider.provider === 'openrouter' ? { ...openrouter, baseUrl: 'https://user:pass@example.com' } : provider) }))
+      .rejects.toThrow('agent_config_provider_invalid');
+    await expect(store.save({ ...safe, providers: safe.providers.map((provider) => provider.provider === 'openrouter' ? { ...openrouter, baseUrl: 'https://example.com/v1?x=1' } : provider) }))
+      .rejects.toThrow('agent_config_provider_invalid');
+  });
+
   it('falls back to last-known-good after primary corruption without accepting it', async () => {
     const root = await mkdtemp(join(tmpdir(), 'agent-config-'));
     const store = new AgentConfigProfileStore(root);

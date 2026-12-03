@@ -771,6 +771,8 @@ export interface AgentProviderConfigProfile {
   network: 'disabled' | 'restricted';
   approvalMode: 'deny' | 'explicit';
   model?: string;
+  /** Optional OpenAI-compatible base URL (https only); empty = built-in default. */
+  baseUrl?: string;
   reasoning?: CareerReasoning;
   roleSettings?: Partial<Record<CareerNodeId, CareerRoleSetting>>;
 }

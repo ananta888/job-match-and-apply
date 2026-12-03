@@ -16,6 +16,8 @@ export interface AgentProviderProfile {
   network: 'disabled' | 'restricted';
   approvalMode: 'deny' | 'explicit';
   model?: string;
+  /** Optional OpenAI-compatible base URL (https only); empty means the built-in default. */
+  baseUrl?: string;
   reasoning?: CareerReasoning;
   roleSettings?: CareerRoleSettings;
 }
@@ -94,7 +96,7 @@ function optionalCostLimit(value: unknown): AgentConfigProfile['budgets']['maxCo
 function validateProvider(value: unknown): AgentProviderProfile {
   if (!value || typeof value !== 'object') throw new Error('agent_config_provider_invalid');
   const input = value as Record<string, unknown>;
-  assertExactKeys(input, ['provider', 'enabled', 'runtimeTarget', 'wslDistribution', 'sandbox', 'network', 'approvalMode', 'model', 'reasoning', 'roleSettings'], 'agent_config_provider_unknown_field');
+  assertExactKeys(input, ['provider', 'enabled', 'runtimeTarget', 'wslDistribution', 'sandbox', 'network', 'approvalMode', 'model', 'baseUrl', 'reasoning', 'roleSettings'], 'agent_config_provider_unknown_field');
   if (typeof input.provider !== 'string' || !SAFE_ID.test(input.provider) || typeof input.enabled !== 'boolean'
     || !['windows', 'wsl', 'linux', 'darwin'].includes(String(input.runtimeTarget))
     || !['read-only', 'workspace-write'].includes(String(input.sandbox))
@@ -106,6 +108,17 @@ function validateProvider(value: unknown): AgentProviderProfile {
   // are storable; this matches the runner's own model-argument charset.
   if (input.model !== undefined && (typeof input.model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,191}$/.test(input.model))) {
     throw new Error('agent_config_provider_invalid');
+  }
+  if (input.baseUrl !== undefined) {
+    if (typeof input.baseUrl !== 'string') throw new Error('agent_config_provider_invalid');
+    const baseUrl = input.baseUrl.trim();
+    // https only, host without userinfo, optional path; no query/fragment.
+    if (!baseUrl || baseUrl.length > 512
+      || !/^https:\/\/[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::\d{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%\/-]*)?$/.test(baseUrl)
+      || /[?#]/.test(baseUrl)) {
+      throw new Error('agent_config_provider_invalid');
+    }
+    input.baseUrl = baseUrl;
   }
   validateCareerSettings(input.reasoning, input.roleSettings);
   return structuredClone(input) as unknown as AgentProviderProfile;

@@ -501,7 +501,10 @@ export function createDefaultAgentApiDependencies(memory = false): AgentApiDepen
     new OpenCodeAgentAdapter(undefined, sharedDiscovery),
     new ClaudeCliAgentAdapter(undefined, sharedDiscovery),
     new AcpAgentAdapter(undefined, sharedDiscovery),
-    new OpenRouterHttpAgentAdapter(),
+    new OpenRouterHttpAgentAdapter({
+      endpointProvider: async () => (await loadPersistentAgentProfile()).providers
+        .find((provider) => provider.provider === 'openrouter')?.baseUrl,
+    }),
   ];
   const runToolCalls = new Map<string, number>();
   const budgetStops = new Set<string>();

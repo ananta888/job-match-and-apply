@@ -30,12 +30,18 @@ interface ConfigEnvelopeV3 {
   encryptedIdentities: { algorithm: 'aes-256-gcm'; iv: string; tag: string; ciphertext: string };
 }
 
+/** Ob ein gespeicherter MCP-Startvertrag auf diesem Host ausführbar ist: macOS-Venv nur auf macOS, Windows/WSL nur unter Windows. */
+export function launchFitsHost(runtimeTarget: 'windows' | 'wsl' | 'darwin', platform: NodeJS.Platform): boolean {
+  return runtimeTarget === 'darwin' ? platform === 'darwin' : platform === 'win32';
+}
+
 export class JsonConfigStore implements ConfigStore {
   private readonly keyPath: string;
   private mutationTail: Promise<void> = Promise.resolve();
   constructor(
     private readonly filePath = resolve(process.cwd(), '..', '.local-data', 'config.json'),
-    keyPath?: string
+    keyPath?: string,
+    private readonly platform: NodeJS.Platform = process.platform
   ) { this.keyPath = keyPath ?? `${filePath}.key`; }
 
   async load(): Promise<AppConfig> { return (await this.loadSnapshot()).config; }
@@ -146,14 +152,21 @@ export class JsonConfigStore implements ConfigStore {
   }
 
   private async withLocalMcpLaunchSpec(config: AppConfig): Promise<AppConfig> {
+    const stored = config.mcp;
+    // Eine gespeicherte stdio-Runtime eines anderen Hosts (z. B. macOS-Venv im Linux-Container) ist hier nicht
+    // startbar: dann gilt für diesen Host die Demo-Quelle, statt jede Quellenanfrage mit einem Fehler zu beantworten.
+    const foreignRuntime = stored.mode === 'stdio' && stored.runtimeTarget !== undefined && !launchFitsHost(stored.runtimeTarget, this.platform);
     const normalized: AppConfig = {
       ...config,
-      mcp: { ...config.mcp, executionIsolation: 'trusted-host' }
+      mcp: foreignRuntime ? structuredClone(defaultConfig.mcp) : { ...stored, executionIsolation: 'trusted-host' }
     };
     if (normalized.mcp.mode !== 'demo' || normalized.mcp.command !== defaultConfig.mcp.command) return normalized;
     try {
       const value = JSON.parse(await readFile(resolve(dirname(this.filePath), 'job-search-mcp-launch.json'), 'utf8')) as Record<string, unknown>;
       const launch = parseJobSearchMcpLaunch(value);
+      // Der Startvertrag liegt in .local-data, das sich Mac-Start und Docker teilen. Ein macOS-Vertrag
+      // ist im Linux-Container nicht ausführbar (und umgekehrt): dann bleibt der Demo-Modus aktiv.
+      if (!launchFitsHost(launch.runtimeTarget, this.platform)) return normalized;
       return { ...normalized, mcp: {
         ...normalized.mcp, mode: 'stdio', executionIsolation: 'trusted-host', runtimeTarget: launch.runtimeTarget,
         ...(launch.distribution ? { distribution: launch.distribution } : {}), command: launch.command,

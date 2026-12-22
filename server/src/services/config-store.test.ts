@@ -34,11 +34,53 @@ describe('JsonConfigStore', () => {
         WSLENV: 'ALLOW_EXTERNAL_PORTALS:JOB_MCP_STATE_DIR'
       }
     }), 'utf8');
-    const loaded = await new JsonConfigStore(path, resolve(directory, 'identity.key')).load();
+    const loaded = await new JsonConfigStore(path, resolve(directory, 'identity.key'), 'win32').load();
     expect(loaded.mcp).toMatchObject({
       mode: 'stdio', executionIsolation: 'trusted-host', runtimeTarget: 'wsl', distribution: 'Ubuntu',
       command: executable, env: { ALLOW_EXTERNAL_PORTALS: '0' }
     });
+  });
+
+  it('applies a macOS launch contract only on macOS and keeps the demo source in a Linux container', async () => {
+    directory = await mkdtemp(resolve(tmpdir(), 'config-store-'));
+    const path = resolve(directory, 'config.json');
+    const command = '/Users/alex/repo/integrations/job-search-mcp/.venv/bin/job-search-mcp';
+    await writeFile(resolve(directory, 'job-search-mcp-launch.json'), JSON.stringify({
+      contractVersion: '1.0', executionIsolation: 'trusted-host', runtimeTarget: 'darwin', command, args: [],
+      env: { ALLOW_EXTERNAL_PORTALS: '0', JOB_MCP_STATE_DIR: '/Users/alex/repo/.local-data/mcp-state' }
+    }), 'utf8');
+    const onMac = await new JsonConfigStore(path, resolve(directory, 'identity.key'), 'darwin').load();
+    expect(onMac.mcp).toMatchObject({ mode: 'stdio', runtimeTarget: 'darwin', command });
+    // Docker teilt .local-data mit dem Mac-Start; dort ist der macOS-Pfad nicht vorhanden.
+    const inContainer = await new JsonConfigStore(path, resolve(directory, 'identity.key'), 'linux').load();
+    expect(inContainer.mcp).toEqual(defaultConfig.mcp);
+  });
+
+  it('falls back to the demo source when the stored stdio runtime belongs to another host', async () => {
+    directory = await mkdtemp(resolve(tmpdir(), 'config-store-'));
+    const path = resolve(directory, 'config.json');
+    const macConfig = structuredClone(defaultConfig);
+    macConfig.mcp = {
+      ...macConfig.mcp, mode: 'stdio', runtimeTarget: 'darwin',
+      command: '/Users/alex/repo/integrations/job-search-mcp/.venv/bin/job-search-mcp', args: [],
+      env: { ALLOW_EXTERNAL_PORTALS: '0', JOB_MCP_STATE_DIR: '/Users/alex/repo/.local-data/mcp-state' }
+    };
+    await writeFile(path, JSON.stringify(macConfig), 'utf8');
+    expect((await new JsonConfigStore(path, resolve(directory, 'identity.key'), 'linux').load()).mcp).toEqual(defaultConfig.mcp);
+    expect((await new JsonConfigStore(path, resolve(directory, 'identity.key'), 'darwin').load()).mcp).toMatchObject({ mode: 'stdio', runtimeTarget: 'darwin' });
+  });
+
+  it('ignores a Windows or WSL launch contract outside Windows', async () => {
+    directory = await mkdtemp(resolve(tmpdir(), 'config-store-'));
+    const path = resolve(directory, 'config.json');
+    await writeFile(resolve(directory, 'job-search-mcp-launch.json'), JSON.stringify({
+      contractVersion: '1.0', executionIsolation: 'trusted-host', runtimeTarget: 'windows',
+      command: 'C:\\repo\\integrations\\job-search-mcp\\.venv\\Scripts\\job-search-mcp.exe', args: [],
+      env: { ALLOW_EXTERNAL_PORTALS: '0', JOB_MCP_STATE_DIR: 'C:\\repo\\.local-data\\mcp-state' }
+    }), 'utf8');
+    for (const platform of ['darwin', 'linux'] as const) {
+      expect((await new JsonConfigStore(path, resolve(directory, 'identity.key'), platform).load()).mcp).toEqual(defaultConfig.mcp);
+    }
   });
 
   it('ignores an unsafe MCP launch contract', async () => {

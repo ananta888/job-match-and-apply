@@ -179,6 +179,31 @@ Der direkte Prozess ist absichtlich fail-closed: Ohne eine vom Server injizierte
 Domain-Fassade funktionieren nur Health und Toolkatalog. Der MCP enthält keine Shell-, Versand-,
 Submit-, Portal-Login- oder beliebigen Netzwerkwerkzeuge.
 
+### OpenCode CLI als Agent mit Jobsuch-Brücke
+
+Für die direkte OpenCode-CLI (außerhalb des Agent Control Centers) registriert
+`npm.cmd run setup:opencode-cli-mcp` (in WSL mit dem dort installierten Node auszuführen)
+die schmale, read-only Brücke `server/src/cli-job-mcp-bridge.mjs` in der **Benutzerkonfiguration**
+`~/.config/opencode/opencode.json` (`mcp.job-match`, Loopback `http://127.0.0.1:3000`).
+Der Erfolg ist mit `opencode mcp list` (`job-match connected`) prüfbar.
+
+Die Brücke spricht ausschließlich fest erlaubte Root-API-Endpunkte und stellt nur
+`jobs.health`, `jobs.capabilities`, `jobs.sources`, `jobs.search_profile`, `jobs.search`,
+`jobs.search_runs`, `jobs.search_run` und `jobs.inventory` bereit. Sie startet kein
+`job-search-mcp` als Kindprozess und enthält keine Shell-, Login-, Credential-,
+Mail-, Submit- oder Schreibwerkzeuge. `jobs.search` arbeitet mit `fold=false` und
+übernimmt keine Treffer in die zentrale Jobliste; die Bewertung ist ausdrücklich
+`searchPreferenceScore` (Suchpräferenz, kein ATS-Score) und das Suchprofil ist
+keine Kandidaten-Evidenz. Portalzugriff bleibt unverändert über die explizite
+Root-Route (`ALLOW_EXTERNAL_PORTALS`, bestätigt über `PUT /api/config/mcp/portal-access`)
+freizugeben.
+
+Die Konfiguration liegt bewusst im Benutzerprofil und **nicht** in
+`.opencode/opencode.json` des Projektroots: Projektverwaltete MCP-Deklarationen
+werden vom Agent-Center-Sandbox-Guard fail-closed blockiert, damit der
+Trusted-Host-Job-Search-MCP nie zum Kindprozess eines Agenten wird. Der
+Agent-Center-Provider `opencode` bleibt unverändert prompt-only.
+
 Produktive Domainwerkzeuge werden ausschließlich über die serverseitige Run-Factory bereitgestellt.
 Sie benötigt eine intern erzeugte Run-/Provider-/Tool-/Case-Capability sowie explizit injizierte
 schmale Ports. Capability- und Approval-Tokens werden nicht als MCP-Argumente akzeptiert. Eine

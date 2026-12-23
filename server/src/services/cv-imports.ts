@@ -13,6 +13,7 @@ import {
 } from '../ports/cv-normalization.js';
 import { extractLayoutFingerprint, validateLayoutFingerprint } from './cv-layout-fingerprint.js';
 import { summarizeCvExtraction, type CvExtractionDocument, type CvExtractionSummary } from './cv-extraction.js';
+import { findUnsafePdfContent } from './pdf-safety.js';
 import { checkAtsHtml, type AtsCheckReport } from './ats-check.js';
 import type { CvAiStructuringImportPort } from './cv-ai-structuring.js';
 
@@ -368,7 +369,9 @@ export class CvImportService implements CvAiStructuringImportPort {
     // scans have no flat text and must fail closed instead of silently losing content.
     let layoutExtraction: CvExtractionDocument | undefined;
     const isImage = source.mimeType === 'image/png' || source.mimeType === 'image/jpeg';
-    if (this.normalization.extractLayout && this.normalization.normalizeExtraction) {
+    // Office and HTML files already deliver logical lines; only PDFs and scans have a page layout.
+    const hasPageLayout = isImage || source.mimeType === 'application/pdf';
+    if (hasPageLayout && this.normalization.extractLayout && this.normalization.normalizeExtraction) {
       try {
         layoutExtraction = await this.normalization.extractLayout!({
           ...(source.mimeType === 'application/pdf' ? { pdf: input.data } : {}),
@@ -1189,7 +1192,7 @@ function validateRecognitionBinding(binding: NonNullable<CvRecognitionVersion['b
 
 function validateProviderWitness(provider: CvRecognitionProviderWitness): CvRecognitionProviderWitness {
   if (!provider || !SAFE_COMPONENT_ID.test(provider.id)
-    || !['windows', 'wsl'].includes(provider.runtimeTarget)
+    || !['windows', 'wsl', 'linux'].includes(provider.runtimeTarget)
     || typeof provider.version !== 'string' || typeof provider.adapterVersion !== 'string'
     || (provider.witnessSha256 !== undefined && !SHA256.test(provider.witnessSha256))) {
     dependencyFailure('Der KI-Erkennungsstand besitzt keinen gueltigen Provider-Nachweis.');
@@ -1323,9 +1326,8 @@ async function extractCvText(mimeType: keyof typeof CV_MIME_TYPES, buffer: Buffe
     text = '';
     warnings.push({ code: 'image_requires_ocr', detail: 'Bildscan ohne Textschicht; der Text stammt vollständig aus der lokalen OCR.' });
   } else if (mimeType === 'application/pdf') {
-    const rawPdf = buffer.toString('latin1');
-    if (/\/(?:JavaScript|JS|OpenAction|AA|Launch|RichMedia|EmbeddedFile|SubmitForm|ImportData|GoToR)\b/i.test(rawPdf)
-      || /\/Encrypt\b/i.test(rawPdf)) badRequest('PDF mit direkt erkennbaren aktiven oder verschlüsselten Inhalten wird nicht akzeptiert.');
+    const unsafe = findUnsafePdfContent(buffer);
+    if (unsafe) badRequest(`${unsafe} und wird deshalb nicht angenommen. Bitte den Lebenslauf als DOCX hochladen oder neu als PDF drucken.`);
     const parser = new PDFParse({ data: buffer, isEvalSupported: false, stopAtErrors: true });
     try {
       const result = await parser.getText({ first: 100, pageJoiner: '' });

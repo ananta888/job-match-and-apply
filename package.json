@@ -5,6 +5,7 @@
   "license": "BSD-3-Clause",
   "scripts": {
     "dev": "concurrently -n api,web -c cyan,magenta \"npm --prefix server run dev\" \"npm --prefix web start\"",
+    "dev:linux": "PATH=\"$PWD/.local-data/claude-cli/node_modules/.bin:$PATH\" PYTHON_EXECUTABLE=\"${PYTHON_EXECUTABLE:-python3}\" JOB_MATCH_PORTAL_ACCESS_DEFAULT=\"${JOB_MATCH_PORTAL_ACCESS_DEFAULT:-1}\" npm run dev",
     "build": "npm --prefix server run build && npm --prefix web run build",
     "test": "npm run test:repository-scripts && npm --prefix server test && npm --prefix web test -- --watch=false",
     "test:repository-scripts": "node --test scripts/*.test.mjs",
@@ -16,6 +17,7 @@
     "job-mcp:smoke": "npm --prefix server run job-mcp:smoke --",
     "agent:fake": "node scripts/fake-agent.mjs",
     "setup:integrations": "powershell -ExecutionPolicy Bypass -File scripts/setup-integrations.ps1",
+    "setup:integrations:linux": "node scripts/setup-integrations-linux.mjs",
     "setup:opencode-cli-mcp": "node scripts/setup-opencode-cli-mcp.mjs"
   },
   "devDependencies": {

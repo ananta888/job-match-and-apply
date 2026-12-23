@@ -67,7 +67,7 @@
             @if (record.category === 'employment') {
               <button class="secondary compact" type="button" [attr.data-testid]="'cv-add-open-record-' + record.recordId" [disabled]="busy" (click)="openAdd(record.category)">Tätigkeit ergänzen</button>
             }
-            <button class="secondary compact" type="button" [disabled]="busy" (click)="confirmRecord(record)">Alles richtig</button>
+            <button class="secondary compact" type="button" [disabled]="busy || !openFacts([record]).length" title="Bestätigt alle noch offenen Angaben dieser Station" (click)="confirmRecords([record])">Alles richtig</button>
             <details class="cv-fact-technical"><summary>Technische Details</summary>
               <dl class="cv-facts-editor__technical">
                 <div><dt>Station</dt><dd><code>{{ record.recordId }}</code></dd></div>
@@ -129,8 +129,8 @@
                     <span class="cv-facts-editor__value">{{ name.value }}</span>
                     <button class="secondary compact" type="button" [disabled]="busy" (click)="startEdit(name)" [attr.aria-label]="label(name) + ' korrigieren'">Korrigieren</button>
                   }
-                  <button class="secondary compact" type="button" [attr.aria-label]="label(name) + ' bestätigen'" [disabled]="busy || dirty(name) || name.decision === 'confirmed'" (click)="decide(name, 'confirm')">Bestätigen</button>
-                  <button class="secondary compact" type="button" [attr.aria-label]="label(name) + ' nicht verwenden'" [disabled]="busy || dirty(name) || name.decision === 'rejected'" (click)="decide(name, 'reject')">Nicht verwenden</button>
+                  <button class="secondary compact" type="button" [attr.aria-label]="label(name) + ' bestätigen'" [disabled]="busy || dirty(name) || name.decision === 'confirmed'" (click)="decideChip(record, 'confirm')">Bestätigen</button>
+                  <button class="secondary compact" type="button" [attr.aria-label]="label(name) + ' nicht verwenden'" [disabled]="busy || dirty(name) || name.decision === 'rejected'" (click)="decideChip(record, 'reject')">Nicht verwenden</button>
                 }
                 @if (chipLevel(record); as level) {
                   <span class="cv-facts-editor__level"> · {{ label(level) }}:
@@ -151,6 +151,7 @@
               </li>
             }
           </ul>
+          <button class="secondary compact" type="button" [disabled]="busy || !openFacts(group.records).length" title="Bestätigt alle noch offenen Angaben dieser Gruppe" (click)="confirmRecords(group.records)">Alles richtig</button>
         </div>
       }
       <div class="cv-facts-editor__add">
@@ -193,6 +194,11 @@
             </span>
           </div>
         }
+      }
+      @if (section.records.length) {
+        <div class="cv-facts-editor__row-actions">
+          <button class="secondary compact" type="button" [disabled]="busy || !openFacts(section.records).length" title="Bestätigt alle sichtbaren, noch offenen Angaben dieses Abschnitts" (click)="confirmRecords(section.records)">Alles richtig</button>
+        </div>
       }
       <details class="cv-fact-technical"><summary>Technische Details</summary>
         <dl class="cv-facts-editor__technical">

@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "jobsuche": {
+      "command": "../integrations/job-search-mcp/.venv/bin/job-search-mcp",
+      "args": [],
+      "env": {
+        "ALLOW_EXTERNAL_PORTALS": "1",
+        "JOB_MCP_STATE_DIR": "../.local-data/mcp-state"
+      }
+    }
+  }
+}

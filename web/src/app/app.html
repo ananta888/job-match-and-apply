@@ -106,7 +106,10 @@
           <section class="results">
             <div class="results-head"><div><span class="kicker">ERGEBNISSE</span><h2>{{ matches.length ? matches.length + ' Stellen bewertet' : 'Bereit für die erste Suche' }}</h2></div><label>Sortierung<select [(ngModel)]="resultSort"><option value="score">Suchscore</option><option value="title">Stellentitel</option><option value="company">Unternehmen</option></select></label><button class="secondary compact" type="button" (click)="compareSelectedJobs()">{{ comparisonJobIds.length }} vergleichen</button>@if (matches.length) { <button class="primary compact" data-testid="adopt-search-results" type="button" (click)="adoptSearchResults()" [disabled]="busy || lastSearchAdopted">{{ lastSearchAdopted ? '✓ In „Meine Jobs" übernommen' : 'In „Meine Jobs" übernehmen (' + matches.length + ')' }}</button> }<span class="legend"><i></i> Alle Regeln nachvollziehbar</span></div>
             @if (comparison; as result) { <div class="panel"><strong>Erklärbarer Stellenvergleich</strong><p>{{ result.disclaimer }}</p>@for (item of result.comparison; track item.jobId) { <div class="summary-row"><span>{{ item.total }}</span><div><strong>{{ item.title }} · {{ item.company }}</strong><small>Suchpräferenz {{ item.factors['searchPreference'] }} · Evidence {{ item.factors['evidenceCoverage'] }} · Gaps {{ item.factors['gaps'] }} · Gehalt {{ item.factors['salary'] }}</small></div></div> }</div> }
-            @for (failure of searchFailures; track failure.sourceId) { <div class="warning-box" role="status"><strong>{{ failure.sourceId }}: {{ failure.category }}</strong><p>{{ failure.detail }} {{ failure.retryable ? 'Die Quelle kann bewusst erneut versucht werden.' : 'Eingabe oder Policy prüfen.' }}</p></div> }
+            @if (portalAccessLocked()) {
+              <div class="warning-box" role="status" data-testid="portal-access-locked"><strong>Der Zugriff auf Jobportale ist noch ausgeschaltet</strong><p>Deshalb wurden keine Stellen gefunden. Öffne „Quellen &amp; MCP“, klicke auf „Portalzugriff freigeben“ und bestätige. Starte danach die Suche erneut.</p><button class="primary compact" type="button" (click)="select('sources')">Zur Portal-Freigabe</button></div>
+            }
+            @for (failure of visibleSearchFailures(); track failure.sourceId) { <div class="warning-box" role="status"><strong>{{ failure.sourceId }}: {{ failure.category }}</strong><p>{{ failure.detail }} {{ failure.retryable ? 'Die Quelle kann bewusst erneut versucht werden.' : 'Eingabe oder Policy prüfen.' }}</p></div> }
             @if (hiddenMatches().length) { <div class="info-box"><strong>{{ hiddenMatches().length }} ausgeblendet</strong><p>@for (match of hiddenMatches(); track match.job.id) { <button class="text-button" type="button" (click)="setJobDecision(match.job.id, 'neutral')">{{ match.job.title }} wieder anzeigen</button> }</p></div> }
             @if (!matches.length) {
               <div class="empty"><span>⌕</span><h3>Noch keine Ergebnisse</h3><p>Starte links eine Suche. Im Demo-Modus funktioniert der komplette Ablauf ohne externe Zugriffe.</p></div>
@@ -272,7 +275,7 @@
             <app-cv-facts-editor [facts]="cvImport.facts" [busy]="busy" [revealSensitive]="revealSensitiveIdentity" [drafts]="cvFactDrafts"
               (draftChange)="updateCvFactDraftShared($event.fact, $event.field, $event.value)"
               (saveFact)="saveCvFact($event)"
-              (decideFact)="decideCvFactShared($event.fact, $event.decision)"
+              (decideFact)="decideCvFactShared($event.fact, $event.decision)" (decideFacts)="decideCvFacts($event.facts, $event.decision)"
               (addFacts)="submitCvFactOperations($event)"
               (resetDraft)="resetCvFactDraft($event)" />
           }
@@ -606,9 +609,15 @@
                   <section class="cv-ai-status" data-testid="cv-ai-status" aria-labelledby="cv-ai-status-heading">
                     <div class="panel-head"><div><span class="kicker">GETRENNTER AI-LAUF</span><h4 id="cv-ai-status-heading" tabindex="-1">{{ cvAiRunStatusLabel(run.status, run) }}</h4></div><div class="cv-ai-actions"><button class="secondary compact" type="button" (click)="refreshCvAiRun()" [disabled]="cvAiBusy">Status aktualisieren</button>@if (cvAiCanCancel(run)) { <button class="secondary compact" data-testid="cv-ai-cancel" type="button" (click)="cancelCvAiStructuring()" [disabled]="cvAiBusy || run.status === 'cancel_requested'">Lauf abbrechen</button> }</div></div>
                     <label [for]="'cv-ai-progress-' + run.id">Fortschritt: {{ cvAiRunStatusLabel(run.status, run) }}</label>
-                    <progress [id]="'cv-ai-progress-' + run.id" max="5" [value]="cvAiProgressValue(run)">{{ cvAiProgressValue(run) }} von 5</progress>
-                    <dl class="cv-ai-run-meta"><div><dt>Provider</dt><dd>{{ cvAiProviderLabel(run.provider.id) }} · {{ run.provider.version }}</dd></div><div><dt>Versuch</dt><dd>{{ run.attempt }}</dd></div><div><dt>Importbindung</dt><dd>Revision {{ run.binding.cvImportRevision }} · <code>{{ run.binding.cvImportSha256 }}</code></dd></div><div><dt>Ablauf</dt><dd>{{ run.expiresAt | date:'short' }}</dd></div></dl>
-                    @if (run.failure; as failure) { <div class="warning-box" role="alert"><strong>{{ failure.stage }} · {{ failure.code }}</strong><p>{{ failure.retryable ? 'Der Server erlaubt nach frischer Datenfreigabe einen neuen Versuch.' : 'Dieser Fehler ist nicht automatisch wiederholbar.' }}</p></div> }
+                    @if (run.status === 'running') {
+                      <progress [id]="'cv-ai-progress-' + run.id" data-testid="cv-ai-progress-running">läuft</progress>
+                      <p class="field-help" data-testid="cv-ai-elapsed">{{ cvAiElapsedLabel(run) }}</p>
+                    } @else {
+                      <progress [id]="'cv-ai-progress-' + run.id" max="5" [value]="cvAiProgressValue(run)">{{ cvAiProgressValue(run) }} von 5</progress>
+                    }
+                    <dl class="cv-ai-run-meta"><div><dt>Provider</dt><dd>{{ cvAiProviderLabel(run.provider.id) }} · {{ run.provider.version }}</dd></div><div><dt>Versuch</dt><dd>{{ run.attempt }}</dd></div><div><dt>Gestartet</dt><dd>{{ run.createdAt | date:'short' }}</dd></div><div><dt>Laufdaten werden gelöscht am</dt><dd>{{ run.expiresAt | date:'short' }}</dd></div></dl>
+                    <details class="cv-fact-technical"><summary>Technische Details</summary><p>Import-Revision {{ run.binding.cvImportRevision }} · <code>{{ run.binding.cvImportSha256 }}</code></p></details>
+                    @if (run.failure; as failure) { <div class="warning-box" role="alert"><strong>{{ cvAiFailureLabel(failure.code) }}</strong><p>{{ failure.retryable ? 'Du kannst es nach erneuter Datenfreigabe noch einmal versuchen.' : 'Ein einfacher neuer Versuch hilft hier meist nicht.' }} Deine Angaben im Lebenslauf sind unverändert.</p><p class="field-help">Fehlercode: <code>{{ failure.stage }} · {{ failure.code }}</code></p></div> }
                     @if (run.result; as result) { <div class="info-box ready" data-testid="cv-ai-result"><strong>{{ cvAiRecognitionVersionActive(run) ? 'Neuer KI-Erkennungsstand aktiv' : 'KI-Erkennungsstand angelegt' }}</strong><p>{{ result.stagedFactIds.length }} Fakten · CV-Revision {{ result.cvImportRevision }} · weiterhin ungeprüft. {{ cvAiRecognitionVersionActive(run) ? 'Der vorherige Stand bleibt über die Stand-Leiste auswählbar.' : 'Aktuell ist ein anderer Erkennungsstand ausgewählt.' }}</p></div> }
                   </section>
 
@@ -642,11 +651,12 @@
               <div class="cv-local-facts-heading">
                 @if (cvRecognitionActiveVersion(); as activeVersion) { <span class="cv-origin-badge" [class.ai]="activeVersion.kind === 'ai'" [class.local]="activeVersion.kind === 'deterministic'">AKTIVER STAND · {{ cvRecognitionVersionKindLabel(activeVersion.kind) }}</span> }
                 <div><h3>Erkannte Angaben</h3><p>Stationen bleiben bis zu deiner Einzelentscheidung ungeprüft. Ein KI-Erkennungsstand ist keine fachliche Bestätigung.</p></div>
+                <button class="secondary compact" type="button" data-testid="cv-reveal-sensitive" (click)="revealSensitiveIdentity = !revealSensitiveIdentity" [attr.aria-pressed]="revealSensitiveIdentity">{{ revealSensitiveIdentity ? 'Name und Kontaktdaten verbergen' : 'Name und Kontaktdaten anzeigen' }}</button>
               </div>
               <app-cv-facts-editor [facts]="imported.facts" [busy]="cvBusy" [revealSensitive]="revealSensitiveIdentity" [drafts]="cvFactDrafts"
                 (draftChange)="updateCvFactDraftShared($event.fact, $event.field, $event.value)"
                 (saveFact)="saveCvFact($event)"
-                (decideFact)="decideCvFactShared($event.fact, $event.decision)"
+                (decideFact)="decideCvFactShared($event.fact, $event.decision)" (decideFacts)="decideCvFacts($event.facts, $event.decision)"
                 (addFacts)="submitCvFactOperations($event)"
                 (resetDraft)="resetCvFactDraft($event)" />
               @if (imported.adoption; as adoption) {
@@ -654,6 +664,7 @@
                 <div class="cv-step-actions"><button class="primary" type="button" (click)="selectCvStep(3)">Zum Schreibstil →</button></div>
               } @else {
                 <div class="cv-adoption-bar">
+                  @if (cvAdoptionBlocker(); as blocker) { <p class="warning-box cv-adoption-error" role="status" data-testid="cv-adoption-blocker">{{ blocker }}</p> }
                   <label class="explicit-confirmation"><input data-testid="cv-adopt-confirmation" type="checkbox" [(ngModel)]="cvAdoptionConfirmed" [disabled]="cvFactCount('pending') > 0 || cvFactCount('confirmed') < 1"><span>Ich habe jeden Fakt geprüft. Nur die {{ cvFactCount('confirmed') }} bestätigten Fakten dürfen als <code>user_confirmed</code> in mein Kandidatenprofil übernommen werden; verworfene Fakten bleiben ausgeschlossen.</span></label>
                   <button class="primary" data-testid="cv-adopt" type="button" (click)="adoptCvFacts()" [disabled]="cvBusy || !cvAdoptionConfirmed || cvFactCount('pending') > 0 || cvFactCount('confirmed') < 1">{{ cvBusy ? 'Übernahme läuft …' : 'Bestätigte Fakten ausdrücklich übernehmen' }}</button>
                   @if (cvError) { <p class="warning-box cv-adoption-error" role="alert" data-testid="cv-adopt-error">{{ cvError }}</p> }

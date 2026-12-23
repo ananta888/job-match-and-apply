@@ -14,12 +14,13 @@ interface PdfText { text: string; x: number; y: number; size?: number }
 
 /** Hand-built synthetic PDF (Helvetica, absolute text positions). No personal data. */
 function buildPdf(pages: PdfText[][]): Buffer {
-  const escape = (value: string) => value.replace(/[\\()]/g, '\\$&');
+  // Latin-1 has no bullet and would silently write a quotation mark; WinAnsi has it at 0x95.
+  const escape = (value: string) => value.replace(/[\\()]/g, '\\$&').replaceAll('•', '\x95');
   const objects: string[] = [];
   const pageIds = pages.map((_, index) => 4 + index * 2);
   objects.push(`<< /Type /Catalog /Pages 2 0 R >>`);
   objects.push(`<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pages.length} >>`);
-  objects.push(`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>`);
+  objects.push(`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>`);
   for (const [index, texts] of pages.entries()) {
     const content = texts.map((item) => `BT /F1 ${item.size ?? 10} Tf ${item.x} ${item.y} Td (${escape(item.text)}) Tj ET`).join('\n');
     objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${pageIds[index]! + 1} 0 R >>`);

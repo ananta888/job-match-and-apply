@@ -217,6 +217,13 @@ async function aiInput(
 }
 
 describe('CV recognition versions', () => {
+  it('accepts an AI version produced by a provider on native Linux', async () => {
+    const { service, record } = await fixture();
+    const input = await aiInput(service, record);
+    const created = await service.createAiRecognitionVersion({ ...input, provider: { ...input.provider!, runtimeTarget: 'linux' } });
+    expect(created.recognitionVersionCount).toBe(2);
+  });
+
   it('creates a deterministic version and atomically replaces it with a redacted, idempotent AI version', async () => {
     const { service, record } = await fixture();
     expect(record.recognitionVersions).toHaveLength(1);

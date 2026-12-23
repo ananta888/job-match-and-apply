@@ -53,9 +53,9 @@ function capabilities(): AgentCapabilities {
   };
 }
 
-function provider(support: AgentProviderInstallation['support'] = 'supported'): AgentRunnerPort {
+function provider(support: AgentProviderInstallation['support'] = 'supported', runtimeTarget: 'windows' | 'linux' = 'windows'): AgentRunnerPort {
   const installation: AgentProviderInstallation = {
-    provider: 'fake', runtimeTarget: 'windows', executable: 'synthetic', version: 'fake 1.0.0',
+    provider: 'fake', runtimeTarget, executable: 'synthetic', version: 'fake 1.0.0',
     support, authStatus: 'not_required', capabilities: capabilities(),
   };
   return {
@@ -93,7 +93,7 @@ class FakeRuns implements CvAiAgentRunPort {
 
 function fixture(options: {
   providerSupport?: AgentProviderInstallation['support']; now?: () => Date; allowSyntheticProviders?: boolean;
-  maxRunDurationMs?: number; layoutExtractionJson?: string;
+  maxRunDurationMs?: number; layoutExtractionJson?: string; runtimeTarget?: 'windows' | 'linux';
 } = {}) {
   const store = new MemoryCvAiStructuringRunStore();
   const agentRuns = new FakeRuns();
@@ -197,10 +197,10 @@ function fixture(options: {
   };
   let idIndex = 0;
   const service = new CvAiStructuringService({
-    store, imports, validation, agentRuns, purger, observability, providers: [provider(options.providerSupport)],
+    store, imports, validation, agentRuns, purger, observability, providers: [provider(options.providerSupport, options.runtimeTarget)],
     configProfiles: { load: async () => ({ profile: {
       schemaVersion: 3, profileId: 'safe-default', updatedAt: '2026-08-14T09:00:00.000Z',
-      providers: [{ provider: 'fake', enabled: true, runtimeTarget: 'windows', sandbox: 'read-only', network: 'disabled', approvalMode: 'deny' }],
+      providers: [{ provider: 'fake', enabled: true, runtimeTarget: options.runtimeTarget ?? 'windows', sandbox: 'read-only', network: 'disabled', approvalMode: 'deny' }],
       budgets: { warningAtPercent: 80, maxRunDurationMs: options.maxRunDurationMs ?? 60_000 },
       features: { multiAgentExperimental: true, realtimeWebSocketExperimental: false, rawProviderLogs: false },
     }, source: 'primary' }) },
@@ -418,6 +418,16 @@ describe('CvAiStructuringService', () => {
     // tightens the run duration to 60 s, so the idle limit has to follow it down.
     expect(agentRuns.requests[0]!.limits!.wallTimeMs).toBe(60_000);
     expect(agentRuns.requests[0]!.limits!.idleTimeMs).toBe(60_000);
+    expect(agentRuns.requests[0]!.limits!.maxChildProcesses).toBe(4);
+  });
+
+  it('leaves room for the startup helpers of a CLI whose whole process tree is visible on Linux', async () => {
+    const { service, agentRuns } = fixture({ runtimeTarget: 'linux' });
+    await service.start({
+      cvImportId: importId, expectedCvImportRevision: 3, expectedCvImportSha256: 'a'.repeat(64),
+      provider: { ...selection, runtimeTarget: 'linux' }, disclosure, actor,
+    });
+    expect(agentRuns.requests[0]!.limits!.maxChildProcesses).toBe(16);
   });
 
   it('allows a provider to stay silent for a whole batched turn', async () => {
@@ -433,7 +443,7 @@ describe('CvAiStructuringService', () => {
     });
     const limits = agentRuns.requests[0]!.limits!;
     expect(limits.idleTimeMs).toBeGreaterThan(311_000);
-    expect(limits.wallTimeMs).toBe(10 * 60_000);
+    expect(limits.wallTimeMs).toBe(20 * 60_000);
     expect(limits.idleTimeMs).toBeLessThanOrEqual(limits.wallTimeMs!);
   });
 
@@ -1053,6 +1063,40 @@ describe('CvAiStructuringService', () => {
     expect(checker.processAttestationMatches(claudeRecord, claudeCapabilities, [processEvent, {
       ...heartbeat, data: { ...heartbeat.data, tools: ['Read'] },
     }])).toBe(false);
+  });
+
+  it('attests Claude on native Linux only through the native Linux sandbox', async () => {
+    const value = fixture();
+    const started = await value.service.start({
+      cvImportId: importId, expectedCvImportRevision: 3, expectedCvImportSha256: 'a'.repeat(64),
+      provider: selection, disclosure, actor,
+    });
+    const stored = (await value.store.get(started.id))!;
+    const checker = value.service as unknown as {
+      processAttestationMatches(record: typeof stored, capabilities: AgentCapabilities, events: AgentEvent[]): boolean;
+    };
+    const record = { ...stored, provider: {
+      id: 'claude-cli', runtimeTarget: 'linux' as const, version: '2.1.234 (Claude Code)', adapterVersion: '1.1.0',
+    } };
+    const linuxCapabilities: AgentCapabilities = {
+      ...capabilities(), provider: 'claude-cli', providerVersion: '2.1.234 (Claude Code)', adapterVersion: '1.1.0',
+      supportedRuntimeTargets: ['wsl', 'linux'],
+      extensions: { externalSandbox: 'bubblewrap-v1', networkAccessClaim: 'provider-control-plane-only' },
+    };
+    const events = (sandboxEnforcement: string): AgentEvent[] => {
+      const base = {
+        schemaVersion: '1.0' as const, runId: stored.agentRunId, timestamp: stored.createdAt,
+        provider: 'claude-cli', correlationId: 'synthetic',
+      };
+      return [
+        { ...base, sequence: 1, kind: 'process_started', data: { runtimeTarget: 'linux', sandboxEnforcement, networkAccessClaim: 'provider-control-plane-only' } },
+        { ...base, sequence: 2, kind: 'heartbeat', data: { phase: 'initialized', providerVersion: '2.1.234', permissionMode: 'acceptEdits', tools: [] } },
+      ];
+    };
+    expect(checker.processAttestationMatches(record, linuxCapabilities, events('linux-bubblewrap-v1'))).toBe(true);
+    for (const wrong of ['wsl-bubblewrap-v1', 'bubblewrap-v1', 'none']) {
+      expect(checker.processAttestationMatches(record, linuxCapabilities, events(wrong))).toBe(false);
+    }
   });
 
   it('attests Codex through its own read-only sandbox identifier without a Claude-style init heartbeat', async () => {

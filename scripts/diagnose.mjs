@@ -56,11 +56,13 @@ for (const [id, path] of [
   ['style-profile', '.local-data/profiles/style-profile.yaml']
 ]) checks.push({ id, ok: existsSync(resolve(root, path)), required: !id.endsWith('-profile'), detail: path });
 
-const nativeMcpExecutable = resolve(root, 'integrations/job-search-mcp/.venv/Scripts/job-search-mcp.exe');
+const setupCommand = process.platform === 'linux' ? 'npm run setup:integrations:linux' : 'npm run setup:integrations';
+const nativeMcpExecutable = resolve(root, process.platform === 'linux'
+  ? 'integrations/job-search-mcp/.venv/bin/job-search-mcp' : 'integrations/job-search-mcp/.venv/Scripts/job-search-mcp.exe');
 const nativeMcpReady = existsSync(nativeMcpExecutable);
 checks.push({
   id: 'job-search-mcp-native-runtime', ok: nativeMcpReady, required: false,
-  detail: nativeMcpReady ? nativeMcpExecutable : 'Keine native Python-3.12-Venv; npm run setup:integrations kann alternativ WSL2 verwenden.'
+  detail: nativeMcpReady ? nativeMcpExecutable : `Keine native Python-Venv; zuerst ${setupCommand} ausfuehren.`
 });
 let wslMcpReady = false;
 let wslMcpDetail = 'Nur auf Windows mit WSL2 relevant.';
@@ -91,7 +93,7 @@ if (hasLocalConfig) {
 }
 const mcpLaunchSpecPath = resolve(root, '.local-data/job-search-mcp-launch.json');
 let trustedHostLaunch = false;
-let trustedHostDetail = 'Noch kein privater MCP-Startvertrag; setup:integrations erzeugt ihn.';
+let trustedHostDetail = 'Noch kein privater MCP-Startvertrag; das Integrations-Setup erzeugt ihn.';
 let offlineMcpSmoke = false;
 let offlineMcpSmokeDetail = 'Noch kein validierter privater Startvertrag.';
 if (existsSync(mcpLaunchSpecPath)) {
@@ -100,7 +102,7 @@ if (existsSync(mcpLaunchSpecPath)) {
     const runtime = await validateJobSearchMcpRuntime(launch, { projectRoot: root });
     trustedHostLaunch = runtime.ready;
     if (!hasLocalConfig && trustedHostLaunch) configuredMcpMode = 'stdio';
-    trustedHostDetail = `Direkter ${runtime.runtimeTarget === 'wsl' ? `WSL-${runtime.distribution}-` : 'nativer '}stdio-Start als trusted-host; Realpfad liegt in der Integration-Venv, keine Agenten-Sandbox.`;
+    trustedHostDetail = `Direkter ${runtime.runtimeTarget === 'wsl' ? `WSL-${runtime.distribution}-` : runtime.runtimeTarget === 'linux' ? 'nativer Linux-' : 'nativer '}stdio-Start als trusted-host; Realpfad liegt in der Integration-Venv, keine Agenten-Sandbox.`;
     if (launch.env.ALLOW_EXTERNAL_PORTALS !== '0') {
       offlineMcpSmokeDetail = 'Offline-Smoke aus Sicherheitsgruenden uebersprungen: privater Startvertrag sperrt Portalnetz nicht.';
     } else {
@@ -133,7 +135,7 @@ checks.push({
   id: 'job-search-mcp-activation', ok: mcpRuntimeReady, required: configuredMcpMode === 'stdio',
   detail: mcpRuntimeReady
     ? `${configuredMcpMode === 'stdio' ? 'Konfigurierter Startvertrag und gebundener Runtimepfad validiert' : 'Installierter MCP-Runtimepfad vorhanden'}; konfigurierter Modus: ${configuredMcpMode}.`
-    : `Nur Demoquelle startbereit; fuer StepStone/stdio zuerst npm run setup:integrations ausfuehren. Konfigurierter Modus: ${configuredMcpMode}.`
+    : `Nur Demoquelle startbereit; fuer StepStone/stdio zuerst ${setupCommand} ausfuehren. Konfigurierter Modus: ${configuredMcpMode}.`
 });
 const languageTool = process.env.LANGUAGETOOL_URL;
 const hunspell = spawnSync(process.platform === 'win32' ? 'where.exe' : 'which', ['hunspell'], { encoding: 'utf8', windowsHide: true });

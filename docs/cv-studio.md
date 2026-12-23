@@ -53,7 +53,8 @@ verworfen. Provider ohne diesen Zero-Tool-Vertrag erscheinen als nicht verfügba
 erhält der Lauf keinen Zugriff auf Job-Suche, CRM, Mail oder Bewerbungspipeline. Der Job-Search-MCP
 wird ihm nicht bereitgestellt und bleibt außerhalb jeder Agentensandbox.
 
-Für die CV-KI-Strukturierung sind Claude Code `2.1.232`–`2.1.234` (WSL/Bubblewrap), OpenCode
+Für die CV-KI-Strukturierung sind Claude Code `2.1.232`–`2.1.234` (WSL/Bubblewrap oder natives
+Linux/Bubblewrap, siehe unten), OpenCode
 `1.14.41` (WSL/Bubblewrap) und Codex Exec `0.147.0` (servereigener Zero-Tools-Vertrag) freigegeben.
 Andere Versionen bleiben blockiert. Der experimentelle ACP-Transport besitzt keinen Zero-Tools-
 Vertrag und erscheint daher nicht als verfügbarer CV-KI-Provider. Der deterministische Import und die manuelle Faktenprüfung
@@ -181,3 +182,16 @@ nicht getestet; dafür sind die beiden Offenlegungen bewusst zu bestätigen.
 
 Ein Import kann nur mit exakter Revision, exaktem SHA-256 und der typisierten Bestätigung
 `DELETE cv-import <UUID>` gelöscht werden.
+
+## Claude CLI unter nativem Linux
+
+Die App akzeptiert nur geprüfte Claude-Versionen. Damit ein Update der eigenen Claude-Installation nichts
+sperrt, bekommt das Projekt eine private Kopie; die Anmeldung (`~/.claude/.credentials.json`) wird geteilt:
+
+```bash
+npm install --prefix .local-data/claude-cli @anthropic-ai/claude-code@2.1.234
+DISABLE_AUTOUPDATER=1 .local-data/claude-cli/node_modules/.bin/claude auth login
+npm run dev:linux
+```
+
+`bubblewrap` muss installiert sein. Der Text des Lebenslaufs geht bei der KI-Strukturierung an Anthropic.

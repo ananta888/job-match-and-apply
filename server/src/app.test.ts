@@ -146,6 +146,19 @@ describe('API', () => {
     expect(await store.load()).toEqual(config);
   });
 
+  it('remembers only the search profile and keeps every other setting', async () => {
+    const config = structuredClone(defaultConfig);
+    config.mcp.env = { ALLOW_EXTERNAL_PORTALS: '1', JOB_MCP_STATE_DIR: 'private-runtime-location' };
+    const store = new MemoryConfigStore(config);
+    const app = createApp(store);
+    const searchProfile = { ...config.searchProfile, query: 'Treasury', mustHave: [] };
+    const response = await request(app).put('/api/config/search-profile').send({ searchProfile, expectedRevision: 0 }).expect(200);
+    expect(response.body.revision).toBe(1);
+    expect(JSON.stringify(response.body)).not.toContain('private-runtime-location');
+    expect(await store.load()).toEqual({ ...config, searchProfile });
+    await request(app).put('/api/config/search-profile').send({ searchProfile, expectedRevision: 0 }).expect(409);
+  });
+
   it('updates portal permission atomically without exposing or deleting other MCP values', async () => {
     const config = structuredClone(defaultConfig);
     config.mcp.env = { ALLOW_EXTERNAL_PORTALS: '1', JOB_MCP_STATE_DIR: 'private-runtime-location' };
@@ -294,12 +307,12 @@ describe('API', () => {
     await request(app).delete(`/api/comparison-notes/${note.body.id}`).send({ confirmation: `DELETE comparison-note ${note.body.id}` }).expect(200);
   });
 
-  it('actively discovers both native and WSL job-search MCP runtime candidates', async () => {
+  it('actively discovers the job-search MCP runtime candidates this host can start', async () => {
     const app = createApp(new MemoryConfigStore());
     const response = await request(app).get('/api/sources/runtime/candidates').expect(200);
     expect(response.body.contract).toBe('job-search-mcp-runtime-candidates');
     const byTarget = Object.fromEntries((response.body.candidates as Array<{ runtimeTarget: string }>).map((c) => [c.runtimeTarget, c]));
-    expect(Object.keys(byTarget).sort()).toEqual(['windows', 'wsl']);
+    expect(Object.keys(byTarget).sort()).toEqual(process.platform === 'linux' ? ['linux'] : ['windows', 'wsl']);
     for (const candidate of response.body.candidates as Array<{ available: unknown; active: unknown; note: unknown }>) {
       expect(typeof candidate.available).toBe('boolean');
       expect(typeof candidate.active).toBe('boolean');

@@ -66,6 +66,8 @@ export class CvFactsEditorComponent {
   @Output() readonly draftChange = new EventEmitter<{ fact: CvFact; field: keyof CvFactDraftLike; value: string }>();
   @Output() readonly saveFact = new EventEmitter<CvFact>();
   @Output() readonly decideFact = new EventEmitter<{ fact: CvFact; decision: 'confirm' | 'reject' }>();
+  /** Several facts in a single request; one request per fact would lose all but the first. */
+  @Output() readonly decideFacts = new EventEmitter<{ facts: CvFact[]; decision: 'confirm' | 'reject' }>();
   @Output() readonly addFacts = new EventEmitter<CvFactOperation[]>();
   @Output() readonly resetDraft = new EventEmitter<CvFact>();
 
@@ -151,10 +153,23 @@ export class CvFactsEditorComponent {
     this.decideFact.emit({ fact, decision });
   }
 
-  confirmRecord(record: CvFactRecordView): void {
-    for (const fact of record.facts) {
-      if (fact.decision === 'pending' && !this.dirty(fact)) this.decideFact.emit({ fact, decision: 'confirm' });
-    }
+  confirmRecords(records: CvFactRecordView[]): void {
+    const facts = this.openFacts(records);
+    if (facts.length) this.decideFacts.emit({ facts, decision: 'confirm' });
+  }
+
+  /** Masked values are left out: nobody can confirm what is not visible. */
+  openFacts(records: CvFactRecordView[]): CvFact[] {
+    return records.flatMap((record) => record.facts)
+      .filter((fact) => fact.decision === 'pending' && !this.dirty(fact) && !this.masked(fact));
+  }
+
+  /** A chip shows its group only as a heading, so the group follows the decision about the entry. */
+  decideChip(record: CvFactRecordView, decision: 'confirm' | 'reject'): void {
+    const name = this.chipName(record);
+    const facts = record.facts.filter((fact) => !this.dirty(fact) && (fact === name
+      || (decision === 'reject' ? fact.decision !== 'rejected' : fact.field === 'category' && fact.decision === 'pending')));
+    if (facts.length) this.decideFacts.emit({ facts, decision });
   }
 
   chipGroups(category: CvFactCategory): Array<{ group: string; records: CvFactRecordView[] }> {

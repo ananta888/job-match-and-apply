@@ -1,9 +1,11 @@
-import { resolve } from 'node:path';
+import { posix, resolve } from 'node:path';
 import type { AppConfig } from '../domain/models.js';
 import { inspectTrustedHostMcpRuntime } from '../adapters/mcp-job-source.js';
 import { AgentRuntimeDiscovery, defaultWslHostExecutable, isSafeWslDistribution } from '../agents/runtime-discovery.js';
+import { nativeJobSearchMcpTarget } from './job-search-mcp-launch.mjs';
 
 type McpSettings = AppConfig['mcp'];
+export type JobSearchMcpRuntimeTarget = 'windows' | 'wsl' | 'darwin' | 'linux';
 
 /**
  * Actively discovers the job-search MCP in both supported trusted-host runtimes — the native Windows
@@ -13,14 +15,29 @@ type McpSettings = AppConfig['mcp'];
  * throwing, so one broken runtime never hides the other.
  */
 export interface JobSearchMcpRuntimeCandidate {
-  runtimeTarget: 'windows' | 'wsl';
+  runtimeTarget: JobSearchMcpRuntimeTarget;
   available: boolean;
   active: boolean;
   distribution?: string;
   note: string;
 }
 
-function nativeCandidateSettings(projectRoot: string, env: Readonly<Record<string, string>>): McpSettings {
+function nativeCandidateSettings(
+  projectRoot: string, env: Readonly<Record<string, string>>, platform: NodeJS.Platform = process.platform,
+): McpSettings {
+  const target = nativeJobSearchMcpTarget(platform);
+  if (target !== 'windows') {
+    // macOS/Linux: the integration-owned venv created by scripts/setup-integrations.sh.
+    return {
+      mode: 'stdio', executionIsolation: 'trusted-host', runtimeTarget: target,
+      command: posix.resolve(projectRoot, 'integrations', 'job-search-mcp', '.venv', 'bin', 'job-search-mcp'),
+      args: [],
+      env: {
+        ALLOW_EXTERNAL_PORTALS: env.ALLOW_EXTERNAL_PORTALS ?? '0',
+        JOB_MCP_STATE_DIR: posix.resolve(projectRoot, '.local-data', 'mcp-state'),
+      },
+    };
+  }
   return {
     mode: 'stdio', executionIsolation: 'trusted-host', runtimeTarget: 'windows',
     command: resolve(projectRoot, 'integrations', 'job-search-mcp', '.venv', 'Scripts', 'job-search-mcp.exe'),
@@ -60,7 +77,7 @@ async function evaluate(
 ): Promise<JobSearchMcpRuntimeCandidate> {
   const status = await inspectTrustedHostMcpRuntime(candidate, projectRoot);
   return {
-    runtimeTarget: candidate.runtimeTarget as 'windows' | 'wsl',
+    runtimeTarget: candidate.runtimeTarget as JobSearchMcpRuntimeTarget,
     available: status.state === 'ready_to_connect', active,
     ...(candidate.distribution ? { distribution: candidate.distribution } : {}),
     note: status.note,
@@ -69,22 +86,26 @@ async function evaluate(
 
 /** Build the validated launch settings for a chosen runtime, or throw if it is not available. */
 export async function buildJobSearchMcpRuntimeSettings(
-  runtimeTarget: 'windows' | 'wsl', config: AppConfig, projectRoot: string,
+  runtimeTarget: JobSearchMcpRuntimeTarget, config: AppConfig, projectRoot: string,
 ): Promise<McpSettings> {
+  if (runtimeTarget !== 'wsl' && runtimeTarget !== nativeJobSearchMcpTarget()) {
+    throw Object.assign(new Error('Diese MCP-Runtime passt nicht zu diesem Rechner.'), { statusCode: 409 });
+  }
+  const label = runtimeTarget === 'wsl' ? 'WSL' : 'native';
   const distribution = config.mcp.distribution && isSafeWslDistribution(config.mcp.distribution) ? config.mcp.distribution : 'Ubuntu';
   let candidate: McpSettings;
   try {
-    candidate = runtimeTarget === 'windows'
+    candidate = runtimeTarget !== 'wsl'
       ? nativeCandidateSettings(projectRoot, config.mcp.env)
       : await wslCandidateSettings(projectRoot, distribution, config.mcp.env);
   } catch {
     throw Object.assign(new Error(
-      `Die ${runtimeTarget === 'windows' ? 'native' : 'WSL'}-MCP-Runtime ist nicht verfügbar: Laufzeitpfade konnten nicht geprüft werden.`
+      `Die ${label}-MCP-Runtime ist nicht verfügbar: Laufzeitpfade konnten nicht geprüft werden.`
     ), { statusCode: 409 });
   }
   const status = await inspectTrustedHostMcpRuntime(candidate, projectRoot);
   if (status.state !== 'ready_to_connect') {
-    throw Object.assign(new Error(`Die ${runtimeTarget === 'windows' ? 'native' : 'WSL'}-MCP-Runtime ist nicht verfügbar: ${status.note}`), { statusCode: 409 });
+    throw Object.assign(new Error(`Die ${label}-MCP-Runtime ist nicht verfügbar: ${status.note}`), { statusCode: 409 });
   }
   return candidate;
 }
@@ -95,6 +116,8 @@ export async function discoverJobSearchMcpRuntimes(
   const results: JobSearchMcpRuntimeCandidate[] = [];
   const native = nativeCandidateSettings(projectRoot, config.mcp.env);
   results.push(await evaluate(native, projectRoot, isActive(config.mcp, native)));
+  // WSL exists only on a Windows host; macOS and Linux offer just the native venv.
+  if (process.platform !== 'win32') return results;
 
   const distribution = config.mcp.distribution && isSafeWslDistribution(config.mcp.distribution) ? config.mcp.distribution : 'Ubuntu';
   try {

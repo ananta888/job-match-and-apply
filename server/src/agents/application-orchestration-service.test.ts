@@ -671,6 +671,37 @@ it('retries with the frozen raw sections instead of resolving changed candidate 
   await center.dispose();
 });
 
+it('resumes a chain interrupted by a server restart from its unfinished step', async () => {
+  const root = await temporaryRoot();
+  const resolver: ApplicationOrchestrationInputResolver = {resolve: async args => ({content: 'original ' + args.reference})};
+  let interrupted = false;
+  class InterruptedProvider extends RoleOutputProvider {
+    override start(context: ProviderRunContext): Promise<AgentRunHandle> {
+      if (context.request.metadata?.nodeId === 'ats' && !interrupted) {
+        interrupted = true;
+        return new FakeAgentProvider({steps: [], outcome: {state: 'failed', failure: {code: 'synthetic_interrupt', message: 'synthetic', retryable: false}}}).start(context);
+      }
+      return super.start(context);
+    }
+  }
+  const center = new AgentControlCenter(new MemoryAgentRunStore(), [new InterruptedProvider()], {maxParallel: 2, maxParallelPerProvider: 2, allowedWorkspaceRoots: [root]});
+  const store = new MemoryApplicationOrchestrationStore();
+  const service = new ApplicationAgentOrchestrationService(center, new AgentArtifactStore(join(root, 'artifacts')), store, gateAuthority, resolver, {runPersistenceProtection: 'ephemeral', pollIntervalMs: 2});
+  const source = await service.create(applicationInput(root));
+  const stopped = await waitForStatus(service, source.id);
+  // What a restart leaves behind: the chain and its open step are "orphaned", later steps pending.
+  const orphaned: ApplicationOrchestrationRecord = {
+    ...stopped, revision: stopped.revision + 1, status: 'orphaned', failureReason: 'server_restart_no_pid_adoption',
+    nodes: stopped.nodes.map((node) => node.status === 'succeeded' ? node : { ...node, status: node.nodeId === 'ats' ? 'orphaned' : 'pending' }),
+  };
+  await store.compareAndSwap(orphaned, stopped.revision);
+  const fork = await service.retryNode(source.id, 'ats');
+  const resumed = await waitForStatus(service, fork.id);
+  expect(resumed.status).toBe('succeeded');
+  expect(resumed.nodes.find((node) => node.nodeId === 'evidence')?.runIds).toEqual(stopped.nodes.find((node) => node.nodeId === 'evidence')?.runIds);
+  await center.dispose();
+});
+
 it.each(['openrouter', 'fake'])('explicit fast finalizer retry with provider %s', async providerId => {
   const root = await temporaryRoot();
   class FinalizerProvider extends RoleOutputProvider {

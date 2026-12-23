@@ -279,6 +279,40 @@ describe('API', () => {
     expect(deleted.body.removed).toBe(1);
   });
 
+  it('reuses an open application case instead of creating a duplicate', async () => {
+    const app = createApp(new MemoryConfigStore(), new MemoryAuditLogger(), new MemoryWorkspaceStore());
+    const search = await request(app).post('/api/jobs/search?fold=false').send({}).expect(200);
+    const config = await request(app).get('/api/config').expect(200);
+    const body = { match: search.body.matches[0], identityId: config.body.activeIdentityId, documentType: 'cover_letter' };
+    const first = await request(app).post('/api/application-cases').send(body).expect(201);
+    const second = await request(app).post('/api/application-cases').send(body).expect(200);
+    expect(second.body.id).toBe(first.body.id);
+    await request(app).post('/api/application-cases').send({ ...body, documentType: 'cv' }).expect(201);
+  });
+
+  it('creates a real identity whose placeholders mirror its fields', async () => {
+    const app = createApp(new MemoryConfigStore());
+    const created = await request(app).post('/api/identities/real').send({ fullName: 'Max Muster', email: 'max@example.org' }).expect(201);
+    expect(created.body).toMatchObject({ mode: 'real', fullName: 'Max Muster', placeholders: { '{{E_MAIL}}': 'max@example.org' } });
+    const config = await request(app).get('/api/config').expect(200);
+    expect(config.body.activeIdentityId).toBe(created.body.id);
+    const identities = config.body.identities.map((item: { id: string }) => item.id === created.body.id ? { ...item, email: 'neu@example.org' } : item);
+    const saved = await request(app).put('/api/config').send({ ...config.body, identities }).expect(200);
+    expect(saved.body.identities.find((item: { id: string }) => item.id === created.body.id).placeholders['{{E_MAIL}}']).toBe('neu@example.org');
+  });
+
+  it('puts a job saved from a search run on the watchlist of "Meine Jobs"', async () => {
+    const app = createApp(new MemoryConfigStore(), new MemoryAuditLogger(), new MemoryWorkspaceStore());
+    const search = await request(app).post('/api/jobs/search?fold=false').send({}).expect(200);
+    const job = search.body.matches[0].job;
+    const saved = await request(app).put(`/api/job-decisions/${encodeURIComponent(job.id)}`)
+      .send({ state: 'saved', runId: search.body.runId }).expect(200);
+    expect(saved.body.watchlistKey).toEqual(expect.any(String));
+    const inventory = await request(app).get('/api/job-inventory').expect(200);
+    expect(inventory.body).toHaveLength(1);
+    expect(inventory.body[0]).toMatchObject({ category: 'watchlist', job: { id: job.id } });
+  });
+
   it('persists reversible job decisions and exportable comparison notes', async () => {
     const app = createApp(new MemoryConfigStore());
     await request(app).put('/api/job-decisions/job-1').send({ state: 'hidden' }).expect(200);
@@ -294,12 +328,14 @@ describe('API', () => {
     await request(app).delete(`/api/comparison-notes/${note.body.id}`).send({ confirmation: `DELETE comparison-note ${note.body.id}` }).expect(200);
   });
 
-  it('actively discovers both native and WSL job-search MCP runtime candidates', async () => {
+  it('actively discovers the job-search MCP runtime candidates of this host', async () => {
     const app = createApp(new MemoryConfigStore());
     const response = await request(app).get('/api/sources/runtime/candidates').expect(200);
     expect(response.body.contract).toBe('job-search-mcp-runtime-candidates');
     const byTarget = Object.fromEntries((response.body.candidates as Array<{ runtimeTarget: string }>).map((c) => [c.runtimeTarget, c]));
-    expect(Object.keys(byTarget).sort()).toEqual(['windows', 'wsl']);
+    // Windows offers native + WSL; macOS and Linux offer only their native venv.
+    const expected = process.platform === 'win32' ? ['windows', 'wsl'] : [process.platform === 'darwin' ? 'darwin' : 'linux'];
+    expect(Object.keys(byTarget).sort()).toEqual(expected);
     for (const candidate of response.body.candidates as Array<{ available: unknown; active: unknown; note: unknown }>) {
       expect(typeof candidate.available).toBe('boolean');
       expect(typeof candidate.active).toBe('boolean');

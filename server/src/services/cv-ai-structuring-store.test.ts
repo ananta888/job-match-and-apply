@@ -146,3 +146,21 @@ describe('EncryptedCvAiStructuringRunStore', () => {
     })).toThrow('cv_ai_run_result_invalid');
   });
 });
+
+describe('source anchors spanning several manifest lines', () => {
+  function withAnchor(quote: string, lineEnd: number) {
+    const base = record();
+    const suggestion = { ...base.proposal!.suggestions[0]!, value: quote, sourceAnchor: { lineStart: 2, lineEnd, charStart: 0, charEnd: 5, quote } };
+    return sealCvAiStructuringRun({ ...base, proposal: { ...base.proposal!, suggestions: [suggestion] } });
+  }
+
+  it('accepts a multi-line quote joined with line breaks, as the CV contract produces it', async () => {
+    const store = new MemoryCvAiStructuringRunStore();
+    await expect(store.create(withAnchor('SYNTHETIC ROLE\nSECOND LINE', 3))).resolves.toBeUndefined();
+  });
+
+  it('still rejects other control characters and more breaks than the line range covers', () => {
+    expect(() => withAnchor('SYNTHETIC\u0007ROLE', 3)).toThrow('cv_ai_run_suggestion_invalid');
+    expect(() => withAnchor('A\nB\nC', 3)).toThrow('cv_ai_run_suggestion_invalid');
+  });
+});

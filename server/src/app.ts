@@ -17,7 +17,7 @@ import type { AuditLogger } from './services/audit-logger.js';
 import { JsonLinesAuditLogger, MemoryAuditLogger } from './services/audit-logger.js';
 import type { WorkspaceStore } from './services/workspace-store.js';
 import { JsonWorkspaceStore, MemoryWorkspaceStore } from './services/workspace-store.js';
-import { deduplicateJobs } from './services/job-normalization.js';
+import { deduplicateJobs, jobIdentityKey } from './services/job-normalization.js';
 import { buildInventoryView } from './services/job-inventory.js';
 import { buildJobSearchMcpRuntimeSettings, discoverJobSearchMcpRuntimes } from './services/job-search-mcp-discovery.js';
 
@@ -147,7 +147,7 @@ const identitySchema = z.object({
 
 const mcpConfigSchema = z.object({
   mode: z.enum(['demo', 'stdio']), executionIsolation: z.literal('trusted-host'),
-  runtimeTarget: z.enum(['windows', 'wsl']).optional(), distribution: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/).optional(),
+  runtimeTarget: z.enum(['windows', 'wsl', 'darwin', 'linux']).optional(), distribution: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/).optional(),
   command: z.string().max(4_096), args: z.array(z.string().max(4_096)).max(128),
   env: z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/), z.string().max(16_384)),
   configuredEnvironmentKeys: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/)).max(128).optional()
@@ -325,6 +325,18 @@ function cvAiPublicErrorDetail(code: string): string {
 
 const sourceFor = (config: AppConfig): JobSourcePort =>
   config.mcp.mode === 'stdio' ? new McpJobSourceAdapter(config.mcp) : new DemoJobSourceAdapter();
+
+/** A real identity's placeholders always mirror its own fields; documents replace them at the end. */
+function withRealIdentityPlaceholders(identity: AppConfig['identities'][number]): AppConfig['identities'][number] {
+  if (identity.mode !== 'real') return identity;
+  return {
+    ...identity,
+    placeholders: {
+      '{{VOLLSTAENDIGER_NAME}}': identity.fullName, '{{E_MAIL}}': identity.email, '{{TELEFON}}': identity.phone,
+      '{{ORT}}': identity.location, '{{PROFIL_URL}}': identity.linkedin,
+    },
+  };
+}
 
 function publicConfigView(config: AppConfig, revision: number): AppConfig & { revision: number } {
   const configuredEnvironmentKeys = Object.keys(config.mcp.env).sort();
@@ -510,7 +522,9 @@ export function createDefaultAgentApiDependencies(memory = false): AgentApiDepen
   const budgetStops = new Set<string>();
   let center!: AgentControlCenter;
   center = new AgentControlCenter(store, providers, {
-    maxParallel: 2, maxParallelPerProvider: 1, providerParallelism: {openrouter: 2}, allowedWorkspaceRoots: [workspaceRoot],
+    // Two Claude runs at a time: a five-role chain per document otherwise queues every step behind
+    // the other chains (3 chains = 15 strictly sequential runs). More would share one account/volume.
+    maxParallel: 3, maxParallelPerProvider: 1, providerParallelism: {openrouter: 2, 'claude-cli': 2}, allowedWorkspaceRoots: [workspaceRoot],
     onQueueDepth: (depth) => telemetry.setQueueDepth(depth),
     onEvent: (event) => {
       const data = event.data as Record<string, unknown>;
@@ -2780,7 +2794,10 @@ export function createApp(
     const { revision, ...submitted } = configSchema.parse(request.body);
     const saved = await store.compareAndSave(
       revision,
-      (current) => withServerOwnedIntegrationSettings(submitted, current)
+      (current) => {
+        const merged = withServerOwnedIntegrationSettings(submitted, current);
+        return { ...merged, identities: merged.identities.map(withRealIdentityPlaceholders) };
+      }
     );
     response.setHeader('cache-control', 'no-store');
     response.json(publicConfigView(saved.config, saved.revision));
@@ -2805,6 +2822,26 @@ export function createApp(
     });
     response.setHeader('cache-control', 'no-store');
     response.json(publicConfigView(saved.config, saved.revision));
+  }));
+
+  // The UI offered only placeholder identities; finalising a real application needs a real one.
+  app.post('/api/identities/real', asyncRoute(async (request, response) => {
+    const input = z.object({
+      label: z.string().trim().min(1).max(120).optional(), fullName: z.string().max(200).optional(),
+      email: z.string().max(320).optional(), phone: z.string().max(80).optional(),
+      location: z.string().max(200).optional(), linkedin: z.string().max(2_048).optional(),
+    }).strict().parse(request.body ?? {});
+    const saved = await store.update((config) => {
+      const identity = withRealIdentityPlaceholders({
+        id: `real-${randomUUID().slice(0, 8)}`, label: input.label ?? 'Meine Identität', mode: 'real',
+        fullName: input.fullName ?? '', email: input.email ?? '', phone: input.phone ?? '',
+        location: input.location ?? '', linkedin: input.linkedin ?? '', placeholders: {},
+      });
+      config.identities.push(identity);
+      config.activeIdentityId = identity.id;
+      return config;
+    });
+    response.status(201).json(saved.config.identities.find((item) => item.id === saved.config.activeIdentityId));
   }));
 
   app.post('/api/identities/incognito', asyncRoute(async (request, response) => {
@@ -2856,7 +2893,7 @@ export function createApp(
 
   app.post('/api/sources/runtime/select', asyncRoute(async (request, response) => {
     const input = z.object({
-      runtimeTarget: z.enum(['windows', 'wsl']), confirmed: z.literal(true), expectedRevision: z.number().int().nonnegative(),
+      runtimeTarget: z.enum(['windows', 'wsl', 'darwin', 'linux']), confirmed: z.literal(true), expectedRevision: z.number().int().nonnegative(),
     }).strict().parse(request.body);
     const projectRoot = resolve(process.cwd(), '..');
     const saved = await store.compareAndSave(input.expectedRevision, async (config) => {
@@ -2970,10 +3007,24 @@ export function createApp(
 
   app.put('/api/job-decisions/:jobId', asyncRoute(async (request, response) => {
     const jobId = z.string().min(1).max(240).parse(request.params.jobId);
-    const state = z.object({ state: z.enum(['saved', 'hidden', 'neutral']) }).parse(request.body).state;
+    const body = z.object({ state: z.enum(['saved', 'hidden', 'neutral']), runId: z.string().uuid().optional() }).strict().parse(request.body);
+    const state = body.state;
     const decision = { jobId, state, updatedAt: new Date().toISOString() };
     await workspace.saveJobDecision(decision);
-    response.json(decision);
+    // "Merken" puts the job on the watchlist of "Meine Jobs"; otherwise it would only live in
+    // the preview list, which is empty after the next reload.
+    let watchlistKey: string | undefined;
+    if (state === 'saved' && body.runId) {
+      const run = await workspace.getSearchRun(body.runId);
+      const match = run?.matches.find((item) => item.job.id === jobId);
+      if (run && match) {
+        const now = decision.updatedAt;
+        await workspace.foldJobsIntoInventory([{ job: match.job, match: inventoryMatch(match) }], run.id, now, discoverySettingsFrom(run.profile));
+        watchlistKey = jobIdentityKey(match.job);
+        await workspace.setJobInventoryCategory(watchlistKey, 'watchlist', now);
+      }
+    }
+    response.json({ ...decision, ...(watchlistKey ? { watchlistKey } : {}) });
   }));
 
   app.get('/api/job-inventory', asyncRoute(async (_request, response) => {
@@ -3266,6 +3317,14 @@ export function createApp(
       if (!profileAdapter.candidateFileSha256) throw Object.assign(new Error('Profiladapter unterstützt keine Bindungsprüfung.'), { statusCode: 409 });
       sourceCv = { ...payload.sourceCv, profileSha256: await profileAdapter.candidateFileSha256() };
     }
+    // Clicking "Fall anlegen" twice must not create a second case for the same job, document
+    // type, identity and CV binding; the open case is reused instead.
+    const jobKey = jobIdentityKey(payload.match.job);
+    const existing = (await workspace.listApplicationCases()).find((item) => item.state !== 'closed'
+      && jobIdentityKey(item.job) === jobKey && item.documentType === payload.documentType
+      && item.identityId === identity.id && item.documentPurpose === payload.documentPurpose
+      && (item.sourceCv?.revisionId ?? null) === (sourceCv?.revisionId ?? null));
+    if (existing) { response.status(200).json(existing); return; }
     const now = new Date().toISOString();
     const application = {
       id: randomUUID(), job: payload.match.job, identityId: identity.id, identityMode: identity.mode,

@@ -21,7 +21,7 @@ export interface JobPosting {
 
 export interface JobMatch {
   job: JobPosting; searchPreferenceScore: number; accepted: boolean; matchedMustHave: string[]; missingMustHave: string[];
-  matchedNiceToHave: string[]; exclusions: string[];
+  matchedNiceToHave: string[]; exclusions: string[]; queryMatched?: boolean;
   scoreBreakdown: { mustHave: number; niceToHave: number; region: number; workModel: number; exclusions: number };
 }
 
@@ -79,7 +79,7 @@ export interface SourceStatus {
 export interface AppConfig {
   revision: number;
   searchProfile: SearchProfile; identities: IdentityProfile[]; activeIdentityId: string;
-  mcp: { mode: 'demo' | 'stdio'; executionIsolation: 'trusted-host'; runtimeTarget?: 'windows' | 'wsl'; distribution?: string; command: string; args: string[]; env: Record<string, string>; configuredEnvironmentKeys?: string[] };
+  mcp: { mode: 'demo' | 'stdio'; executionIsolation: 'trusted-host'; runtimeTarget?: 'windows' | 'wsl' | 'darwin' | 'linux'; distribution?: string; command: string; args: string[]; env: Record<string, string>; configuredEnvironmentKeys?: string[] };
   assistant: { skillPath: string; candidateProfilePath: string; styleProfilePath: string };
 }
 
@@ -177,7 +177,7 @@ export interface McpRuntimeStatus {
   contractVersion: '1.0';
   mode: 'demo' | 'stdio';
   state: 'demo' | 'ready_to_connect' | 'invalid';
-  runtimeTarget?: 'windows' | 'wsl';
+  runtimeTarget?: 'windows' | 'wsl' | 'darwin' | 'linux';
   distribution?: string;
   launchValidated: boolean;
   connected: boolean;
@@ -185,7 +185,7 @@ export interface McpRuntimeStatus {
 }
 
 export interface JobSearchMcpRuntimeCandidate {
-  runtimeTarget: 'windows' | 'wsl';
+  runtimeTarget: 'windows' | 'wsl' | 'darwin' | 'linux';
   available: boolean;
   active: boolean;
   distribution?: string;
@@ -591,7 +591,7 @@ export interface CvAiStructuringPublicRun {
     outputSchemaSha256: string;
     inputSha256: string;
   };
-  proposal?: { sha256: string; outputSha256: string; suggestions: CvAiStructuringSuggestion[] };
+  proposal?: { sha256: string; outputSha256: string; suggestions: CvAiStructuringSuggestion[]; discardedCount?: number };
   result?: {
     cvImportRevision: number;
     cvImportSha256: string;

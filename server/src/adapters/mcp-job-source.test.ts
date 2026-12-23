@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AppConfig } from '../domain/models.js';
-import { assertTrustedHostMcpLaunch, buildTrustedHostMcpEnvironment, inspectTrustedHostMcpRuntime, normalizeMcpJob } from './mcp-job-source.js';
+import { assertTrustedHostMcpLaunch, buildTrustedHostMcpEnvironment, inspectTrustedHostMcpRuntime, normalizeMcpJob, searchTerms, browserPortalTimeoutMs, searchPlaces } from './mcp-job-source.js';
 
 const native: AppConfig['mcp'] = {
   mode: 'stdio', executionIsolation: 'trusted-host',
@@ -161,5 +161,31 @@ describe('job-search MCP process boundary', () => {
     });
     expect(status.state).toBe('invalid');
     expect(status.note).toContain('state_dir_outside_private_runtime');
+  });
+});
+
+
+describe('search terms', () => {
+  it('splits comma- or semicolon-separated terms and keeps a single term unchanged', () => {
+    expect(searchTerms('IT, KI, Digitalisierung')).toEqual(['IT', 'KI', 'Digitalisierung']);
+    expect(searchTerms('Software Engineer')).toEqual(['Software Engineer']);
+    expect(searchTerms('KI; KI ; Data')).toEqual(['KI', 'Data']);
+    expect(searchTerms('a,b,c,d,e,f,g')).toHaveLength(5);
+  });
+});
+
+describe('browser portal timeout', () => {
+  it('defaults to two minutes and accepts only a bounded override', () => {
+    expect(browserPortalTimeoutMs({})).toBe(120_000);
+    expect(browserPortalTimeoutMs({ JOB_MCP_BROWSER_TIMEOUT_MS: '90000' })).toBe(90_000);
+    expect(browserPortalTimeoutMs({ JOB_MCP_BROWSER_TIMEOUT_MS: '1000' })).toBe(120_000);
+  });
+});
+
+describe('search places', () => {
+  it('searches every real place and treats Remote as a work model, not a location', () => {
+    expect(searchPlaces(['München', 'Remote', 'Unterschleißheim'])).toEqual(['München', 'Unterschleißheim']);
+    expect(searchPlaces(['Remote'])).toEqual([null]);
+    expect(searchPlaces([])).toEqual([null]);
   });
 });

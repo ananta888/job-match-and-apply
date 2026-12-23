@@ -58,7 +58,7 @@ describe('exact provider conformance manifests', () => {
 
   it('allowlists only Claude Code 2.1.232 with a read-only plan-mode tool allowlist', () => {
     expect(CLAUDE_CLI_MANIFEST.adapterVersion).toBe('1.1.0');
-    expect(CLAUDE_CLI_MANIFEST.testedVersionPatterns).toEqual(['^2\\.1\\.23[2-4] \\(Claude Code\\)$']);
+    expect(CLAUDE_CLI_MANIFEST.testedVersionPatterns).toEqual(['^(?:2\\.1\\.232|2\\.1\\.233|2\\.1\\.234|2\\.1\\.331|2\\.1\\.355) \\(Claude Code\\)$']);
     expect(CLAUDE_CLI_MANIFEST.command).toEqual({
       args: [
         '--safe-mode', '-p', '--output-format', 'stream-json', '--verbose',
@@ -230,6 +230,15 @@ describe('exact provider event corpora', () => {
       kind: 'heartbeat', data: { providerVersion: '2.1.234', permissionMode: 'acceptEdits', tools: ['Read'] },
     });
     expect(mapClaudeStreamEvent({ ...valid, claude_code_version: '2.1.231' })[0]?.kind).toBe('error');
+    // 2.1.355 reports built-in plugins; they are tolerated and surfaced, the tool surface stays pinned.
+    expect(mapClaudeStreamEvent({
+      ...valid, claude_code_version: '2.1.355',
+      plugins: [{ name: 'cc-plugin-sec-default', path: 'builtin', source: 'cc-plugin-sec-default@builtin' }],
+    })[0]).toMatchObject({
+      kind: 'heartbeat', data: { providerVersion: '2.1.355', tools: ['Read'], plugins: ['cc-plugin-sec-default@builtin'] },
+    });
+    expect(mapClaudeStreamEvent({ ...valid, claude_code_version: '2.1.355', mcp_servers: [{ name: 'x' }] })[0]?.kind).toBe('error');
+    expect(mapClaudeStreamEvent({ ...valid, claude_code_version: '2.1.355', skills: ['x'] })[0]?.kind).toBe('error');
     expect(mapClaudeStreamEvent({ ...valid, tools: ['Read', 'Bash'] })).toEqual([{
       kind: 'error',
       data: { code: 'claude_runtime_conformance_mismatch', message: 'Claude-Runtime meldet breitere oder unvollstaendige Capabilities.', retryable: false },

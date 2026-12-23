@@ -114,6 +114,22 @@ describe('submodule CV normalization adapter', () => {
       expect.objectContaining({ path: 'employment[0].employer', value: 'Example GmbH', mergeable: true }),
       expect.objectContaining({ path: 'employment[0].start_date', value: '01/2021', mergeable: true }),
     ]));
+    expect(validated.discardedCount).toBeUndefined();
+
+    // One paraphrased value no longer sinks the whole answer: it becomes an open question,
+    // the stored (pruned) proposal is what later apply/materialize steps receive.
+    const paraphrased = structuredClone(providerProposal);
+    paraphrased.employment[0]!.role = { ...anchored(3, 'Software Engineer'), value: 'Senior Software Engineer' };
+    paraphrased.employment[0]!.role.source_anchor.quote = 'Senior Software Engineer';
+    const pruned = await adapter.validateProposal({
+      baseProposalArtifact: artifact, expectedBaseProposalSha256: baseProposalSha256, aiProposal: paraphrased,
+    });
+    expect(pruned.discardedCount).toBe(1);
+    expect(pruned.suggestions).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: 'employment[0].role', value: null }),
+      expect.objectContaining({ path: 'employment[0].employer', value: 'Example GmbH' }),
+    ]));
+    expect(JSON.stringify(pruned.privateArtifact)).not.toContain('Senior Software Engineer');
     const selected = validated.suggestions.filter((suggestion) => suggestion.mergeable && suggestion.value !== null)
       .map((suggestion) => ({ suggestionId: suggestion.id, alternativeId: null }));
     const merged = await adapter.applySelections({

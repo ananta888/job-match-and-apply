@@ -61,7 +61,9 @@ export const PROVIDER_RESOURCE_CEILINGS = {
 
 const SAFE_ENVIRONMENT_KEYS = [
   'PATH', 'Path', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'HOME', 'USERPROFILE',
-  'APPDATA', 'LOCALAPPDATA', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'CODEX_HOME', 'LANG', 'LC_ALL'
+  'APPDATA', 'LOCALAPPDATA', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'CODEX_HOME', 'LANG', 'LC_ALL',
+  // macOS: the Claude Docker shim must reach the same daemon as the user's shell.
+  'DOCKER_HOST', 'DOCKER_CONTEXT', 'DOCKER_CONFIG'
 ] as const;
 
 /** Child processes receive only operating-system basics unless a composition root injects more. */

@@ -143,6 +143,8 @@ export interface CvAiStructuringRunRecord {
     sha256: string;
     outputSha256: string;
     suggestions: CvAiStructuringSuggestion[];
+    /** Provider candidates dropped before validation because they were not their exact source span. */
+    discardedCount?: number;
     /** Validated submodule DTO, encrypted at rest and omitted from REST views. */
     privateArtifact: unknown;
   };
@@ -225,8 +227,19 @@ function validAnchor(anchor: CvAiSourceAnchor | null): boolean {
     && Number.isSafeInteger(anchor.lineEnd) && anchor.lineEnd >= anchor.lineStart
     && Number.isSafeInteger(anchor.charStart) && anchor.charStart >= 0
     && Number.isSafeInteger(anchor.charEnd)
-    && (anchor.lineStart === anchor.lineEnd ? anchor.charEnd > anchor.charStart : anchor.charEnd >= 1)
-    && boundedText(anchor.quote, 8_000);
+    && (anchor.lineStart === anchor.lineEnd ? anchor.charEnd > anchor.charStart : anchor.charEnd >= 0)
+    && anchorQuote(anchor.quote, anchor.lineEnd - anchor.lineStart);
+}
+
+/**
+ * A quote may span several manifest lines; the CV contract joins them with "\n" and
+ * validates that exact text (cv_import_contract.py). Line breaks and tabs are therefore
+ * legitimate, every other control character is not.
+ */
+function anchorQuote(value: unknown, lineBreaks: number): value is string {
+  return typeof value === 'string' && value.length >= 1 && value.length <= 8_000
+    && !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(value)
+    && (value.match(/\n/g)?.length ?? 0) <= lineBreaks;
 }
 
 function validValue(value: string | null): boolean {
@@ -283,6 +296,9 @@ function assertRecord(record: CvAiStructuringRunRecord): void {
       || (entry.correlationId !== undefined && !SAFE_ID.test(entry.correlationId)))) throw new Error('cv_ai_run_audit_invalid');
   if (record.proposal) {
     if (record.proposal.suggestions.length > MAX_SUGGESTIONS) throw new Error('cv_ai_run_suggestion_limit');
+    if (record.proposal.discardedCount !== undefined
+      && (!Number.isSafeInteger(record.proposal.discardedCount) || record.proposal.discardedCount < 1
+        || record.proposal.discardedCount > 10_000)) throw new Error('cv_ai_run_discarded_count_invalid');
     const ids = new Set<string>();
     for (const suggestion of record.proposal.suggestions) {
       if (!/^suggestion-[a-f0-9]{16}$/.test(suggestion.id) || ids.has(suggestion.id) || suggestion.status !== 'unverified'

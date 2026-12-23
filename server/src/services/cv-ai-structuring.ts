@@ -5,6 +5,7 @@ import type {
 import type { CvFact, CvNormalizationConflict } from '../ports/cv-normalization.js';
 import type { AgentConfigLoadResult, AgentProviderProfile } from '../agents/config-profile-store.js';
 import { buildCvAiStructuringPrompt } from './cv-ai-structuring-prompt.js';
+import { CLAUDE_CONFORMED_VERSIONS } from '../agents/claude-versions.js';
 import {
   sealCvAiStructuringRun, type CvAiStructuringRunRecord, type CvAiStructuringRunStore,
   type CvAiStructuringMode, type CvAiStructuringSuggestion,
@@ -99,7 +100,7 @@ export interface CvAiStructuringImportPort {
     };
     provider?: {
       id: string;
-      runtimeTarget: 'windows' | 'wsl';
+      runtimeTarget: 'windows' | 'wsl' | 'darwin';
       version: string;
       adapterVersion: string;
       witnessSha256?: string;
@@ -143,6 +144,8 @@ export interface CvAiStructuringValidationPort {
     suggestions: CvAiStructuringSuggestion[];
     /** Adapter-owned bundle retaining the exact provider proposal for apply-ai-structure. */
     privateArtifact: unknown;
+    /** Candidates removed before validation because their value was not the exact source span. */
+    discardedCount?: number;
   }>;
   applySelections(input: {
     baseProposalArtifact: unknown;
@@ -1049,6 +1052,7 @@ export class CvAiStructuringService {
         status: 'suggestions_ready', proposal: {
           sha256: validated.proposalSha256, outputSha256: hash(output),
           suggestions: structuredClone(validated.suggestions), privateArtifact: validated.privateArtifact,
+          ...(validated.discardedCount ? { discardedCount: validated.discardedCount } : {}),
         },
       }, { action: 'validated', detailSha256: validated.proposalSha256 });
       if (effectiveMode(validatedRecord.mode) === 'replace_with_ai_version') {
@@ -1060,6 +1064,13 @@ export class CvAiStructuringService {
     } catch (caught) {
       const failure = safeFailure(caught, 'cv_ai_validation_failed', 'validation');
       if (parsedProposal) await this.recordValidationStructureShape(current, parsedProposal, failure.code);
+      // Which check rejected the answer: error code/message of the local validator only
+      // (internal texts, no CV content); otherwise a generic failure is undiagnosable.
+      const cause = caught && typeof caught === 'object'
+        ? String((caught as { errorCode?: unknown }).errorCode ?? (caught as { code?: unknown }).code ?? '')
+          + '|' + String((caught as { publicDetail?: unknown }).publicDetail ?? (caught as { message?: unknown }).message ?? '')
+        : String(caught);
+      await this.writeShape('validation_failure_cause', failure.code, current, [[`cause.${observabilityClass(cause)}`, 1]], []);
       try { await this.purgeRawRun(current.agentRunId); }
       catch { return current; }
       return this.fail(current, failure);
@@ -1108,7 +1119,7 @@ export class CvAiStructuringService {
         || aiFacts.some((fact) => !expectedIds.has(fact.provenance.recognition?.suggestionId ?? ''))) {
         error('cv_ai_materialized_fact_binding_mismatch', 502, 'apply');
       }
-      if (!['windows', 'wsl'].includes(record.provider.runtimeTarget)) {
+      if (!['windows', 'wsl', 'darwin'].includes(record.provider.runtimeTarget)) {
         error('cv_ai_materialized_provider_witness_invalid', 502, 'apply');
       }
       created = await this.dependencies.imports.createAiRecognitionVersion({
@@ -1132,7 +1143,7 @@ export class CvAiStructuringService {
         },
         provider: {
           id: record.provider.id,
-          runtimeTarget: record.provider.runtimeTarget as 'windows' | 'wsl',
+          runtimeTarget: record.provider.runtimeTarget as 'windows' | 'wsl' | 'darwin',
           version: record.provider.version,
           adapterVersion: record.provider.adapterVersion,
         },
@@ -1342,10 +1353,14 @@ export class CvAiStructuringService {
     if (started.length !== 1) return false;
     const data = started[0]!.data as Record<string, unknown>;
     const declaredSandbox = capabilities.extensions?.externalSandbox;
+    // macOS runs Claude only through the project's Docker shim (provider-sandbox.ts),
+    // which attests itself as docker-container-v1.
     const expectedSandbox = record.provider.runtimeTarget === 'wsl'
       && ['opencode', 'claude-cli'].includes(record.provider.id)
       ? 'wsl-bubblewrap-v1'
-      : declaredSandbox;
+      : record.provider.runtimeTarget === 'darwin' && record.provider.id === 'claude-cli'
+        ? 'docker-container-v1'
+        : declaredSandbox;
     const processMatches = typeof expectedSandbox === 'string' && expectedSandbox.length > 0
       && capabilities.extensions?.networkAccessClaim === 'provider-control-plane-only'
       && data.runtimeTarget === record.provider.runtimeTarget
@@ -1357,9 +1372,7 @@ export class CvAiStructuringService {
       && (event.data as Record<string, unknown>).phase === 'initialized');
     if (initialized.length !== 1) return false;
     const heartbeat = initialized[0]!.data as Record<string, unknown>;
-    return (heartbeat.providerVersion === '2.1.232'
-      || heartbeat.providerVersion === '2.1.233'
-      || heartbeat.providerVersion === '2.1.234')
+    return CLAUDE_CONFORMED_VERSIONS.includes(String(heartbeat.providerVersion))
       && heartbeat.permissionMode === 'acceptEdits'
       && Array.isArray(heartbeat.tools) && heartbeat.tools.length === 0;
   }
@@ -1432,6 +1445,10 @@ export class CvAiStructuringService {
       // Negative exit codes cannot be expressed by the sink's counter field.
       ['exit_code', exitCode !== undefined && exitCode >= 0 ? exitCode : undefined],
       [`termination.${observabilityClass(termination ?? 'unknown')}`, 1],
+      // Server-side start failures (sandbox, runtime, version checks) carry an internal
+      // code as message; without it a run that never started is undiagnosable locally.
+      ...events.filter((event) => event.kind === 'error')
+        .map((event) => [`error.${observabilityClass(String(data(event).message ?? data(event).code ?? 'unknown'))}`, 1] as const),
     ];
     await this.writeShape('agent_failure_shape', failureCode, record, counters, events);
   }

@@ -19,6 +19,7 @@ import type {
 } from '../services/cv-ai-structuring-store.js';
 import { buildMinimalLocalChildEnvironment } from '../services/process-environment.js';
 import { SafeHttpError, type SafeErrorStage } from '../services/safe-http-error.js';
+import { pythonExecutable } from '../services/python-executable.js';
 
 const sha256 = (value: Buffer | string) => createHash('sha256').update(value).digest('hex');
 
@@ -212,15 +213,33 @@ export class SubmoduleCvNormalizationAdapter implements CvNormalizationPort {
       expected_proposal_sha256: input.expectedBaseProposalSha256,
       ai_proposal: input.aiProposal,
     };
-    const validated = await this.run(['validate-ai-structure', '--request', '-'], JSON.stringify(request));
+    // Drop only candidates whose value is not its exact source span (prune-ai-structure);
+    // the unchanged strict validator then checks what remains. The pruned proposal is the
+    // one that is stored and later materialized, so every step sees the same object.
+    let aiProposal: Record<string, unknown> = input.aiProposal as Record<string, unknown>;
+    let discardedCount = 0;
+    if (await this.supportsAiPruning()) {
+      const pruned = await this.run(['prune-ai-structure', '--request', '-'], JSON.stringify(request));
+      if (!exactKeys(pruned, ['contract', 'contract_version', 'ai_proposal', 'discarded'])
+        || pruned.contract !== 'pruned-ai-cv-structure-proposal' || pruned.contract_version !== '1.0'
+        || !isRecord(pruned.ai_proposal) || !Array.isArray(pruned.discarded) || pruned.discarded.length > 10_000) {
+        dependencyError('Der lokale CV-Skill lieferte keinen gueltigen bereinigten AI-Vorschlag.');
+      }
+      aiProposal = pruned.ai_proposal as Record<string, unknown>;
+      discardedCount = (pruned.discarded as unknown[]).length;
+    }
+    const validated = await this.run(
+      ['validate-ai-structure', '--request', '-'], JSON.stringify({ ...request, ai_proposal: aiProposal }),
+    );
     const result = validatedAiProposal(validated);
-    const proposalSha256 = sha256(canonicalJson(input.aiProposal));
+    const proposalSha256 = sha256(canonicalJson(aiProposal));
     return {
       ...result,
       proposalSha256,
+      ...(discardedCount > 0 ? { discardedCount } : {}),
       privateArtifact: {
         contract: 'cv-ai-private-proposal', contractVersion: '1.0', proposalSha256,
-        aiProposal: structuredClone(input.aiProposal),
+        aiProposal: structuredClone(aiProposal),
       },
     };
   }
@@ -474,6 +493,15 @@ export class SubmoduleCvNormalizationAdapter implements CvNormalizationPort {
     return this.capabilitiesPromise;
   }
 
+  private aiPruningPromise?: Promise<boolean>;
+  /** Older submodule versions lack prune-ai-structure; they keep the all-or-nothing behaviour. */
+  private supportsAiPruning(): Promise<boolean> {
+    this.aiPruningPromise ??= this.run(['capabilities'])
+      .then((capabilities) => Array.isArray(capabilities.commands) && capabilities.commands.includes('prune-ai-structure'))
+      .catch((error) => { this.aiPruningPromise = undefined; throw error; });
+    return this.aiPruningPromise;
+  }
+
   private async loadAiContract() {
     const capabilities = await this.run(['capabilities']);
     const ai = isRecord(capabilities.ai_structuring) ? capabilities.ai_structuring : undefined;
@@ -611,7 +639,7 @@ export class SubmoduleCvNormalizationAdapter implements CvNormalizationPort {
     }
     try {
       const result = await new Promise<{ stdout: string; exitCode: number | null }>((resolveOutput, rejectOutput) => {
-        const child = spawn(process.env.PYTHON_EXECUTABLE || 'python', [script, ...args], {
+        const child = spawn(pythonExecutable(), [script, ...args], {
           cwd: this.root, env: cvContractChildEnvironment(), windowsHide: true, shell: false,
           stdio: ['pipe', 'pipe', 'pipe'],
         });
@@ -1004,7 +1032,7 @@ function factsFromArtifact(artifact: Record<string, unknown>): CvFact[] {
     const value = contractFactString(rawFact.value, undefined, 5_000);
     if (rawFact.status !== 'unverified') dependencyError('CV-Skilloutput enthaelt einen nicht freigegebenen Faktenstatus.');
     return {
-      id, claimId, category: category(rawCategory), recordId, field, value, decision: 'pending' as const,
+      id, claimId, category: category(rawCategory, recordId), recordId, field, value, decision: 'pending' as const,
       provenance: provenance(rawFact.source_anchor, rawFact.proposal_metadata),
     };
   });
@@ -1181,8 +1209,12 @@ function contractDiagnosticString(value: unknown, maximum: number): string {
   return value;
 }
 
-function category(value: string): CvFactCategory {
-  if (['experience_detail', 'achievement', 'technology', 'metric'].includes(value)) return 'employment';
+function category(value: string, recordId?: string): CvFactCategory {
+  // Detail categories (technology, achievement, …) belong to whichever record carries them:
+  // a project's technologies are project facts, not employment facts.
+  if (['experience_detail', 'achievement', 'technology', 'metric'].includes(value)) {
+    return recordId?.startsWith('project-') ? 'project' : 'employment';
+  }
   if (value === 'other' || value === 'additional') return 'additional';
   if (value === 'project' || value === 'education' || value === 'skill' || value === 'certification' || value === 'language' || value === 'employment' || value === 'profile' || value === 'contact') return value;
   dependencyError('CV-Skilloutput enthaelt eine unbekannte Faktenkategorie.');

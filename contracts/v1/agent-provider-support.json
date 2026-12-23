@@ -106,7 +106,7 @@
       "adapterVersion": "1.1.0",
       "protocolVersion": "1.0",
       "status": "supported",
-      "testedVersionPatterns": ["^2\\.1\\.23[2-4] \\(Claude Code\\)$"],
+      "testedVersionPatterns": ["^(?:2\\.1\\.232|2\\.1\\.233|2\\.1\\.234|2\\.1\\.331|2\\.1\\.355) \\(Claude Code\\)$"],
       "fixture": "contracts/fixtures/v1/claude-cli-events.json",
       "runtimeTargets": ["wsl"],
       "experimental": false,

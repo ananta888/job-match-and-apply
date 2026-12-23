@@ -209,3 +209,29 @@ describe('validateWorkspaceRoot', () => {
     await expect(validateWorkspaceRoot(sibling, [allowed])).rejects.toThrow('außerhalb');
   });
 });
+
+describe('macOS Claude discovery', () => {
+  it('offers only the project Docker shim, never another claude on PATH', async () => {
+    const { mkdtemp, mkdir, writeFile, chmod, rm, realpath } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'claude-shim-')));
+    const server = join(root, 'server');
+    const shimDir = join(root, '.local-data', 'bin');
+    const otherDir = join(root, 'other-bin');
+    await mkdir(server, { recursive: true }); await mkdir(shimDir, { recursive: true }); await mkdir(otherDir, { recursive: true });
+    for (const dir of [shimDir, otherDir]) { await writeFile(join(dir, 'claude'), '#!/bin/sh\n'); await chmod(join(dir, 'claude'), 0o755); }
+    const previous = process.cwd();
+    process.chdir(server);
+    try {
+      const executor = { run: async () => ({ exitCode: 0, stdout: '2.1.331 (Claude Code)\n', stderr: '' }) };
+      const discovery = new AgentRuntimeDiscovery(executor as never);
+      const claude = BUILTIN_PROVIDER_DISCOVERY.find((item) => item.provider === 'claude-cli')!;
+      const found = await discovery.discoverLocal(claude, { PATH: otherDir }, 'darwin');
+      expect(found.map((item) => item.executable)).toEqual([join(shimDir, 'claude')]);
+    } finally {
+      process.chdir(previous);
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});

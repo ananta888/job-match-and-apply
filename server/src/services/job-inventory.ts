@@ -2,7 +2,7 @@ import type {
   ApplicationArtifactRevision, ApplicationCase, ApplicationCaseState, ApplicationTrackingEvent,
   ApplicationTrackingStatus, JobDiscoverySettings, JobInventoryCategory, JobInventoryEntry, JobInventoryMatch, JobPosting,
 } from '../domain/models.js';
-import { jobIdentityKey, mergeJob } from './job-normalization.js';
+import { jobIdentityKey, mergeJob, repairJobUrl } from './job-normalization.js';
 
 /** A search result folded into the inventory: the job plus its latest match summary. */
 export interface JobInventoryFoldItem { job: JobPosting; match?: JobInventoryMatch }
@@ -137,7 +137,7 @@ export function buildInventoryView(
     || usedArtifacts.length > 0;
 
   return {
-    key: entry.key, job: structuredClone(entry.job), category: entry.category,
+    key: entry.key, job: { ...structuredClone(entry.job), url: repairJobUrl(entry.job.url) }, category: entry.category,
     firstSeenAt: entry.firstSeenAt, lastSeenAt: entry.lastSeenAt, runCount: entry.runIds.length,
     sourceIds: [...entry.sourceIds],
     ...(entry.discoveredWith ? { discoveredWith: structuredClone(entry.discoveredWith) } : {}),

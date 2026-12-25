@@ -431,15 +431,20 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
     const application = agentApi.seedPipelineCase();
     await openPipelineWorkbench(page);
     const workbench = page.getByTestId('case-pipeline-workbench');
-    await workbench.getByLabel('Annotierter Dokumenttext').fill('Synthetischer belegter Angularrr Inhalt. <!-- evidence: fixture-claim -->');
-    await workbench.getByLabel('Iteration-/Review-Manifest').fill(VALID_ITERATION_MANIFEST);
+    await expect(workbench.getByLabel('Dokumenttext mit Belegverweisen')).toBeHidden();
+    await workbench.getByText('Erweitert · Vorhandene Prüfdaten importieren').click();
+    await workbench.getByLabel('Dokumenttext mit Belegverweisen').fill('Synthetischer belegter Angularrr Inhalt. <!-- evidence: fixture-claim -->');
+    await workbench.getByLabel('Prüfprotokoll laden').setInputFiles({name:'iteration.yaml',mimeType:'text/yaml',buffer:Buffer.from(VALID_ITERATION_MANIFEST)});
+    await expect(workbench.getByLabel('Prüfprotokoll zur gleichen Fassung')).toHaveValue(VALID_ITERATION_MANIFEST);
+    await expect(workbench.locator('#review-text-help')).toBeVisible();
+    await expect(workbench.locator('#review-log-help')).toBeVisible();
     await workbench.getByRole('button', { name: 'Text lokal prüfen', exact: true }).click();
     await expect.poll(() => agentApi.languageCheckRequests.length).toBe(1);
     expect(agentApi.languageCheckRequests[0]).toEqual({ content: 'Synthetischer belegter Angularrr Inhalt. <!-- evidence: fixture-claim -->', language: 'de-DE' });
     await expect(workbench).toContainText('nspell-local · 1 Hinweis(e)');
     await expect(workbench).toContainText('Vorschläge: Angular');
 
-    await workbench.getByRole('button', { name: 'Serverseitig finalisieren und Revision vorschlagen', exact: true }).click();
+    await workbench.getByRole('button', { name: 'Fassung zur Freigabe vorbereiten', exact: true }).click();
     await expect.poll(() => agentApi.pipelineFinalizeRequests.length).toBe(1);
     expect(agentApi.pipelineFinalizeRequests[0]).toEqual({
       caseId: application.id,
@@ -486,7 +491,8 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
     agentApi.seedUnavailableLanguageBackend();
     await openPipelineWorkbench(page);
     const workbench = page.getByTestId('case-pipeline-workbench');
-    const content = workbench.getByLabel('Annotierter Dokumenttext');
+    await workbench.getByText('Erweitert · Vorhandene Prüfdaten importieren').click();
+    const content = workbench.getByLabel('Dokumenttext mit Belegverweisen');
     await content.fill('Synthetischer lokaler Text.');
     await workbench.getByRole('button', { name: 'Text lokal prüfen', exact: true }).click();
     await expect(workbench.locator('.language-result')).toContainText('Backend nicht verfügbar');
@@ -500,8 +506,9 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
     agentApi.seedPipelineCase();
     await openPipelineWorkbench(page);
     const workbench = page.getByTestId('case-pipeline-workbench');
-    const content = workbench.getByLabel('Annotierter Dokumenttext');
-    const manifest = workbench.getByLabel('Iteration-/Review-Manifest');
+    await workbench.getByText('Erweitert · Vorhandene Prüfdaten importieren').click();
+    const content = workbench.getByLabel('Dokumenttext mit Belegverweisen');
+    const manifest = workbench.getByLabel('Prüfprotokoll zur gleichen Fassung');
     await content.focus();
     await expect(content).toBeFocused();
     await content.fill('Synthetischer belegter Tastaturtext.');

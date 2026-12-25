@@ -1237,21 +1237,43 @@
                     } @else if (orchestration.status === 'running' || orchestration.status === 'queued') { <p role="status">Die Agenten arbeiten. Sobald der Finalizer abgeschlossen ist, erscheint die HTML-Seite hier automatisch.</p> }
                   }
                 </section>
-                @if (application.state !== 'review' && application.state !== 'approved' && application.state !== 'exported') { <div class="info-box"><strong>Review-Status erforderlich</strong><p>Führe den lokalen Fallworkflow bis <code>review</code> fort. Erst dann kann der Server einen Pipeline-Nachweis ausstellen.</p></div> }
-
-                <div class="pipeline-inputs">
-                  <label>Annotierter Dokumenttext<textarea [ngModel]="pipelineAnnotatedContent" (ngModelChange)="setPipelineAnnotatedContent($event)" rows="10" placeholder="Finalen, belegten Text mit den Annotationen der Bewerbungspipeline einfügen"></textarea></label>
-                  <label>Iteration-/Review-Manifest<textarea [ngModel]="pipelineIterationManifest" (ngModelChange)="setPipelineIterationManifest($event)" rows="10" placeholder="Manifest der vollständigen Author-, Evidence-, ATS-, Recruiter- und Finalizer-Prüfung"></textarea></label>
-                </div>
+                <details class="manual-review" data-testid="manual-review">
+                  <summary>Erweitert · Vorhandene Prüfdaten importieren</summary>
+                  <p>Für die normale Bearbeitung kannst du diesen Bereich überspringen. Nutze ihn nur, wenn du den Text und das passende Prüfprotokoll aus einem separaten Prüflauf hast. Beide Dateien müssen zur gleichen Fassung gehören.</p>
+                  <div class="review-files">
+                    <label>Textdatei laden<input type="file" accept=".md,.txt" (change)="readReviewFile($event,'content')"></label>
+                    <label>Prüfprotokoll laden<input type="file" accept=".yaml,.yml,.json" (change)="readReviewFile($event,'manifest')"></label>
+                  </div>
+                  <div class="pipeline-inputs">
+                    <div>
+                      <label for="review-text">Dokumenttext mit Belegverweisen</label>
+                      <p id="review-text-help">Der Text aus <code>annotated.md</code> enthält Markierungen, die Aussagen mit deinem Profil verknüpfen. Lass diese Markierungen im Text. Für die Sprachprüfung allein genügt normaler Text.</p>
+                      <textarea id="review-text" aria-describedby="review-text-help" [ngModel]="pipelineAnnotatedContent" (ngModelChange)="setPipelineAnnotatedContent($event)" rows="7" maxlength="200000" placeholder="Text einfügen oder oben laden"></textarea>
+                    </div>
+                    <div>
+                      <label for="review-log">Prüfprotokoll zur gleichen Fassung</label>
+                      <p id="review-log-help">In <code>iteration.yaml</code> steht, wer welche Fassung geprüft hat und was dabei herauskam. Übernimm das vollständige Protokoll aus dem Prüflauf. Du musst es nicht selbst schreiben.</p>
+                      <textarea id="review-log" aria-describedby="review-log-help" [ngModel]="pipelineIterationManifest" (ngModelChange)="setPipelineIterationManifest($event)" rows="7" maxlength="200000" spellcheck="false" placeholder="Protokoll einfügen oder oben laden"></textarea>
+                    </div>
+                  </div>
                 <section class="language-check-panel" aria-labelledby="language-check-heading">
-                  <div><h4 id="language-check-heading">Lokale Sprachprüfung</h4><p>Der Check läuft lokal. Die Finalisierung wiederholt ihn serverseitig und bleibt bei fehlendem Backend fail-closed.</p></div>
+                  <div><h4 id="language-check-heading">Lokale Sprachprüfung</h4><p>Prüfe den Text auf diesem Gerät. Vor der Freigabe prüft die App ihn erneut. Dafür muss die lokale Sprachprüfung verfügbar sein.</p></div>
                   <button class="secondary" type="button" (click)="runLocalLanguageCheck()" [disabled]="languageCheckBusy || !pipelineAnnotatedContent.trim()">{{ languageCheckBusy ? 'Prüfung läuft …' : 'Text lokal prüfen' }}</button>
                   @if (languageCheckResult; as check) {
                     <div class="language-result" role="status" [class.ready]="check.available"><strong>{{ check.available ? 'Backend verfügbar' : 'Backend nicht verfügbar' }}</strong><span>{{ check.backend || 'kein Backend' }} · {{ check.issues.length }} Hinweis(e)</span>@if (check.disclosure) { <p>{{ check.disclosure }}</p> }</div>
                     @if (check.issues.length) { <ul class="language-issues">@for (issue of check.issues; track $index) { <li><strong>{{ issue.ruleId || issue.kind || 'Hinweis' }}</strong><span>{{ issue.word || 'Textstelle prüfen' }}@if (issue.suggestions?.length) { · Vorschläge: {{ issue.suggestions?.join(', ') }} }</span></li> }</ul> }
                   }
                 </section>
-                <div class="pipeline-primary-action"><button class="primary" type="button" (click)="finalizeSelectedApplicationCase()" [disabled]="busy || application.state !== 'review' || application.identityMode !== 'real' || !pipelineAnnotatedContent.trim() || !pipelineIterationManifest.trim()">Serverseitig finalisieren und Revision vorschlagen</button><small>Gesendet werden nur Fall-ID, annotierter Inhalt und Iterationsmanifest. Identität, Stelle und Dokumenttyp bindet der Server an den Fall.</small></div>
+                  <div class="pipeline-primary-action">
+                    <button class="primary" type="button" (click)="finalizeSelectedApplicationCase()" [disabled]="busy || application.state !== 'review' || application.identityMode !== 'real' || !pipelineAnnotatedContent.trim() || !pipelineIterationManifest.trim()">Fassung zur Freigabe vorbereiten</button>
+                    <small>
+                      @if (application.identityMode !== 'real') { Die Freigabe erfordert dein persönliches Profil. }
+                      @else if (application.state !== 'review') { Der Bewerbungsfall muss sich dafür im Schritt „Prüfung“ befinden. }
+                      @else if (!pipelineAnnotatedContent.trim() || !pipelineIterationManifest.trim()) { Für die Freigabe brauchst du beide Dateien. }
+                      @else { Die App prüft die Unterlagen und speichert eine eigene Fassung zur Freigabe. Es wird keine Bewerbung verschickt. }
+                    </small>
+                  </div>
+                </details>
 
                 <section class="artifact-revision-list" aria-labelledby="artifact-revisions-heading">
                   <div class="panel-head"><div><h4 id="artifact-revisions-heading">Unveränderliche Revisionen</h4><p>Entscheidungen binden sich an Revisions-ID, vollständigen SHA-256 und die bestätigte Anzahl lokaler Sprachhinweise.</p></div><button class="text-button" type="button" (click)="loadApplicationArtifacts(application.id)">Aktualisieren</button></div>

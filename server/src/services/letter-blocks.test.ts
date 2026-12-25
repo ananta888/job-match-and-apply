@@ -3,7 +3,7 @@ import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {letterContent,LetterDraftStore} from './letter-blocks.js';
+import {blockTask,letterContent,LetterDraftStore,letterRewrite} from './letter-blocks.js';
 
 it('keeps sender, signature, line breaks, accents and unchanged markup intact across restarts',async()=>{
   const html = '<article class="agent-document"><header><p>Name</p></header><h1>Über mich</h1><section><p>Hallo<br>Welt</p><p>A &amp; B</p><ul><li>Erfahrung</li></ul></section><footer>Name</footer></article>';
@@ -21,4 +21,27 @@ it('keeps sender, signature, line breaks, accents and unchanged markup intact ac
     const draft = await new LetterDraftStore(root).access(id,sha256,html,1);
     expect(draft.render()).toBe(html.replace('A &amp; B','Eigene Formulierung'));
   } finally { await rm(root,{force:true,recursive:true}); }
+});
+
+it('directs each tone explicitly, varies repeat attempts and distinguishes local edits from the source',()=>{
+  const blocks = [{tag:'p',text:'Ich koordiniere die Abläufe.',original:'Ich koordiniere die Abläufe.'}];
+  const base = {index:0,sha256:'f'.repeat(64),revision:0,mode:'rewrite',instruction:''};
+  const job = {title:'Projektleitung',company:'Beispiel'};
+  const directions = {
+    Sachlich:'nüchtern',Kreativ:'Bild',Förmlich:'Höflichkeitsform',Lustig:'Pointe',Defensiv:'Konjunktiv',
+    Selbstbewusst:'aktive Verben',Überheblich:'Übertreibung','Kurz und direkt':'kürze'
+  };
+  for (const [tone,signal] of Object.entries(directions)) {
+    const prompt = blockTask(blocks,letterRewrite.parse({...base,tone}),job,[]);
+    const instruction = prompt.split('{"stelle"')[0]!;
+    expect(instruction).toContain(tone);
+    expect(instruction).toContain(signal);
+    expect(JSON.parse(prompt.split('\n').at(-1)!)).toMatchObject({ton:tone,abschnitt:blocks[0]!.text});
+  }
+  const first = blockTask(blocks,letterRewrite.parse({...base,tone:'Lustig'}),job,[]);
+  const again = blockTask(blocks,letterRewrite.parse({...base,tone:'Lustig',variation:1}),job,[]);
+  expect(first).not.toBe(again);
+  const own = blockTask(blocks,letterRewrite.parse({...base,tone:'Kreativ',draft:'Meine eigene Fassung.'}),job,[]);
+  expect(own).toContain('Meine eigene Fassung.');
+  expect(own).not.toContain(blocks[0]!.text);
 });

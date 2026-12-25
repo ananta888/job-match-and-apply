@@ -186,7 +186,11 @@ aus den gespeicherten Bewerbungsfällen und bleiben beim Löschen des Lernverlau
 Klicke auf den Text oder auf **Bearbeiten**. Ein eigener Wunsch ist optional.
 **Umformulieren** erhält die Aussage, **Neu schreiben** gibt dem Block einen
 neuen Aufbau. Ein Stilbutton wie **Kreativ** oder **Kurz und direkt** startet
-sofort einen Vorschlag. **Selbst ändern** funktioniert ohne KI.
+sofort einen Vorschlag. Beim Wechsel des Stils dient der gespeicherte Abschnitt
+als Grundlage. Wenn du bereits selbst am Vorschlag geschrieben hast, verwendet
+die App deinen Entwurf. Ein erneuter Klick auf denselben Stil variiert den
+Schreibauftrag. Bei gleichem Wortlaut zeigt die App **Keine Änderung** und
+behält deinen bisherigen Vorschlag. **Selbst ändern** funktioniert ohne KI.
 
 Nur das Abschlussmodell der ursprünglichen Fassung wird aufgerufen, mit
 abgeschaltetem Denkmodus, soweit der Anbieter das unterstützt. Es erhält den
@@ -200,6 +204,15 @@ Mit **Abschnitt übernehmen** speicherst du die Arbeitsfassung lokal verschlüss
 Die ursprünglichen Prüfungen gelten für das Original. Beim Löschen des zugehörigen
 Abschlusslaufs wird auch seine Arbeitsfassung entfernt. Ältere Fassungen erreichst
 du über den Versionsvergleich und **Abschnitte von A bearbeiten**.
+
+### Wann brauche ich die Prüfdaten?
+
+Zum Bearbeiten und Speichern eines Anschreibens kannst du **Erweitert · Vorhandene
+Prüfdaten importieren** geschlossen lassen. Der Bereich ist für einen separaten
+Prüflauf gedacht. Dort kannst du zwei zusammengehörige Dateien laden oder deren
+Inhalte einfügen. `annotated.md` enthält den Text mit Verweisen auf die Belege im
+Profil. `iteration.yaml` dokumentiert, welche Fassung die einzelnen Rollen geprüft
+haben. Für eine lokale Sprachprüfung allein genügt der Text.
 
 ## Eigene Angaben zur Bewerbung
 

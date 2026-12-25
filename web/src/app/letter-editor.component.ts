@@ -12,6 +12,10 @@ interface Edit {
   tone:AnswerTone;
   suggestion?:string;
   typed?:boolean;
+  ownDraft?:string;
+  suggestionTone?:AnswerTone;
+  attempts?:Partial<Record<AnswerTone,number>>;
+  feedback?:string;
   previous?:string;
   error?:string;
   progress?:{key:string;state:string;id?:string};
@@ -85,6 +89,12 @@ export class LetterEditorComponent implements OnChanges,OnDestroy {
     if (!data || !edit || this.pending()) return;
     if (tone) { edit.tone = tone; this.learning.record('tone',tone); }
     const key = crypto.randomUUID();
+    edit.feedback = '';
+    const counts = edit.attempts ??= {};
+    const variation = counts[edit.tone] ?? 0;
+    counts[edit.tone] = (variation + 1) % 4;
+    if (edit.typed) edit.ownDraft = edit.suggestion?.trim();
+    const draft = tone ? edit.ownDraft : edit.suggestion?.trim();
     edit.progress = {key,state:'running'};
     edit.error = '';
     this.changed.set('');
@@ -92,12 +102,20 @@ export class LetterEditorComponent implements OnChanges,OnDestroy {
     this.learning.record('action',mode==='rewrite'?'rewrite_block':'new_block');
     this.request = this.api.rewriteLetter(this.runId,{
       sha256:this.sha256,revision:data.revision,index:i,tone:edit.tone,mode,instruction:edit.instruction.trim(),
-      ...(mode==='rewrite' && edit.suggestion?.trim() ? {draft:edit.suggestion.trim()} : {})
+      variation,...(mode==='rewrite' && draft ? {draft} : {})
     },key).subscribe({
       next:result=>{
-        edit.suggestion = result.text;
-        edit.typed = false;
-        edit.progress = {key,state:'succeeded',id:result.analysisId};
+        const normalized = (value:string) => value.normalize('NFC').trim().replace(/\s+/g,' ');
+        const from = normalized(result.text)===normalized(data.blocks[i].text) ? 'dem gespeicherten Abschnitt'
+          : edit.suggestion && normalized(result.text)===normalized(edit.suggestion) ? 'dem bisherigen Vorschlag' : '';
+        if (from) {
+          edit.feedback = '„'+edit.tone+'“ war identisch mit '+from+'. Klicke erneut für eine andere Variante oder ergänze deinen Wunsch.';
+        } else {
+          edit.suggestion = result.text;
+          edit.suggestionTone = edit.tone;
+          edit.typed = false;
+        }
+        edit.progress = {key,state:from?'unchanged':'succeeded',id:result.analysisId};
         this.pending.set('');
       },
       error:err=>{
@@ -106,6 +124,15 @@ export class LetterEditorComponent implements OnChanges,OnDestroy {
         this.pending.set('');
       }
     });
+  }
+  discard(edit:Edit) {
+    edit.suggestion = undefined;
+    edit.ownDraft = undefined;
+    edit.suggestionTone = undefined;
+    edit.typed = false;
+    edit.progress = undefined;
+    edit.error = '';
+    edit.feedback = '';
   }
   cancel(edit:Edit) {
     this.request?.unsubscribe();
@@ -124,9 +151,8 @@ export class LetterEditorComponent implements OnChanges,OnDestroy {
         if (edit.typed && text && !undo) this.learning.text('letter_block',text);
         this.learning.record('action',undo || text===null ? 'undo':'apply_block');
         edit.previous = undo ? undefined : data.blocks[i].text;
-        edit.suggestion = undefined;
-        edit.typed = false;
-        edit.progress = undefined;
+        this.discard(edit);
+        edit.attempts = {};
         this.update(result);
         this.changed.set('Abschnitt gespeichert. Die übrigen Texte bleiben unverändert.');
         this.pending.set('');

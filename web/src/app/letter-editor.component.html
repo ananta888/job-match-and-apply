@@ -34,7 +34,7 @@
                 <button class="accent" [disabled]="!!pending()" (click)="generate(i,'rewrite')">Umformulieren</button>
                 <button [disabled]="!!pending()" (click)="generate(i,'regenerate')">Neu schreiben</button>
                 @if (edit.suggestion===undefined) {
-                  <button [disabled]="!!pending()" (click)="edit.suggestion=block.text;edit.typed=false">Selbst ändern</button>
+                  <button [disabled]="!!pending()" (click)="discard(edit);edit.suggestion=block.text">Selbst ändern</button>
                 }
               </div>
               <div class="caption">Direkt in einem anderen Ton umformulieren</div>
@@ -50,6 +50,7 @@
                   @if (pending()==='generating') { <button (click)="cancel(edit)">Abbrechen</button> }
                 </div>
               }
+              @if (edit.feedback) { <p class="feedback" role="status">{{ edit.feedback }}</p> }
               @if (edit.error) {
                 <div class="error" role="alert">{{ edit.error }}
                   <button (click)="load()">Neu laden</button>
@@ -57,14 +58,14 @@
                 </div>
               }
               @if (edit.suggestion!==undefined) {
-                <label class="suggestion">Neuer Text · bitte Angaben prüfen
+                <label class="suggestion">Neuer Text · {{ edit.typed || !edit.suggestionTone ? 'Eigener Entwurf' : edit.suggestionTone }} · bitte Angaben prüfen
                   <textarea rows="5" maxlength="8000" [ngModel]="edit.suggestion" [disabled]="!!pending()"
-                    (ngModelChange)="edit.suggestion=$event;edit.typed=true"></textarea>
+                    (ngModelChange)="edit.suggestion=$event;edit.typed=true;edit.feedback=''"></textarea>
                 </label>
                 <div class="actions">
                   <button class="accent" [disabled]="!!pending() || !edit.suggestion.trim() || edit.suggestion.trim()===block.text"
                     (click)="save(i,edit.suggestion)">{{ pending()==='saving' ? 'Speichert …' : 'Abschnitt übernehmen' }}</button>
-                  <button [disabled]="!!pending()" (click)="edit.suggestion=undefined;edit.progress=undefined;edit.error=''">Verwerfen</button>
+                  <button [disabled]="!!pending()" (click)="discard(edit)">Verwerfen</button>
                 </div>
               }
               @if (changed()) { <p role="status">{{ changed() }}</p> }

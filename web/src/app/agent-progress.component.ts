@@ -5,7 +5,7 @@ import type { RunSummary } from './models';
 import { RunAnalysisComponent } from './run-analysis.component';
 
 const labels: Record<string, string> = {
-  needs_input: 'Wartet auf Antworten', pending: 'Wartet', queued: 'Eingereiht', starting: 'Startet', running: 'Läuft', retrying: 'Neuer Versuch',
+  unchanged: 'Keine Änderung', needs_input: 'Wartet auf Antworten', pending: 'Wartet', queued: 'Eingereiht', starting: 'Startet', running: 'Läuft', retrying: 'Neuer Versuch',
   validating: 'Prüfung', applying: 'Übernahme', waiting_for_input: 'Antwort nötig', waiting_for_approval: 'Wartet auf Freigabe',
   cancel_requested: 'Abbruch angefragt', cancelling: 'Wird abgebrochen', cancelled: 'Abgebrochen', skipped: 'Übersprungen',
   succeeded: 'Fertig', suggestions_ready: 'Vorschläge bereit', applied: 'Übernommen', timed_out: 'Zeitlimit erreicht',
@@ -71,7 +71,7 @@ export class AgentProgressComponent implements OnChanges, OnDestroy {
     return this.running && Number.isFinite(start) ? Math.max(0, this.now() - start) : undefined;
   }
   get value() {
-    if (this.done || this.state === 'needs_input') return 100;
+    if (this.done || this.state === 'unchanged' || this.state === 'needs_input') return 100;
     if (this.elapsed !== undefined && this.limit) return Math.min(100, 100 * this.elapsed / this.limit);
     return this.running ? null : 0;
   }

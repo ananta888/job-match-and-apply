@@ -3639,6 +3639,26 @@ export class App implements OnInit, OnDestroy {
     this.refreshView();
   }
 
+  async readReviewFile(event:Event,kind:'content'|'manifest') {
+    const field = event.target as HTMLInputElement;
+    const file = field.files?.[0];
+    const caseId = this.selectedApplicationCaseId;
+    if (!file || !caseId) return;
+    field.value = '';
+    this.error = '';
+    try {
+      if (file.size>800000) throw new Error();
+      const value = await file.text();
+      if (this.selectedApplicationCaseId!==caseId) return;
+      if (!value.trim() || value.length>200000 || value.includes('\0')) throw new Error();
+      if (kind==='content') this.setPipelineAnnotatedContent(value);
+      else this.setPipelineIterationManifest(value);
+    } catch {
+      this.error = 'Bitte wähle eine lesbare Textdatei mit höchstens 200.000 Zeichen.';
+    }
+    this.refreshView();
+  }
+
   setPipelineAnnotatedContent(content: string): void {
     if (content !== this.pipelineAnnotatedContent) this.languageCheckResult = undefined;
     this.pipelineAnnotatedContent = content;
@@ -3664,7 +3684,7 @@ export class App implements OnInit, OnDestroy {
         this.languageCheckResult = result; this.languageCheckBusy = false;
         this.notice = result.available
           ? `Lokale Sprachprüfung abgeschlossen: ${result.issues.length} Hinweis(e).`
-          : 'Die lokale Sprachprüfung ist nicht verfügbar; die serverseitige Finalisierung bleibt fail-closed.';
+          : 'Die lokale Sprachprüfung ist nicht verfügbar. Solange sie fehlt, kann die App die Fassung nicht zur Freigabe vorbereiten.';
         this.refreshView();
       },
       error: (error) => { this.languageCheckBusy = false; this.fail(error); }
@@ -3678,7 +3698,7 @@ export class App implements OnInit, OnDestroy {
     if (!application) { this.error = 'Bitte zuerst einen Bewerbungsfall in der Werkstatt öffnen.'; return; }
     if (application.state !== 'review') { this.error = 'Serverseitige Finalisierung ist ausschließlich im Review-Status möglich.'; return; }
     if (application.identityMode !== 'real') { this.error = 'Inkognito-Fälle dürfen nicht finalisiert werden.'; return; }
-    if (!annotatedContent || !iterationManifest) { this.error = 'Annotierter Entwurf und Review-Manifest sind beide erforderlich.'; return; }
+    if (!annotatedContent || !iterationManifest) { this.error = 'Bitte füge den Dokumenttext mit Belegverweisen und das passende Prüfprotokoll ein.'; return; }
     this.busy = true; this.error = '';
     this.api.finalizeApplicationCase(application.id, annotatedContent, iterationManifest).subscribe({
       next: ({ draft, revision }) => {

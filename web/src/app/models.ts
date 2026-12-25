@@ -261,7 +261,7 @@ export interface LetterDraft {
 }
 export interface LetterTarget {sha256:string;revision:number;index:number}
 export interface LetterRewrite extends LetterTarget {
-  tone:AnswerTone;mode:'rewrite'|'regenerate';instruction:string;draft?:string;
+  tone:AnswerTone;mode:'rewrite'|'regenerate';instruction:string;draft?:string;variation?:number;
 }
 export interface ApplicationTopicGroups {
   drafts?: Record<string, string>;

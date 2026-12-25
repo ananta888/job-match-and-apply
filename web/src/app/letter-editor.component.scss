@@ -30,6 +30,7 @@ button[aria-pressed=true],button.accent{background:#115c55;color:#fff;border-col
 button[aria-pressed=true]:hover,button.accent:hover{background:#0b4944;color:white}
 p{margin:10px 0 0;overflow-wrap:anywhere}
 app-agent-progress{flex:1;max-width:380px}
+.feedback{background:#fff5da;border-left:3px solid #b46b00;padding:9px 12px;color:#664000}
 .error{margin:12px 0;color:#912d23}
 iframe{width:100%;min-height:720px;border:1px solid #d5e0de;border-radius:10px;background:white}
 @container(max-width:540px){.row{display:grid;gap:2px}.trigger{justify-self:end;padding:6px 10px}.passage{width:100%}.passage[data-tag=h1]{font-size:20px}section{padding:10px}.tools{gap:6px}.tones button,button,a{font-size:12px;padding:8px}.progress{display:grid}}

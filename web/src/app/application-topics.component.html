@@ -62,6 +62,18 @@
         @if (groupError) { <p role="status">{{ groupError }} <button type="button" class="link" (click)="diagnostics.emit()">Technik &amp; Tests öffnen</button></p> }
       </div>
     }
+    @let draftCount = plan.availableDrafts(groups).length;
+    @if (draftCount) {
+      <div class="bulk-drafts">
+        <small>Auch eingeklappte Vorschläge gelten nach der Übernahme für dieses Dokument. Eigene Antworten bleiben erhalten.</small>
+        @if (draftCount > plan.remainingAnswers) {
+          <small role="status">Für dieses Dokument sind noch {{ plan.remainingAnswers }} von 100 Antworten frei. Wähle die Vorschläge einzeln aus.</small>
+        } @else {
+          <button type="button" class="action" [disabled]="rewriting || grouping"
+            (click)="acceptAll()">Alles übernehmen ({{ draftCount }})</button>
+        }
+      </div>
+    }
     @if (grouped) {
       @let pending = questions;
       @if (pending.length) {
@@ -120,9 +132,8 @@
             }
           </div>
           <div class="draft-actions">
-            <small>Prüfe, ob das auf dich zutrifft. Nur übernommene Antworten gelten für dieses Dokument.</small>
             @if (draft.previous) {
-              <button type="button" class="link" [disabled]="rewriting" (click)="undoRewrite(id)">Zurück</button>
+              <button type="button" class="link" [disabled]="rewriting" (click)="undoRewrite(id)">Vorherige Formulierung</button>
             }
             <button type="button" class="action" [disabled]="!draft.text.trim() || rewriting || grouping" (click)="accept(topic)">Übernehmen</button>
           </div>

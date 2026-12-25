@@ -160,7 +160,9 @@ ist der Ton sachlich. Beim ersten Abgleich liefert die KI Vorschläge für die
 offenen Fragen im gewählten Stil. Über die Tasten an der Antwort kannst du
 einzelne Texte umformulieren. Dabei erhält der Anbieter die Frage, die Anforderung,
 den Entwurf, den Stellentitel und passende freigegebene Belege. Erst **Übernehmen**
-macht einen Vorschlag zu deiner Angabe für dieses Dokument.
+macht einen Vorschlag zu deiner Angabe für dieses Dokument. **Alles übernehmen**
+übernimmt auch Vorschläge aus eingeklappten Themen. Eigene Antworten, ausgewählte
+Profilbelege und bewusst ausgelassene Punkte bleiben erhalten.
 
 Die Werkstatt startet den ersten Abgleich mit dem eingerichteten Anbieter
 automatisch. **Nur lokal prüfen** schaltet die Automatik im Browser aus.

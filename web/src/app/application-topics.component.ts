@@ -53,6 +53,12 @@ export class ApplicationTopicsComponent implements OnChanges, OnDestroy {
     this.rewrite = undefined;
   }
 
+  acceptAll() {
+    if (this.grouping || this.rewriting) return;
+    this.plan.acceptAllDrafts(this.groups);
+    if (this.rewrite && !this.plan.drafts.has(this.rewrite.id)) this.cancelRewrite();
+  }
+
   questionText(topic: ApplicationTopic) {
     return this.plan.grouping?.questions?.find(item => item.id === topic.requirement_id)?.text
       ?? questionFor(topic,topic.classification === 'partial_match');

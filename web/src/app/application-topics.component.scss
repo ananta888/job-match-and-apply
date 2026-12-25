@@ -73,7 +73,9 @@ textarea, input[type=search] { display: block; width: 100%; padding: 10px; font:
 .tone-buttons button { padding:6px 10px; min-height:32px; border:1px solid var(--color-border); border-radius:18px; background:white; color:#3e475c; font:inherit; font-size:12px; cursor:pointer; }
 .tone-buttons button[aria-pressed=true], .tone-buttons button:hover { background:#eeeaff; color:#422e95; border-color:#9784df; }
 .draft-actions { margin-top:10px; }
-.draft-actions small { flex:1 1 200px; margin:0; font-size:12px; }
+.bulk-drafts { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; margin:16px 0; }
+.bulk-drafts small { flex:1 1 260px; margin:0; }
+.bulk-drafts .action { margin-left:auto; }
 .draft-actions .action { margin-left:auto; }
 .follow-up .link { min-height: 34px; }
 footer { margin-top: 12px; }

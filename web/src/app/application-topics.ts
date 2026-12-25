@@ -125,6 +125,27 @@ export class TopicPlan {
     }
   }
 
+  availableDrafts(groups: TopicGroup[]): ApplicationTopic[] {
+    if (!this.drafts.size) return [];
+    return groups.flatMap(group => group.members.filter(topic => {
+      const id = topic.requirement_id;
+      const choice = this.choices.get(id);
+      return topic.classification !== 'direct_match' && !this.automaticLinks.has(id)
+        && (!choice || choice === 'add' || choice === 'partial')
+        && !this.answerLabel(id) && !!this.drafts.get(id)?.text.trim();
+    }));
+  }
+
+  get remainingAnswers() {
+    return Math.max(0, 100 - this.submitted.length);
+  }
+
+  acceptAllDrafts(groups: TopicGroup[]) {
+    const topics = this.availableDrafts(groups);
+    if (topics.length > this.remainingAnswers) return;
+    for (const topic of topics) this.acceptDraft(topic);
+  }
+
   acceptDraft(topic: ApplicationTopic) {
     const id = topic.requirement_id;
     const statement = this.drafts.get(id)?.text.trim();

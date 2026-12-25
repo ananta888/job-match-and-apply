@@ -56,6 +56,41 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
   }
 
   for (const width of [390, 1440]) {
+    test(`accepts all drafts including hidden questions and collapsed topics at ${width}px`, async ({page, agentApi}) => {
+      const current = agentApi.seedPipelineCase();
+      await page.setViewportSize({width,height:960});
+      const ids = [1,2,3,4,5].map(i => 'req-' + i + '-planung');
+      const matches = ids.map((requirement_id,i) => ({requirement_id,competency:'Planung ' + i,priority:'important',
+        classification:i === 4 ? 'partial_match' : 'gap',evidence_claim_ids:[]}));
+      const saved: unknown[] = [];
+      await page.route('**/api/application-cases/*/topics', async route => {
+        const payload = route.request().postDataJSON();
+        saved.push(payload.answers);
+        await route.fulfill({json:{...current,revision:payload.expectedRevision+1,topicAnswers:payload.answers}});
+      });
+      await page.route('**/api/applications/topic-groups', route => route.fulfill({json:{
+        matches,groups:[{title:'Planung',ids}],links:{},analysisId:'batch',
+        questions:ids.slice(0,4).map(id => ({id,text:'Wie planst du?'})),
+        drafts:Object.fromEntries(ids.map((id,i) => [id,'Entwurf ' + i]))
+      }}));
+      await openPipelineWorkbench(page,'automatic');
+      const topics = page.getByTestId('application-topics');
+      await expect(topics.locator('.ask')).toHaveCount(3);
+      await topics.locator('.ask textarea').first().fill('Eigene Formulierung');
+      const all = topics.getByRole('button',{name:'Alles übernehmen (5)'});
+      await expect(all).toBeVisible();
+      await expectAxeClean(page,'[data-testid="application-topics"]');
+      await all.click();
+      await expect(topics.locator('.ask')).toHaveCount(0);
+      await expect(topics).toContainText('5 angepasst');
+      await expect(all).toHaveCount(0);
+      expect(saved).toEqual([]);
+      await page.getByTestId('application-agent-start').click();
+      await expect.poll(() => saved.length).toBe(1);
+      expect(saved[0]).toEqual(ids.map((requirementId,i) => ({requirementId,mode:i === 4 ? 'partial' : 'add',
+        statement:i === 0 ? 'Eigene Formulierung' : 'Entwurf ' + i})));
+    });
+
     test(`preselects the answer tone before a run and edits only one proposed answer at ${width}px`, async ({page, agentApi}) => {
       const current = agentApi.seedPipelineCase();
       await page.setViewportSize({width,height:960});

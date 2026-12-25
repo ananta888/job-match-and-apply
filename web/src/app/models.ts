@@ -37,6 +37,8 @@ export interface JobPosting {
   salaryMin?: number; salaryMax?: number; url?: string; publishedAt?: string;
 }
 
+export type ImportedJob=Pick<JobPosting,'title'|'company'|'location'|'description'|'employmentType'|'workModel'>;
+export type JobImportResult={key:string;added:boolean;title:string;category:JobInventoryCategory};
 export interface JobMatch {
   job: JobPosting; searchPreferenceScore: number; accepted: boolean; matchedMustHave: string[]; missingMustHave: string[];
   matchedNiceToHave: string[]; exclusions: string[]; queryMatched?: boolean;
@@ -1174,7 +1176,7 @@ export interface AgentOrchestrationRecord {
   unresolvedGates: Array<{ nodeId: string; gate: AgentOrchestrationGate }>;
   conflicts?: AgentOrchestrationConflict[];
   nodes: Array<{
-    nodeId: string; role: string; dependsOn: string[]; status: AgentOrchestrationNodeStatus; timeoutMs?: number; budget?: {wallTimeMs:number}; attempts: number; runIds: string[];
+    nodeId: string; role: string; dependsOn: string[]; status: AgentOrchestrationNodeStatus; timeoutMs?: number; previousTimeoutMs?: number; budget?: {wallTimeMs:number}; attempts: number; runIds: string[];
     inputDigests: Record<string, string>; artifacts: AgentOrchestrationArtifactReference[]; failureCategory?: string; reason?: string;
   }>;
   nodeRunIds: Record<string, string[]>; artifactRefs: AgentOrchestrationArtifactReference[];

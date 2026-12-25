@@ -44,6 +44,7 @@ export class AgentProgressComponent implements OnChanges, OnDestroy {
   @Input() runId?: string;
   @Input() traceKey?: string;
   @Input() timeoutMs?: number;
+  @Input() previousTimeoutMs?: number;
   @Input() recordedMs?: number;
   @Input() started?: string;
   @Input() attempts?: number;

@@ -26,6 +26,7 @@ import type { AuditLogger } from './services/audit-logger.js';
 import { JsonLinesAuditLogger, MemoryAuditLogger } from './services/audit-logger.js';
 import type { WorkspaceStore } from './services/workspace-store.js';
 import { JsonWorkspaceStore, MemoryWorkspaceStore } from './services/workspace-store.js';
+import { inspectJob, jobInput, jobFields, manualJob } from './services/job-import.js';
 import { companyAllowed, companyKey as employerKey, deduplicateJobs, jobIdentityKey } from './services/job-normalization.js';
 import { buildInventoryView } from './services/job-inventory.js';
 import { buildJobSearchMcpRuntimeSettings, discoverJobSearchMcpRuntimes } from './services/job-search-mcp-discovery.js';
@@ -1120,7 +1121,7 @@ export function createApp(
     'http://localhost:4201', 'http://127.0.0.1:4201',
   ] }));
   const ordinaryJson = express.json({ limit: '512kb' });
-  app.use((request, response, next) => request.path === '/api/cv-imports' ? next() : ordinaryJson(request, response, next));
+  app.use((request, response, next) => ['/api/cv-imports','/api/jobs/preview'].includes(request.path) ? next() : ordinaryJson(request, response, next));
   type IdempotentRunEntry =
     | { requestHash: string; pending: Promise<AgentRun>; expiresAt: number }
     | { requestHash: string; runId: string; expiresAt: number };
@@ -3254,6 +3255,28 @@ export function createApp(
     response.json(await sourceFor(config).logout(sourceId));
   }));
 
+  app.post('/api/jobs/preview',express.json({limit:'12mb'}),asyncRoute(async (request,response)=>{
+    response.setHeader('cache-control','no-store');
+    const input=jobInput.parse(request.body);
+    response.json(await inspectJob(input));
+  }));
+
+  app.post('/api/jobs/import',asyncRoute(async (request,response)=>{
+    response.setHeader('cache-control','no-store');
+    const config=await store.load();
+    const now=new Date().toISOString();
+    const job=manualJob(jobFields.parse(request.body),now);
+    if (!companyAllowed(config.excludedCompanies)(job)) {
+      throw Object.assign(new Error('Diese Firma ist ausgeschlossen. Du kannst sie in der Jobsuche wieder zulassen.'),{statusCode:409});
+    }
+    const match=matchJob(config.searchProfile,job);
+    const runId=randomUUID();
+    const {newKeys}=await workspace.foldJobsIntoInventory([{job,match:inventoryMatch(match)}],runId,now);
+    const entry=(await workspace.listJobInventory()).find(item=>item.runIds.includes(runId));
+    if (!entry) throw Object.assign(new Error('Die Stelle konnte nicht in Meine Jobs gespeichert werden.'),{statusCode:409});
+    response.json({key:entry.key,added:newKeys.length>0,title:entry.job.title,category:entry.category});
+  }));
+
   app.post('/api/jobs/search', asyncRoute(async (request, response) => {
     // fold=false previews results without adding them to the central list, so the
     // Jobsuche page can offer an explicit, deduplicated "In Meine Jobs übernehmen"
@@ -3356,7 +3379,7 @@ export function createApp(
   }));
 
   app.put('/api/job-inventory/:key/category', asyncRoute(async (request, response) => {
-    const key = z.string().min(1).max(400).parse(decodeURIComponent(z.string().min(1).max(600).parse(request.params.key)));
+    const key = z.string().min(1).max(400).parse(request.params.key);
     const category = z.object({ category: z.enum(['inbox', 'apply', 'watchlist', 'archive']) }).parse(request.body).category;
     const entry = await workspace.setJobInventoryCategory(key, category, new Date().toISOString());
     if (!entry) { response.status(404).json({ error: 'Job nicht in der zentralen Liste gefunden.' }); return; }
@@ -3365,7 +3388,7 @@ export function createApp(
   }));
 
   app.post('/api/job-inventory/:key/applied', asyncRoute(async (request, response) => {
-    const key = z.string().min(1).max(400).parse(decodeURIComponent(z.string().min(1).max(600).parse(request.params.key)));
+    const key = z.string().min(1).max(400).parse(request.params.key);
     const payload = z.object({ applied: z.boolean(), note: z.string().trim().max(500).optional() }).parse(request.body);
     const entry = await workspace.setJobInventoryApplied(key, payload.applied, payload.note, new Date().toISOString());
     if (!entry) { response.status(404).json({ error: 'Job nicht in der zentralen Liste gefunden.' }); return; }
@@ -3374,7 +3397,7 @@ export function createApp(
   }));
 
   app.delete('/api/job-inventory/:key', asyncRoute(async (request, response) => {
-    const key = z.string().min(1).max(400).parse(decodeURIComponent(z.string().min(1).max(600).parse(request.params.key)));
+    const key = z.string().min(1).max(400).parse(request.params.key);
     const confirmation = z.object({ confirmation: z.string() }).strict().parse(request.body).confirmation;
     if (confirmation !== `DELETE job-inventory ${key}`) throw Object.assign(new Error('Bestätigung muss exakt DELETE job-inventory <key> lauten.'), { statusCode: 409 });
     const removed = await workspace.deleteJobInventoryEntry(key);

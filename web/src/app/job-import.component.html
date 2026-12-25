@@ -1,0 +1,50 @@
+<button class="launch" aria-haspopup="dialog" type="button" (click)="dialog.showModal()">＋ Stelle hinzufügen <span>Link, Text oder Datei</span></button>
+<dialog #dialog aria-label="Stelle hinzufügen" (close)="cancel()">
+  <header>
+    <div><h2>Stelle hinzufügen</h2><p>Ohne MCP-Suche oder KI</p></div>
+    <button type="button" (click)="dialog.close()">Schließen</button>
+  </header>
+  @if (preview();as job) {
+    <p>Prüfe die Angaben. Du kannst alle Felder bearbeiten.</p>
+    <div class="grid">
+      <label>Stellentitel<input [(ngModel)]="job.title" maxlength="300" required></label>
+      <label>Firma<input [(ngModel)]="job.company" maxlength="300" required></label>
+      <label>Ort (optional)<input [(ngModel)]="job.location" maxlength="300"></label>
+      <label>Original-Link (optional)<input type="url" [(ngModel)]="url" maxlength="4096"></label>
+      <label>Arbeitsmodell<select [(ngModel)]="job.workModel">
+        <option value="unknown">Keine Angabe</option><option value="onsite">Vor Ort</option><option value="hybrid">Hybrid</option><option value="remote">Remote</option>
+      </select></label>
+      <label>Beschäftigung<select [(ngModel)]="job.employmentType">
+        <option value="unknown">Keine Angabe</option><option value="full_time">Vollzeit</option><option value="part_time">Teilzeit</option>
+        <option value="contract">Vertrag</option><option value="freelance">Freiberuflich</option><option value="internship">Praktikum</option>
+      </select></label>
+    </div>
+    <label>Stellenbeschreibung<textarea rows="9" maxlength="100000" [(ngModel)]="job.description" required></textarea></label>
+    @if (error()) { <p role="alert">{{ error() }}</p> }
+    <footer>
+      <button (click)="preview.set(undefined);error.set('')" [disabled]="!!busy()">Zurück</button>
+      <button class="accent" [disabled]="!!busy() || !job.company.trim() || !job.title.trim() || !job.description.trim()"
+        (click)="save(dialog)">{{ busy() ? 'Speichert …' : 'In Meine Jobs speichern' }}</button>
+    </footer>
+  } @else {
+    <label id="job-source-label" for="job-source-url">Link zur Stellenanzeige</label>
+      <div class="line"><input id="job-source-url" aria-labelledby="job-source-label" type="url" placeholder="https://…" maxlength="4096" [(ngModel)]="url" [disabled]="!!busy()"
+        (keydown.enter)="url.trim() && !busy() && read({url:url.trim()})">
+        <button class="accent" [disabled]="!!busy() || !url.trim()" (click)="read({url:url.trim()})">Link lesen</button>
+      </div>
+    <p>Ein öffentlicher Link wird einmalig ohne Anmeldung abgerufen. Bei geschützten Seiten kannst du den Text aus dem Browser kopieren.</p>
+    @if (error()) { <p role="alert">{{ error() }}</p> }
+    @if (busy()) { <p role="status">Anzeige wird gelesen … <button (click)="cancel()">Abbrechen</button></p> }
+    <details [open]="advanced()" (toggle)="advanced.set(extra.open)" #extra>
+      <summary>Text einfügen oder Datei hochladen</summary>
+      <label>PDF, HTML oder TXT · bis 8 MiB
+        <input type="file" accept=".html,.htm,.txt,.pdf" [disabled]="!!busy()" (change)="readFile(file)" #file>
+      </label>
+      <label>Anzeigentext oder HTML<textarea rows="7" [(ngModel)]="pasted" maxlength="100000" [disabled]="!!busy()"></textarea></label>
+      <footer>
+        <button [disabled]="!!busy()" (click)="manual()">Selbst ausfüllen</button>
+        <button class="accent" [disabled]="!!busy() || !pasted.trim()" (click)="read({text:pasted})">Text auslesen</button>
+      </footer>
+    </details>
+  }
+</dialog>

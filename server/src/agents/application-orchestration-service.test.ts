@@ -148,7 +148,7 @@ it('restores the original timeout only for the step that timed out on a manual r
     expect(stopped.nodes[0]).toMatchObject({failureCategory:'timeout',timeoutMs:14000});
     const resumed = await waitForStatus(service,(await service.retryNode(stopped.id,'evidence')).id);
     expect(resumed.status).toBe('succeeded');
-    expect(resumed.nodes[0]?.timeoutMs).toBe(600000);
+    expect(resumed.nodes[0]).toMatchObject({previousTimeoutMs:14000,timeoutMs:600000});
     expect(resumed.nodes[1]?.timeoutMs).toBe(22000);
     expect((await center.get(resumed.nodes[0]!.runIds[0]!))?.request.limits?.wallTimeMs).toBe(600000);
   } finally { await center.dispose(); }

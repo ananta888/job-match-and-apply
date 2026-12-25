@@ -9,6 +9,8 @@ import { ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild,
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
+import { JobImportComponent } from './job-import.component';
+import type { JobImportResult } from './models';
 import { SearchProfileComponent, searchIssue } from './search-profile.component';
 import type { SearchProfile } from './models';
 import { ApplicationTopicsComponent } from './application-topics.component';
@@ -94,7 +96,7 @@ function emptyMailAccount() {
 
 @Component({
   selector: 'app-root',
-  imports: [CommonModule, FormsModule, AgentProgressComponent, LetterEditorComponent, FinalizerAnswersComponent, DocumentVersionsComponent, CvFactsEditorComponent, OverviewHomeComponent, ApplicationTopicsComponent, SearchProfileComponent, TechnicalDiagnosticsComponent],
+  imports: [CommonModule, FormsModule, AgentProgressComponent, LetterEditorComponent, FinalizerAnswersComponent, DocumentVersionsComponent, CvFactsEditorComponent, OverviewHomeComponent, ApplicationTopicsComponent, JobImportComponent, SearchProfileComponent, TechnicalDiagnosticsComponent],
   templateUrl: './app.html',
   styleUrl: './app.scss'
 })
@@ -694,7 +696,7 @@ export class App implements OnInit, OnDestroy {
   }
   jobSourceLabel(sourceId: string): string {
     const labels: Record<string, string> = {
-      arbeitsagentur: 'Arbeitsagentur', stepstone: 'StepStone', arbeitnow: 'Arbeitnow', remotive: 'Remotive',
+      manual:'Eigene Anzeige', arbeitsagentur: 'Arbeitsagentur', stepstone: 'StepStone', arbeitnow: 'Arbeitnow', remotive: 'Remotive',
       weworkremotely: 'We Work Remotely', 'bw-karriere': 'BW-Karriere', jobriver: 'Jobriver', interamt: 'Interamt',
       freelancermap: 'freelancermap',
     };
@@ -1682,6 +1684,13 @@ export class App implements OnInit, OnDestroy {
   agentOrchestrationConflictStatusLabel(status: AgentOrchestrationConflict['status']): string {
     return ({ equivalent: 'Inhaltlich äquivalent', unresolved: 'Nutzerentscheidung erforderlich', resolved: 'Explizit aufgelöst' } as const)[status];
   }
+  previousTimeout(run:AgentOrchestrationRecord,nodeId:string) {
+    if (run.retryOf?.nodeId!==nodeId) return;
+    const source=this.agentOrchestrations.find(item=>item.id===run.retryOf?.orchestrationId);
+    const step=source?.nodes.find(item=>item.nodeId===nodeId);
+    return step && this.orchestrationStepState(step)==='timed_out' ? step.timeoutMs : undefined;
+  }
+
   latestAgentOrchestrationNodeRun(node: AgentOrchestrationRecord['nodes'][number]): string | undefined {
     return node.runIds.at(-1);
   }
@@ -2986,6 +2995,12 @@ export class App implements OnInit, OnDestroy {
   }
 
   // --- Zentrale Jobliste ("Meine Jobs") ---
+  jobImported(result:JobImportResult) {
+    this.jobsFilter='all';
+    this.select('jobs');
+    this.jobsNotice='„'+result.title+'“ '+(result.added ? 'gespeichert' : 'war bereits vorhanden und wurde zusammengeführt')+' · '+this.jobCategoryLabel(result.category);
+  }
+
   loadJobs(): void {
     this.jobsBusy = true; this.jobsError = '';
     this.api.jobInventory().subscribe({

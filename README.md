@@ -138,6 +138,23 @@ Gehaltsobergrenze führt unabhängig von den Punkten zu „Prüfen“. Unter **W
 siehst du die Rechnung des jeweiligen Suchlaufs. Der Wert bewertet Suchwünsche und
 ist kein ATS-Score.
 
+## Einzelne Stelle ohne MCP hinzufügen
+
+Öffne **Jobsuche** oder **Meine Jobs** und wähle **Stelle hinzufügen**.
+Füge den öffentlichen Link ein und klicke **Link lesen**. Die App ruft diese Seite
+direkt ab, ohne Browseranmeldung oder KI. Sie liest strukturierte Stellenangaben
+und sichtbaren Text. Die Vorschau lässt sich vor dem Speichern korrigieren.
+
+Bei Login, Zugriffsschutz oder nachgeladenem Inhalt öffne **Text einfügen oder
+Datei hochladen**. Kopiere den Anzeigentext, wähle eine HTML-, TXT- oder
+PDF-Datei bis 8 MiB oder nutze **Selbst ausfüllen**. Gescannte PDFs brauchen
+eine durchsuchbare Textebene. Der Link bleibt als optionale Quelle erhalten.
+Prüfe bei einer Seite mit mehreren Stellen, ob der Text zur gewünschten Stelle passt.
+
+**In Meine Jobs speichern** übernimmt die Anzeige mit dem Suchscore des
+gespeicherten Profils. Ausschlüsse und Dublettenprüfung gelten auch hier.
+Du kannst anschließend wie bei einem Suchtreffer eine Bewerbung beginnen.
+
 ## Dokumentfassungen vergleichen
 
 Nach dem ersten erfolgreichen Fünf-Agenten-Lauf findest du **Version überarbeiten**
@@ -200,7 +217,8 @@ Zeitlimit zu kurz, wird mindestens das höchste erreichte Limit als Basis verwen
 Nach einem Abbruch bei 11 Sekunden ergeben sich mit 40 % Reserve mindestens 16 Sekunden.
 Übersprungene Schritte behalten ihre eigenen Limits. Die bisherigen Höchstwerte bleiben die
 Obergrenze. Ohne Messwerte, bei abgeschalteter Automatik und beim Wiederholen
-eines abgelaufenen Schritts gelten die ursprünglichen Limits. Die Messwerte stammen
+eines abgelaufenen Schritts gelten die ursprünglichen Limits. Bei einer Erhöhung zeigt
+der wiederholte Schritt das bisherige und das neue Zeitlimit an. Die Messwerte stammen
 aus den gespeicherten Bewerbungsfällen und bleiben beim Löschen des Lernverlaufs erhalten.
 
 ## Einen Abschnitt des Anschreibens ändern

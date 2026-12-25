@@ -1,4 +1,4 @@
-import type { LetterDraft, LetterPair, LetterMerge, LetterRewrite, LetterTarget } from './models';
+import type { ImportedJob, JobImportResult, LetterDraft, LetterPair, LetterMerge, LetterRewrite, LetterTarget } from './models';
 import type { LearningData } from './profile-learning';
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
@@ -75,6 +75,12 @@ export class ApiService {
   jobDecisions(): Observable<JobDecision[]> { return this.http.get<JobDecision[]>('/api/job-decisions'); }
   setJobDecision(jobId: string, state: JobDecision['state'], runId?: string): Observable<JobDecision & { watchlistKey?: string }> {
     return this.http.put<JobDecision & { watchlistKey?: string }>(`/api/job-decisions/${encodeURIComponent(jobId)}`, { state, ...(runId ? { runId } : {}) });
+  }
+  previewJob(source:{url:string}|{text:string}|{fileName:string;base64:string}) {
+    return this.http.post<ImportedJob>('/api/jobs/preview',source);
+  }
+  importJob(job:ImportedJob & {url:string}) {
+    return this.http.post<JobImportResult>('/api/jobs/import',job);
   }
   jobInventory(): Observable<JobInventoryView[]> { return this.http.get<JobInventoryView[]>('/api/job-inventory'); }
   deleteJobInventory(key: string): Observable<{ removed: number }> {

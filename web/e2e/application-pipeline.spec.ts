@@ -55,6 +55,16 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
     });
   }
 
+  test('explains the longer time limit on the repeated final step',async ({page,agentApi})=>{
+    const run=agentApi.seedFinalizerRound();
+    delete run.finalizerQuestions;
+    Object.assign(run.nodes.find(n=>n.nodeId==='finalizer')!,{status:'succeeded',timeoutMs:900000,previousTimeoutMs:25000,budget:{wallTimeMs:24626}});
+    await page.route('**/api/agent-orchestrations',route=>route.fulfill({json:{orchestrations:[run]}}));
+    await page.route('**/api/diagnostics/runs',route=>route.fulfill({json:[]}));
+    await openPipelineWorkbench(page);
+    await expect(page.getByText('Zeitlimit von 0:25 auf 15:00 erhöht',{exact:false}).first()).toBeVisible();
+  });
+
   test('shows the actual style timeout and offers a retry only for that step',async ({page,agentApi})=>{
     const run = agentApi.seedFinalizerRound();
     run.failureReason = 'budget_exceeded:wallTimeMs';

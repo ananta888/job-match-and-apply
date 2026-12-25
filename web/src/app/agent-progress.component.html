@@ -6,7 +6,8 @@
   <progress max="100" [attr.value]="value" [attr.aria-label]="title + (done ? ' abgeschlossen' : ' · verstrichene Zeit')"></progress>
   <span class="time">
     @if (elapsed !== undefined) { {{ time(elapsed!) }} verstrichen · }
-    @if (limit) { Zeitlimit {{ time(limit!) }} } @else if (running) { Zeitlimit wird ermittelt }
+    @if (previousTimeoutMs && limit && limit>previousTimeoutMs) { Zeitlimit von {{ time(previousTimeoutMs) }} auf {{ time(limit) }} erhöht }
+    @else if (limit) { Zeitlimit {{ time(limit!) }} } @else if (running) { Zeitlimit wird ermittelt }
     @else if (elapsed === undefined) { Analyse öffnen }
   </span>
 </button>
@@ -17,7 +18,8 @@
       <button type="button" autofocus (click)="dialog.close()">Schließen</button>
     </header>
     <p>{{ status }} @if (elapsed !== undefined) { · {{ time(elapsed!) }} verstrichen }
-      @if (limit) { · Zeitlimit {{ time(limit!) }} }
+      @if (previousTimeoutMs && limit && limit>previousTimeoutMs) { · Zeitlimit von {{ time(previousTimeoutMs) }} auf {{ time(limit) }} erhöht }
+      @else if (limit) { · Zeitlimit {{ time(limit!) }} }
     </p>
     @if (summary()?.id || runId; as id) {
       <app-run-analysis [compact]="true" [runId]="id" [stepStatus]="state" />

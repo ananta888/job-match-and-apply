@@ -1672,6 +1672,7 @@ export class ApplicationAgentOrchestrationService {
         return {
           nodeId: candidate.id,
           timeoutMs: candidate.budget.wallTimeMs,
+          ...(previous && stepTimedOut(previous) && previous.timeoutMs ? {previousTimeoutMs:previous.timeoutMs} : {}),
           role: candidate.role,
           dependsOn: [...candidate.dependsOn],
           status: 'pending' as const,

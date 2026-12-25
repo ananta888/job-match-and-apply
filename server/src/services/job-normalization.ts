@@ -12,9 +12,25 @@ function mergeReferences(left: SourceReference[] = [], right: SourceReference[] 
   return [...byKey.values()];
 }
 
+const BA_JOB_DETAIL = 'https://www.arbeitsagentur.de/jobsuche/jobdetail/';
+const BA_REFERENCE = /^\d+-[A-Za-z0-9._-]+$/;
+
+/** Readable Arbeitsagentur link; links saved with a base64 reference return HTTP 410. */
+export function repairJobUrl(url: string | undefined): string | undefined {
+  if (!url?.startsWith(BA_JOB_DETAIL)) return url;
+  const decoded = Buffer.from(url.slice(BA_JOB_DETAIL.length), 'base64url').toString('utf8');
+  return BA_REFERENCE.test(decoded) ? `${BA_JOB_DETAIL}${decoded}` : url;
+}
+
+/** Keeps the key of jobs saved with the former base64 link, so they are not listed twice. */
+function identityUrl(url: string): string {
+  const reference = url.startsWith(BA_JOB_DETAIL) ? url.slice(BA_JOB_DETAIL.length).replace(/[?#].*$/, '') : '';
+  return BA_REFERENCE.test(reference) ? `${BA_JOB_DETAIL}${Buffer.from(reference).toString('base64url')}` : url;
+}
+
 /** Stable cross-source/cross-run identity key: normalized URL (query/hash stripped) or `title|company|location`. */
 export function jobIdentityKey(job: JobPosting): string {
-  const urlKey = job.url ? normalized(job.url).replace(/[?#].*$/, '') : '';
+  const urlKey = job.url ? normalized(identityUrl(job.url)).replace(/[?#].*$/, '') : '';
   const semanticKey = [job.title, job.company, job.location].map(normalized).join('|');
   return urlKey || semanticKey;
 }
@@ -44,7 +60,7 @@ export function mergeJob(left: JobPosting, right: JobPosting): JobPosting {
     skills: [...new Set([...left.skills, ...right.skills])],
     salaryMin: left.salaryMin ?? right.salaryMin, salaryMax: left.salaryMax ?? right.salaryMax,
     salaryCurrency: left.salaryCurrency ?? right.salaryCurrency, language: left.language ?? right.language,
-    url: left.url ?? right.url, publishedAt: left.publishedAt ?? right.publishedAt,
+    url: repairJobUrl(left.url ?? right.url), publishedAt: left.publishedAt ?? right.publishedAt,
     fetchedAt: [left.fetchedAt, right.fetchedAt].filter(Boolean).sort().at(-1),
     sourceReferences: references,
     fieldProvenance: {

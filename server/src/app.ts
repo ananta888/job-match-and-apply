@@ -20,7 +20,7 @@ import type { AuditLogger } from './services/audit-logger.js';
 import { JsonLinesAuditLogger, MemoryAuditLogger } from './services/audit-logger.js';
 import type { WorkspaceStore } from './services/workspace-store.js';
 import { JsonWorkspaceStore, MemoryWorkspaceStore } from './services/workspace-store.js';
-import { deduplicateJobs, jobIdentityKey } from './services/job-normalization.js';
+import { companyAllowed, companyKey as employerKey, deduplicateJobs, jobIdentityKey } from './services/job-normalization.js';
 import { buildInventoryView } from './services/job-inventory.js';
 import { buildJobSearchMcpRuntimeSettings, discoverJobSearchMcpRuntimes } from './services/job-search-mcp-discovery.js';
 
@@ -161,7 +161,14 @@ const mcpConfigSchema = z.object({
   configuredEnvironmentKeys: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/)).max(128).optional()
 }).strict();
 
+const excludedCompaniesSchema = z.array(z.string().trim().min(1).max(500)).max(500).transform(names => {
+  const unique = new Map<string, string>();
+  for (const name of names) if (!unique.has(employerKey(name))) unique.set(employerKey(name), name);
+  return [...unique.values()];
+});
+
 const configSchema = z.object({
+  excludedCompanies: excludedCompaniesSchema.optional(),
   revision: z.number().int().nonnegative(),
   searchProfile: searchProfileSchema,
   identities: z.array(identitySchema).min(1).max(100),
@@ -1814,7 +1821,7 @@ export function createApp(
     }
     if (payload.workflowId === 'guided-job-analysis') {
       const sourceResult = await sourceFor(configuration).searchDetailed(configuration.searchProfile);
-      const matches = deduplicateJobs(sourceResult.jobs).map((job) => matchJob(configuration.searchProfile, job))
+      const matches = deduplicateJobs(sourceResult.jobs.filter(companyAllowed(configuration.excludedCompanies))).map((job) => matchJob(configuration.searchProfile, job))
         .sort((left, right) => right.searchPreferenceScore - left.searchPreferenceScore).slice(0, 20);
       if (!matches.length) throw Object.assign(new Error('Die Trusted-Host-Jobsuche lieferte keine Stellen.'), { statusCode: 409 });
       await workspace.saveSearchRun({
@@ -2173,7 +2180,7 @@ export function createApp(
       } catch (error) {
         throw Object.assign(new Error(`Trusted-Host-Jobsuche fehlgeschlagen: ${error instanceof Error ? error.message : String(error)}`), { statusCode: 503 });
       }
-      const matches = deduplicateJobs(sourceResult.jobs)
+      const matches = deduplicateJobs(sourceResult.jobs.filter(companyAllowed(config.excludedCompanies)))
         .map((job) => matchJob(config.searchProfile, job))
         .sort((left, right) => right.searchPreferenceScore - left.searchPreferenceScore)
         .slice(0, 20);
@@ -2861,6 +2868,17 @@ export function createApp(
     response.json(publicConfigView(saved.config, saved.revision));
   }));
 
+  app.put('/api/config/excluded-companies', asyncRoute(async (request, response) => {
+    const input = z.object({
+      excludedCompanies: excludedCompaniesSchema, expectedRevision: z.number().int().nonnegative()
+    }).strict().parse(request.body);
+    const saved = await store.compareAndSave(input.expectedRevision, config => ({
+      ...config, excludedCompanies: input.excludedCompanies
+    }));
+    response.setHeader('cache-control', 'no-store');
+    response.json({ revision: saved.revision, excludedCompanies: saved.config.excludedCompanies });
+  }));
+
   app.put('/api/config/search-profile', asyncRoute(async (request, response) => {
     // Only the search form: other unsaved edits in the UI are never written along with a search.
     const input = z.object({
@@ -3018,7 +3036,8 @@ export function createApp(
       ? searchProfileSchema.parse(request.body)
       : config.searchProfile;
     const sourceResult = await sourceFor(config).searchDetailed(profile);
-    const matches = deduplicateJobs(sourceResult.jobs).map((job) => matchJob(profile, job)).sort((a, b) => b.searchPreferenceScore - a.searchPreferenceScore);
+    const allowed = sourceResult.jobs.filter(companyAllowed(config.excludedCompanies));
+    const matches = deduplicateJobs(allowed).map((job) => matchJob(profile, job)).sort((a, b) => b.searchPreferenceScore - a.searchPreferenceScore);
     const now = new Date().toISOString();
     const runId = randomUUID();
     const newKeys = fold
@@ -3026,7 +3045,8 @@ export function createApp(
       : [];
     const run = { id: runId, createdAt: now, profile, sourceIds: profile.sourceIds, matches, partialFailures: sourceResult.failures, newInventoryKeys: newKeys };
     await workspace.saveSearchRun(run);
-    response.json({ runId, matches, partialFailures: sourceResult.failures, newJobCount: newKeys.length, folded: fold });
+    response.json({ runId, matches, partialFailures: sourceResult.failures, newJobCount: newKeys.length, folded: fold,
+      duplicateCount: allowed.length - matches.length, excludedCount: sourceResult.jobs.length - allowed.length });
   }));
 
   app.post('/api/search-runs/:runId/adopt', asyncRoute(async (request, response) => {
@@ -3034,11 +3054,13 @@ export function createApp(
     const run = await workspace.getSearchRun(runId);
     if (!run) { response.status(404).json({ error: 'Suchlauf nicht gefunden.' }); return; }
     const now = new Date().toISOString();
+    const allowed = companyAllowed((await store.load()).excludedCompanies);
+    const matches = run.matches.filter(match => allowed(match.job));
     const { newKeys } = await workspace.foldJobsIntoInventory(
-      run.matches.map((match) => ({ job: match.job, match: inventoryMatch(match) })), runId, now, discoverySettingsFrom(run.profile),
+      matches.map((match) => ({ job: match.job, match: inventoryMatch(match) })), runId, now, discoverySettingsFrom(run.profile),
     );
     await workspace.saveSearchRun({ ...run, newInventoryKeys: [...new Set([...(run.newInventoryKeys ?? []), ...newKeys])] });
-    response.json({ runId, total: run.matches.length, added: newKeys.length, duplicates: run.matches.length - newKeys.length });
+    response.json({ runId, total: matches.length, added: newKeys.length, duplicates: matches.length - newKeys.length });
   }));
 
   app.get('/api/search-runs', asyncRoute(async (_request, response) => {
@@ -3091,7 +3113,8 @@ export function createApp(
       if (run && match) {
         const now = decision.updatedAt;
         await workspace.foldJobsIntoInventory([{ job: match.job, match: inventoryMatch(match) }], run.id, now, discoverySettingsFrom(run.profile));
-        watchlistKey = jobIdentityKey(match.job);
+        watchlistKey = (await workspace.listJobInventory()).find(entry => entry.jobIds.includes(match.job.id))?.key
+          ?? jobIdentityKey(match.job);
         await workspace.setJobInventoryCategory(watchlistKey, 'watchlist', now);
       }
     }
@@ -3192,7 +3215,7 @@ export function createApp(
       const decision = scheduleDecision(schedule, now);
       if (!decision.due) { results.push({ scheduleId: schedule.id, status: 'skipped', reason: decision.reason }); continue; }
       try {
-        const jobs = deduplicateJobs((await sourceFor({ ...config, searchProfile: schedule.profile }).searchDetailed(schedule.profile)).jobs);
+        const jobs = deduplicateJobs((await sourceFor({ ...config, searchProfile: schedule.profile }).searchDetailed(schedule.profile)).jobs.filter(companyAllowed(config.excludedCompanies)));
         const matches = jobs.map((job) => matchJob(schedule.profile, job)).sort((a, b) => b.searchPreferenceScore - a.searchPreferenceScore);
         const runId = randomUUID();
         const nowIso = now.toISOString();

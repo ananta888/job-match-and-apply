@@ -149,6 +149,16 @@ describe('run-bound domain ports', () => {
     expect(source.login).not.toHaveBeenCalled();
     expect(source.logout).not.toHaveBeenCalled();
 
+    await config.update(current => ({ ...current, excludedCompanies: ['EXAMPLE   GmbH'] }));
+    const filtered = await proxy.callAllowedTool({
+      name: 'search', arguments: { profileId: 'active', page: 0, pageSize: 10 }, runId: 'run-filtered',
+    });
+    expect(filtered).toMatchObject({ items: [], hasMore: false });
+    expect(source.searchDetailed).toHaveBeenLastCalledWith(configValue.searchProfile);
+    await expect(proxy.callAllowedTool({
+      name: 'search', arguments: { profileId: 'active', page: 0, pageSize: 1 }, runId: 'run-1',
+    })).rejects.toThrow('profile_changed_during_run');
+
     source.searchDetailed.mockResolvedValueOnce({
       jobs: [{
         id: 'foreign-job', sourceId: 'foreign-portal', title: 'Foreign', company: 'Foreign GmbH', location: 'Berlin',

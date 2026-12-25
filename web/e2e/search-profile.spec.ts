@@ -19,10 +19,16 @@ for (const width of [390, 1440]) {
       saved.push(route.request().postDataJSON().searchProfile);
       return route.fulfill({ json: { revision: 1 } });
     });
+    const updates: string[][] = [];
+    await page.route('**/api/config/excluded-companies', route => {
+      const { excludedCompanies, expectedRevision } = route.request().postDataJSON();
+      updates.push(excludedCompanies);
+      return route.fulfill({ json: { revision: expectedRevision + 1, excludedCompanies } });
+    });
     let submitted: SearchProfile | undefined;
     await page.route('**/api/jobs/search*', route => {
       submitted = route.request().postDataJSON();
-      return route.fulfill({ json: { runId: 'demo', partialFailures: [], matches: [{
+      return route.fulfill({ json: { runId: 'demo', duplicateCount: 2, partialFailures: [], matches: [{
         job: { id: 'demo', sourceId: 'arbeitsagentur', workModel: 'onsite', employmentType: 'full_time', company: 'Beispiel', title: 'Maurer', location: 'Halle', skills: [], description: 'Betonbau' },
         accepted: true, searchPreferenceScore: 100, matchedMustHave: [], missingMustHave: [], matchedNiceToHave: ['Betonbau'],
         explanation: { factors: [{ label: 'Ort', detail: 'Umkreis Halle · 25 km', max: 30, points: 30 }], reasons: [], penalty: 0 }
@@ -45,6 +51,19 @@ for (const width of [390, 1440]) {
     await page.getByRole('button', { name: 'Suche starten', exact: true }).click();
     await page.getByText('Warum 100 von 100 Punkten?').click();
     await expect(page.getByText('Umkreis Halle · 25 km')).toBeVisible();
+    await expect(page.getByText('Doppelte Treffer zusammengeführt · 2')).toBeVisible();
+    await page.getByRole('button', { name: 'Firma ausschließen', exact: true }).click();
+    await expect(page.locator('.job-card')).toHaveCount(0);
+    await expect(page.getByTestId('adopt-search-results')).toHaveCount(0);
+    await page.getByText('Firmen ausschließen (1)', { exact: true }).click();
+    await page.getByRole('button', { name: 'Beispiel wieder zulassen' }).click();
+    await expect(page.locator('.job-card')).toHaveCount(1);
+    await expect(page.getByTestId('adopt-search-results')).toBeVisible();
+    await page.getByLabel('Firmenname').fill('Beispiel Bau GmbH');
+    await page.getByLabel('Firmenname').press('Enter');
+    await expect(page.getByRole('button', { name: 'Beispiel Bau GmbH wieder zulassen' })).toBeVisible();
+    await expect(page.locator('.job-card')).toHaveCount(1);
+    expect(updates).toEqual([['Beispiel'], [], ['Beispiel Bau GmbH']]);
     expect(submitted?.query).toBe('Maurer');
     expect(saved).toHaveLength(1);
     await editor.getByRole('button', { name: 'Standard' }).click();

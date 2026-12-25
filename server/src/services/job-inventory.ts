@@ -2,7 +2,7 @@ import type {
   ApplicationArtifactRevision, ApplicationCase, ApplicationCaseState, ApplicationTrackingEvent,
   ApplicationTrackingStatus, JobDiscoverySettings, JobInventoryCategory, JobInventoryEntry, JobInventoryMatch, JobPosting,
 } from '../domain/models.js';
-import { jobIdentityKey, mergeJob, repairJobUrl } from './job-normalization.js';
+import { PostingIndex, mergeJob, repairJobUrl } from './job-normalization.js';
 
 /** A search result folded into the inventory: the job plus its latest match summary. */
 export interface JobInventoryFoldItem { job: JobPosting; match?: JobInventoryMatch }
@@ -35,12 +35,15 @@ export function foldInventory(
   discoverySettings?: DiscoverySettingsInput,
 ): { entries: JobInventoryEntry[]; newKeys: string[] } {
   const byKey = new Map(entries.map((entry) => [entry.key, structuredClone(entry)]));
+  const index = new PostingIndex();
+  for (const entry of byKey.values()) index.add(entry.key, entry.job);
   const newKeys: string[] = [];
   const discoveredWith: JobDiscoverySettings | undefined = discoverySettings
     ? { runId, capturedAt: now, ...structuredClone(discoverySettings) }
     : undefined;
   for (const { job, match } of items) {
-    const key = jobIdentityKey(job);
+    const key = index.resolve(job);
+    index.add(key, job);
     const existing = byKey.get(key);
     if (existing) {
       existing.job = mergeJob(existing.job, job);

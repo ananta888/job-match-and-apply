@@ -87,11 +87,22 @@ verwenden den ersten Ort. Ohne Ortswahl suchen die Portale ohne Ortsvorgabe.
 ändern den festen Standard erst beim erneuten Speichern. Ohne festen Standard merkt sich die
 App die letzte ausgeführte Suche.
 
+Mit **Firma ausschließen** am Treffer oder unter **Jobsuche → Firmen ausschließen**
+sperrst du einen Arbeitgeber für alle Suchprofile und geplanten Suchen. Es zählt der
+vollständige Firmenname, unabhängig von Großschreibung und mehrfachen Leerzeichen.
+Die Liste bleibt lokal. **Zulassen** hebt die Sperre auf. Bereits gespeicherte Jobs und
+Bewerbungen bleiben erhalten. Starte die Suche erneut, um alle Treffer zu aktualisieren.
+
+Die Suche fasst doppelte Links zusammen und unterscheidet Stellen-IDs im Link von
+Tracking-Parametern. Ohne Link zählen Titel, Firma und Ort. Bei verschiedenen Portalen
+müssen zusätzlich die Beschreibung (mindestens 80 Zeichen) und diese drei Felder
+übereinstimmen. **Meine Jobs** behält beim Zusammenführen Kategorie und Quellen bei.
+
 Unter **Suchscore anpassen** verteilst du das Gewicht auf Muss-Begriffe (60), Wünsche (20),
 Ort (10) und Arbeitsmodell (10). Die aktiven Gewichte werden auf 100 Punkte umgerechnet.
 Bei Begriffen zählt der gefundene Anteil. Für eine leere Liste zählt stattdessen ein
 Suchbegriff im Titel voll oder nur im Text und den Kenntnissen zur Hälfte. Ort und Arbeitsmodell
-zählen nur bei einer Auswahl. Jeder Ausschluss kostet 30 Punkte, der Mindestwert ist null.
+zählen nur bei einer Auswahl. Jeder ausgeschlossene Suchbegriff kostet 30 Punkte, der Mindestwert ist null.
 Ein fehlender Suchbegriff, ein fehlendes Muss, ein Ausschluss oder eine zu niedrige bekannte
 Gehaltsobergrenze führt unabhängig von den Punkten zu „Prüfen“. Unter **Warum … Punkte?**
 siehst du die Rechnung des jeweiligen Suchlaufs. Der Wert bewertet Suchwünsche und

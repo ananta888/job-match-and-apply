@@ -1,3 +1,4 @@
+import { companyAllowed } from './job-normalization.js';
 import { createHash } from 'node:crypto';
 import type { ApplicationCaseState, AppConfig, FollowUpReminder, IdentityProfile, JobSourceCapabilities, SearchProfile } from '../domain/models.js';
 import { LocalCandidateProfileAdapter } from '../adapters/local-candidate-profile.js';
@@ -132,9 +133,9 @@ function searchArguments(value: unknown): { profileId: 'active'; page: number; p
   return { profileId: 'active', page: input.page as number, pageSize: input.pageSize as number };
 }
 
-function profileFingerprint(profile: SearchProfile): string {
+function profileFingerprint(profile: SearchProfile, excludedCompanies: string[] = []): string {
   return createHash('sha256').update(JSON.stringify({
-    query: profile.query, regions: profile.regions, radiusKm: profile.radiusKm, scoring: profile.scoring,
+    excludedCompanies, query: profile.query, regions: profile.regions, radiusKm: profile.radiusKm, scoring: profile.scoring,
     workModels: profile.workModels, employmentTypes: profile.employmentTypes,
     mustHave: profile.mustHave, niceToHave: profile.niceToHave, exclude: profile.exclude,
     minSalary: profile.minSalary ?? null, sourceIds: profile.sourceIds,
@@ -168,7 +169,7 @@ export class TrustedHostAgentJobSearchProxy implements JobSearchProxy {
     if (input.name !== 'search') throw new Error('mcp_job_search_operation_forbidden');
     const request = searchArguments(input.arguments);
     const { config, source } = await this.trustedHostSource();
-    const profileHash = profileFingerprint(config.searchProfile);
+    const profileHash = profileFingerprint(config.searchProfile, config.excludedCompanies);
     this.pruneSnapshots();
     let snapshot = this.snapshots.get(runId);
     if (snapshot && snapshot.profileHash !== profileHash) throw new Error('mcp_job_search_profile_changed_during_run');
@@ -194,7 +195,7 @@ export class TrustedHostAgentJobSearchProxy implements JobSearchProxy {
           sourceReference: sourceId('job', referenceMaterial),
           version: checkedText(job.fetchedAt ?? upstreamReference?.fetchedAt ?? 'unknown', 'job_version', 128),
         };
-      });
+      }).filter(companyAllowed(config.excludedCompanies));
       const failures = result.failures.slice(0, 50).map((failure) => {
         const failureSourceId = checkedSourceId(failure.sourceId);
         if (!allowedSourceIds.has(failureSourceId)) throw new Error('mcp_job_search_source_out_of_scope');

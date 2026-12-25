@@ -18,6 +18,9 @@ export class ApiService {
       `/api/identities/${encodeURIComponent(identityId)}`, { body: { confirmation: `DELETE identity ${identityId}` } }
     );
   }
+  saveExcludedCompanies(excludedCompanies: string[], expectedRevision: number) {
+    return this.http.put<{ revision: number; excludedCompanies: string[] }>('/api/config/excluded-companies', { excludedCompanies, expectedRevision });
+  }
   saveSearchProfile(searchProfile: AppConfig['searchProfile'], expectedRevision: number): Observable<AppConfig> {
     return this.http.put<AppConfig>('/api/config/search-profile', { searchProfile, expectedRevision });
   }
@@ -39,8 +42,8 @@ export class ApiService {
   createIncognito(location: string): Observable<IdentityProfile> {
     return this.http.post<IdentityProfile>('/api/identities/incognito', { location });
   }
-  search(profile: SearchProfile, fold = true): Observable<{ runId: string; matches: JobMatch[]; partialFailures: Array<{ sourceId: string; category: string; retryable: boolean; detail: string }>; newJobCount?: number; folded?: boolean }> {
-    return this.http.post<{ runId: string; matches: JobMatch[]; partialFailures: Array<{ sourceId: string; category: string; retryable: boolean; detail: string }>; newJobCount?: number; folded?: boolean }>(`/api/jobs/search${fold ? '' : '?fold=false'}`, profile);
+  search(profile: SearchProfile, fold = true): Observable<{ runId: string; matches: JobMatch[]; partialFailures: Array<{ sourceId: string; category: string; retryable: boolean; detail: string }>; newJobCount?: number; folded?: boolean; excludedCount?: number; duplicateCount?: number }> {
+    return this.http.post<{ runId: string; matches: JobMatch[]; partialFailures: Array<{ sourceId: string; category: string; retryable: boolean; detail: string }>; newJobCount?: number; folded?: boolean; excludedCount?: number; duplicateCount?: number }>(`/api/jobs/search${fold ? '' : '?fold=false'}`, profile);
   }
   adoptSearchRun(runId: string): Observable<{ runId: string; total: number; added: number; duplicates: number }> {
     return this.http.post<{ runId: string; total: number; added: number; duplicates: number }>(`/api/search-runs/${encodeURIComponent(runId)}/adopt`, {});

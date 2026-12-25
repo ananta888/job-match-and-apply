@@ -102,6 +102,12 @@ export class App implements OnInit, OnDestroy {
   mcpRuntimeCandidates: JobSearchMcpRuntimeCandidate[] = [];
   mcpRuntimeBusy = false;
   matches: JobMatch[] = [];
+  private previewMatches: JobMatch[] = [];
+  companyInput = '';
+  savingCompanies = false;
+  rememberingSearch = false;
+  duplicateCount = 0;
+  excludedCount = 0;
   lastSearchRunId?: string;
   lastSearchAdopted = false;
   searchFailures: Array<{ sourceId: string; category: string; retryable: boolean; detail: string }> = [];
@@ -412,7 +418,9 @@ export class App implements OnInit, OnDestroy {
           this.revealSensitiveIdentity = false;
         } else {
           current.mcp = this.normalizeConfigForUi(saved).mcp;
-          this.matches = []; this.selectedMatch = undefined; this.searchFailures = [];
+          this.previewMatches = this.matches = []; this.selectedMatch = undefined; this.searchFailures = [];
+          this.duplicateCount = this.excludedCount = 0;
+          this.lastSearchRunId = undefined;
           this.refreshSources();
         }
         current.revision = saved.revision;
@@ -2702,6 +2710,45 @@ export class App implements OnInit, OnDestroy {
     }
   }
 
+  companyExcluded(company: string): boolean {
+    const key = (name: string) => name.normalize('NFKC').trim().toLocaleLowerCase('de-DE').replace(/\s+/g, ' ');
+    const target = key(company);
+    return this.config?.excludedCompanies?.some(name => key(name) === target) ?? false;
+  }
+
+  setCompanyExcluded(company: string, exclude: boolean): void {
+    const config = this.config;
+    const name = company.trim();
+    if (!config || !name || this.savingCompanies || this.rememberingSearch || this.busy) return;
+    const current = config.excludedCompanies ?? [];
+    const names = exclude ? [...current, name] : current.filter(item => item !== name);
+    this.savingCompanies = true;
+    this.error = '';
+    this.api.saveExcludedCompanies(names, config.revision).subscribe({
+      next: saved => {
+        this.savingCompanies = false;
+        config.revision = saved.revision;
+        config.excludedCompanies = saved.excludedCompanies;
+        if (this.companyInput.trim() === name) this.companyInput = '';
+        this.matches = this.previewMatches.filter(match => !this.companyExcluded(match.job.company));
+        if (!this.selectedMatch || !this.matches.includes(this.selectedMatch)) this.selectedMatch = this.matches[0];
+        const ids = new Set(this.matches.map(item => item.job.id));
+        this.comparisonJobIds = this.comparisonJobIds.filter(id => ids.has(id));
+        this.comparison = undefined;
+        if (!exclude) this.lastSearchAdopted = false;
+        this.notice = exclude
+          ? name + ' für alle Suchen ausgeschlossen. Gespeicherte Jobs bleiben erhalten.'
+          : name + ' wieder zugelassen. Starte die Suche neu, um alle Treffer zu sehen.';
+        this.refreshView();
+      },
+      error: error => { this.savingCompanies = false; this.fail(error); }
+    });
+  }
+
+  get hiddenCompanyCount() {
+    return this.excludedCount + this.previewMatches.length - this.matches.length;
+  }
+
   pinSearch(): void {
     if (!this.config || this.busy) return;
     this.error = searchIssue(this.config.searchProfile);
@@ -2740,7 +2787,12 @@ export class App implements OnInit, OnDestroy {
     // Preview only (fold=false): results are adopted into "Meine Jobs" via the
     // explicit deduplicated button below, not silently on every search.
     this.api.search({ ...profile, sourceIds }, false).subscribe({
-      next: ({ runId, matches, partialFailures }) => {
+      next: ({ runId, matches, partialFailures, duplicateCount, excludedCount }) => {
+        this.duplicateCount = duplicateCount ?? 0;
+        this.excludedCount = excludedCount ?? 0;
+        this.previewMatches = matches;
+        this.comparisonJobIds = [];
+        this.comparison = undefined;
         this.matches = matches; this.selectedMatch = matches[0]; this.busy = false; this.section = 'search';
         this.rememberSearchProfile(profile);
         this.searchFailures = partialFailures; this.lastSearchRunId = runId; this.lastSearchAdopted = false;
@@ -2755,9 +2807,10 @@ export class App implements OnInit, OnDestroy {
   /** Keeps the last search as the starting point of the next visit. */
   private rememberSearchProfile(profile: SearchProfile): void {
     if (!this.config || this.savedSearch?.pinned) return;
+    this.rememberingSearch = true;
     this.api.saveSearchProfile(profile, this.config.revision).subscribe({
-      next: ({ revision }) => { if (this.config) this.config.revision = revision; this.savedSearch = profile; this.refreshView(); },
-      error: () => { this.notice += ' Die Sucheinstellungen konnten nicht gemerkt werden; lade die Seite neu.'; this.refreshView(); }
+      next: ({ revision }) => { this.rememberingSearch = false; if (this.config) this.config.revision = revision; this.savedSearch = profile; this.refreshView(); },
+      error: () => { this.rememberingSearch = false; this.notice += ' Die Sucheinstellungen konnten nicht gemerkt werden; lade die Seite neu.'; this.refreshView(); }
     });
   }
 

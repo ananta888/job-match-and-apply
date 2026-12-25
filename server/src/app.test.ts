@@ -17,6 +17,29 @@ describe('API', () => {
     } finally { messages.mockRestore(); }
   });
 
+  it('excludes whole employers for preview, adoption and future searches without deleting saved jobs', async () => {
+    const store = new MemoryConfigStore();
+    const api = request(createApp(store, new MemoryAuditLogger(), new MemoryWorkspaceStore()));
+    const preview = (await api.post('/api/jobs/search?fold=false').send({}).expect(200)).body;
+    const company: string = preview.matches[0].job.company;
+    const expected = preview.matches.filter((item: { job: { company: string } }) => item.job.company !== company);
+    const block = { expectedRevision: (await store.loadSnapshot()).revision, excludedCompanies: [company, '  ' + company.toUpperCase()] };
+    const saved = (await api.put('/api/config/excluded-companies').send(block).expect(200)).body;
+    expect(saved.excludedCompanies).toEqual([company]);
+    await api.put('/api/config/excluded-companies').send(block).expect(409);
+    const adopted = (await api.post('/api/search-runs/' + preview.runId + '/adopt').send({}).expect(200)).body;
+    expect(adopted).toMatchObject({ added: expected.length, duplicates: 0 });
+    const filtered = (await api.post('/api/jobs/search').send({}).expect(200)).body;
+    expect(filtered.matches).toHaveLength(expected.length);
+    expect(filtered.excludedCount).toBeGreaterThan(0);
+    expect(filtered.newJobCount).toBe(0);
+    await api.put('/api/config/excluded-companies').send({ expectedRevision: saved.revision, excludedCompanies: [] }).expect(200);
+    const restored = (await api.post('/api/jobs/search').send({}).expect(200)).body;
+    expect(restored.matches).toHaveLength(preview.matches.length);
+    await api.put('/api/config/excluded-companies').send({ ...block, expectedRevision: (await store.loadSnapshot()).revision }).expect(200);
+    expect((await api.get('/api/job-inventory')).body).toHaveLength(preview.matches.length);
+  });
+
   it('switches demo jobs and identities independently with a revision check and no credential changes', async () => {
     const store = new MemoryConfigStore();
     const api = request(createApp(store));

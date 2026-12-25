@@ -15,6 +15,18 @@ const T2 = '2026-08-15T11:00:00.000Z';
 const items = (...jobs: JobPosting[]) => jobs.map((job) => ({ job }));
 
 describe('foldInventory', () => {
+  it('preserves the original key, status and both references when a second portal lists the same ad', () => {
+    const description = 'Verantwortung für die Projektplanung, Qualitätssicherung und die Koordination der Baustelle in Berlin.';
+    const a = job({ description, url: 'https://one.example/job' });
+    const b = job({ description, sourceId: 'other', id: 'b', url: 'https://two.example/job' });
+    const first = foldInventory([], items(a), 'a', T1);
+    const saved = setInventoryCategory(first.entries, first.newKeys[0]!, 'watchlist', T1);
+    const next = foldInventory(saved.entries, items(b), 'b', T2);
+    expect(next.newKeys).toEqual([]);
+    expect(next.entries).toHaveLength(1);
+    expect(next.entries[0]).toMatchObject({ key: first.newKeys[0], category: 'watchlist', sourceIds: ['demo', 'other'] });
+  });
+
   it('adds new jobs on first sight and marks them as new', () => {
     const { entries, newKeys } = foldInventory([], items(job(), job({ id: 'job-2', title: 'React Dev', company: 'Acme', location: 'Köln' })), 'run-1', T1);
     expect(entries).toHaveLength(2);

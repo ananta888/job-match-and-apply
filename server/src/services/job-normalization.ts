@@ -28,9 +28,70 @@ function identityUrl(url: string): string {
   return BA_REFERENCE.test(reference) ? `${BA_JOB_DETAIL}${Buffer.from(reference).toString('base64url')}` : url;
 }
 
-/** Stable cross-source/cross-run identity key: normalized URL (query/hash stripped) or `title|company|location`. */
+export function companyKey(name: string): string {
+  return normalized(name);
+}
+
+export function companyAllowed(excluded: string[] = []) {
+  const keys = new Set(excluded.map(companyKey));
+  return (job: Pick<JobPosting, 'company'>) => !keys.has(companyKey(job.company));
+}
+
+function postingUrlKey(url: string): string {
+  const link = identityUrl(url);
+  const base = normalized(link).replace(/[?#].*$/, '');
+  const params = new URLSearchParams(link.split('#')[0]?.split('?')[1] ?? '');
+  const ids = new URLSearchParams();
+  for (const [name, value] of params) {
+    if (value && /^(?:id|job[_-]?id|jk|vjk|stellenid|vacancy[_-]?id|posting[_-]?id|currentJobId)$/i.test(name)) {
+      ids.append(name.toLowerCase(), value);
+    }
+  }
+  ids.sort();
+  return ids.size ? base + '?' + ids.toString() : base;
+}
+
+function identicalAd(job: JobPosting): string | undefined {
+  const description = normalized(job.description);
+  if (description.length < 80 || !job.company.trim() || !job.title.trim() || !job.location.trim()) return;
+  return createHash('sha256').update(JSON.stringify([job.title, job.company, job.location, description].map(normalized))).digest('hex');
+}
+
+/** Keep the original inventory key when another portal publishes the same text. */
+export class PostingIndex {
+  private readonly urls = new Map<string, string>();
+  private readonly texts = new Map<string, { key: string; sources: Set<string> } | null>();
+
+  add(key: string, job: JobPosting) {
+    this.urls.set(jobIdentityKey(job), key);
+    for (const ref of job.sourceReferences ?? []) {
+      if (ref.url) this.urls.set(postingUrlKey(ref.url), key);
+    }
+    const hash = identicalAd(job);
+    if (!hash) return;
+    const known = this.texts.get(hash);
+    if (known === null || (known && known.key !== key)) {
+      this.texts.set(hash, null);
+      return;
+    }
+    const sources = known?.sources ?? new Set<string>();
+    sources.add(job.sourceId);
+    for (const ref of job.sourceReferences ?? []) sources.add(ref.sourceId);
+    this.texts.set(hash, { key, sources });
+  }
+
+  resolve(job: JobPosting): string {
+    const key = jobIdentityKey(job);
+    const exact = this.urls.get(key);
+    if (exact) return exact;
+    const hash = identicalAd(job);
+    const same = hash && this.texts.get(hash);
+    return same && !same.sources.has(job.sourceId) ? same.key : key;
+  }
+}
+
 export function jobIdentityKey(job: JobPosting): string {
-  const urlKey = job.url ? normalized(identityUrl(job.url)).replace(/[?#].*$/, '') : '';
+  const urlKey = job.url ? postingUrlKey(job.url) : '';
   const semanticKey = [job.title, job.company, job.location].map(normalized).join('|');
   return urlKey || semanticKey;
 }
@@ -81,8 +142,10 @@ export function mergeJob(left: JobPosting, right: JobPosting): JobPosting {
 
 export function deduplicateJobs(jobs: JobPosting[]): JobPosting[] {
   const merged = new Map<string, JobPosting>();
+  const index = new PostingIndex();
   for (const job of jobs) {
-    const key = jobIdentityKey(job);
+    const key = index.resolve(job);
+    index.add(key, job);
     // Normalize on the way in, so no source-shaped id ever reaches storage.
     const incoming = { ...structuredClone(job), id: safeJobId(job) };
     merged.set(key, merged.has(key) ? mergeJob(merged.get(key)!, incoming) : incoming);

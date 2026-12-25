@@ -327,6 +327,7 @@ export interface SourceStatus {
 }
 
 export interface AppConfig {
+  excludedCompanies?: string[];
   searchProfile: SearchProfile;
   identities: IdentityProfile[];
   activeIdentityId: string;

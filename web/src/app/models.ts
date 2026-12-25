@@ -87,6 +87,7 @@ export interface SourceStatus {
 }
 
 export interface AppConfig {
+  excludedCompanies?: string[];
   revision: number;
   searchProfile: SearchProfile; identities: IdentityProfile[]; activeIdentityId: string;
   mcp: { mode: 'demo' | 'stdio'; executionIsolation: 'trusted-host'; runtimeTarget?: 'windows' | 'wsl' | 'darwin' | 'linux'; distribution?: string; command: string; args: string[]; env: Record<string, string>; configuredEnvironmentKeys?: string[] };

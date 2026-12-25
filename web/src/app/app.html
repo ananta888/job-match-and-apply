@@ -119,7 +119,7 @@
             <h2>Finden. Prüfen.<br><em>Gezielt bewerben.</em></h2>
             <p>Mehrere Jobquellen, nachvollziehbares Matching und faktenbasierte Bewerbungsentwürfe in einem privaten Arbeitsbereich.</p>
             <div class="hero-actions">
-              <button class="primary" type="button" (click)="runSearch()" [disabled]="busy">{{ busy ? 'Suche läuft …' : 'Jobs jetzt suchen' }} <span>→</span></button>
+              <button class="primary" type="button" (click)="runSearch()" [disabled]="busy || savingCompanies">{{ busy ? 'Suche läuft …' : 'Jobs jetzt suchen' }} <span>→</span></button>
               <button class="secondary" type="button" (click)="select('search')">Suchprofil anpassen</button>
             </div>
           </div>
@@ -178,6 +178,19 @@
             <div class="panel-head"><div><span class="kicker">FILTER</span><h3>Wonach suchst du?</h3></div></div>
             <app-search-profile [profile]="config.searchProfile" [saved]="savedSearch"
               [hints]="candidateProfile?.searchSuggestions" (choose)="config.searchProfile = $event" />
+            <details class="company-filter">
+              <summary>Firmen ausschließen ({{ config.excludedCompanies?.length || 0 }})</summary>
+              <small>Gilt für alle Suchprofile und geplanten Suchen. Gib den vollständigen Firmennamen wie in der Anzeige ein. Gespeicherte Jobs bleiben erhalten.</small>
+              <div class="company-line">
+                <input aria-label="Firmenname" placeholder="Firmenname" maxlength="500" [(ngModel)]="companyInput" (keydown.enter)="setCompanyExcluded(companyInput, true); $event.preventDefault()">
+                <button type="button" class="secondary compact" [disabled]="!companyInput.trim() || busy || savingCompanies || rememberingSearch" (click)="setCompanyExcluded(companyInput, true)">Ausschließen</button>
+              </div>
+              @for (name of config.excludedCompanies; track name) {
+                <div class="company-line"><span>{{ name }}</span>
+                  <button type="button" class="text-button" [disabled]="busy || savingCompanies || rememberingSearch" [attr.aria-label]="name + ' wieder zulassen'" (click)="setCompanyExcluded(name, false)">Zulassen</button>
+                </div>
+              }
+            </details>
             <div class="panel-head"><strong>Quellen</strong><button class="text-button" type="button" (click)="select('sources')">MCP einrichten</button></div>
             <div class="check-grid">
               @for (source of sources; track source.id) { <label class="check"><input type="checkbox" [checked]="sourceSelected(source.id)" [disabled]="sourceCapability(source.id)?.compatible === false || (source.id === 'stepstone' && stepStoneMissing() && !sourceSelected(source.id))" (change)="toggleSource(source.id, $any($event.target).checked)"><span>{{ source.name }}</span></label> }
@@ -189,7 +202,13 @@
             <button class="primary wide" type="button" (click)="runSearch()" [disabled]="busy">{{ busy ? 'Quellen werden abgefragt …' : 'Suche starten' }}</button>
           </article>
           <section class="results">
-            <div class="results-head"><div><span class="kicker">ERGEBNISSE</span><h2>{{ matches.length ? matches.length + ' Stellen bewertet' : 'Bereit für die erste Suche' }}</h2></div><label>Sortierung<select [(ngModel)]="resultSort"><option value="score">Suchscore</option><option value="title">Stellentitel</option><option value="company">Unternehmen</option></select></label><button class="secondary compact" type="button" (click)="compareSelectedJobs()">{{ comparisonJobIds.length }} vergleichen</button>@if (matches.length) { <button class="primary compact" data-testid="adopt-search-results" type="button" (click)="adoptSearchResults()" [disabled]="busy || lastSearchAdopted">{{ lastSearchAdopted ? '✓ In „Meine Jobs" übernommen' : 'In „Meine Jobs" übernehmen (' + matches.length + ')' }}</button> }<span class="legend"><i></i> Alle Regeln nachvollziehbar</span></div>
+            <div class="results-head"><div><span class="kicker">ERGEBNISSE</span><h2>{{ lastSearchRunId ? matches.length + ' Stellen bewertet' : 'Bereit für die erste Suche' }}</h2></div><label>Sortierung<select [(ngModel)]="resultSort"><option value="score">Suchscore</option><option value="title">Stellentitel</option><option value="company">Unternehmen</option></select></label><button class="secondary compact" type="button" (click)="compareSelectedJobs()">{{ comparisonJobIds.length }} vergleichen</button>@if (matches.length) { <button class="primary compact" data-testid="adopt-search-results" type="button" (click)="adoptSearchResults()" [disabled]="busy || savingCompanies || lastSearchAdopted">{{ lastSearchAdopted ? '✓ In „Meine Jobs" übernommen' : 'In „Meine Jobs" übernehmen (' + matches.length + ')' }}</button> }<span class="legend"><i></i> Alle Regeln nachvollziehbar</span></div>
+            @if (duplicateCount || hiddenCompanyCount) {
+              <div class="info-box" role="status">
+                @if (duplicateCount) { <span>Doppelte Treffer zusammengeführt · {{ duplicateCount }}</span> }
+                @if (hiddenCompanyCount) { <span> Durch Firmenfilter ausgeblendet · {{ hiddenCompanyCount }}</span> }
+              </div>
+            }
             @if (comparison; as result) { <div class="panel"><strong>Erklärbarer Stellenvergleich</strong><p>{{ result.disclaimer }}</p>@for (item of result.comparison; track item.jobId) { <div class="summary-row"><span>{{ item.total }}</span><div><strong>{{ item.title }} · {{ item.company }}</strong><small>Suchpräferenz {{ item.factors['searchPreference'] }} · Evidence {{ item.factors['evidenceCoverage'] }} · Gaps {{ item.factors['gaps'] }} · Gehalt {{ item.factors['salary'] }}</small></div></div> }</div> }
             @if (portalAccessLocked()) {
               <div class="warning-box" role="status" data-testid="portal-access-locked"><strong>Der Zugriff auf Jobportale ist noch ausgeschaltet</strong><p>Deshalb wurden keine Stellen gefunden. Öffne „Quellen &amp; MCP“, klicke auf „Portalzugriff freigeben“. Starte danach die Suche erneut.</p><button class="primary compact" type="button" (click)="select('sources')">Zur Portal-Freigabe</button></div>
@@ -198,7 +217,7 @@
             @if (offQueryMatches().length) { <div class="info-box" data-testid="off-query-matches"><strong>{{ offQueryMatches().length }} {{ showOffQueryMatches ? 'Treffer ohne Suchbegriff werden angezeigt' : 'Treffer ohne deinen Suchbegriff ausgeblendet' }}</strong><p>Das Portal hat diese Stellen geliefert, aber keiner deiner Suchbegriffe steht in Titel oder Text. <button class="text-button" type="button" (click)="showOffQueryMatches = !showOffQueryMatches">{{ showOffQueryMatches ? 'Wieder ausblenden' : 'Trotzdem anzeigen' }}</button></p></div> }
             @if (hiddenMatches().length) { <div class="info-box"><strong>{{ hiddenMatches().length }} ausgeblendet</strong><p>@for (match of hiddenMatches(); track match.job.id) { <button class="text-button" type="button" (click)="setJobDecision(match.job.id, 'neutral')">{{ match.job.title }} wieder anzeigen</button> }</p></div> }
             @if (!matches.length) {
-              <div class="empty"><span>⌕</span><h3>Noch keine Ergebnisse</h3><p>Starte eine Suche mit deinem Suchprofil.</p><button class="secondary" type="button" (click)="runSearch()" [disabled]="busy">Jetzt suchen</button></div>
+              <div class="empty"><span>⌕</span><h3>{{ hiddenCompanyCount ? 'Alle Treffer ausgeblendet' : 'Noch keine Ergebnisse' }}</h3><p>{{ hiddenCompanyCount ? 'Unter „Firmen ausschließen“ kannst du Firmen wieder zulassen.' : 'Starte eine Suche mit deinem Suchprofil.' }}</p><button class="secondary" type="button" (click)="runSearch()" [disabled]="busy">Jetzt suchen</button></div>
             }
             @for (match of visibleMatches(); track match.job.id) {
               <article class="job-card" [class.selected]="selectedMatch?.job?.id === match.job.id" [class.expanded]="isJobPreviewOpen(match.job.id)" (click)="chooseMatch(match); toggleJobPreview(match.job.id)" [attr.aria-expanded]="isJobPreviewOpen(match.job.id)">
@@ -208,7 +227,7 @@
                   <div class="chips">@for (skill of match.matchedMustHave; track skill) { <span class="chip match">✓ {{ skill }}</span> } @for (skill of match.matchedNiceToHave; track skill) { <span class="chip">{{ skill }}</span> } @for (gap of match.missingMustHave; track gap) { <span class="chip gap">Fehlt: {{ gap }}</span> }</div>
                   <ng-container *ngTemplateOutlet="scoreDetails; context: { $implicit: match.explanation, score: match.searchPreferenceScore }" />
                 </div>
-                <div class="job-actions"><label class="check"><input type="checkbox" [checked]="comparisonJobIds.includes(match.job.id)" (click)="$event.stopPropagation()" (change)="toggleComparison(match.job.id, $any($event.target).checked)"><span>Vergleich</span></label><span class="status" [class.ok]="match.accepted">{{ match.accepted ? 'Passend' : 'Prüfen' }}</span><button class="secondary compact" type="button" (click)="$event.stopPropagation(); setJobDecision(match.job.id, jobDecision(match.job.id) === 'saved' ? 'neutral' : 'saved')">{{ jobDecision(match.job.id) === 'saved' ? 'Nicht mehr merken' : 'Merken' }}</button><button class="secondary compact" type="button" (click)="$event.stopPropagation(); setJobDecision(match.job.id, 'hidden')">Ausblenden</button><button class="secondary compact" type="button" (click)="$event.stopPropagation(); prepareApplication(match)">Bewerbung →</button></div>
+                <div class="job-actions"><label class="check"><input type="checkbox" [checked]="comparisonJobIds.includes(match.job.id)" (click)="$event.stopPropagation()" (change)="toggleComparison(match.job.id, $any($event.target).checked)"><span>Vergleich</span></label><span class="status" [class.ok]="match.accepted">{{ match.accepted ? 'Passend' : 'Prüfen' }}</span><button class="secondary compact" type="button" (click)="$event.stopPropagation(); setJobDecision(match.job.id, jobDecision(match.job.id) === 'saved' ? 'neutral' : 'saved')">{{ jobDecision(match.job.id) === 'saved' ? 'Nicht mehr merken' : 'Merken' }}</button><button class="secondary compact" type="button" (click)="$event.stopPropagation(); setJobDecision(match.job.id, 'hidden')">Ausblenden</button><button type="button" class="text-button" [disabled]="busy || savingCompanies || rememberingSearch" (click)="$event.stopPropagation(); setCompanyExcluded(match.job.company, true)">Firma ausschließen</button><button class="secondary compact" type="button" (click)="$event.stopPropagation(); prepareApplication(match)">Bewerbung →</button></div>
               </article>
             }
           </section>
@@ -310,6 +329,11 @@
                         </select>
                       </label>
                       <div class="job-inventory-buttons">
+                        @if (!companyExcluded(entry.job.company)) {
+                          <button type="button" class="text-button" [disabled]="busy || savingCompanies || rememberingSearch" (click)="setCompanyExcluded(entry.job.company, true)">Firma für Suchen ausschließen</button>
+                        } @else {
+                          <small>Für neue Suchen ausgeschlossen</small>
+                        }
                         <button class="secondary compact" type="button" (click)="toggleJobApplied(entry)">{{ entry.status.manualApplied ? 'Beworben-Markierung entfernen' : 'Als beworben markieren' }}</button>
 
                         <button class="primary compact" type="button" (click)="startApplicationFromInventory(entry)" [disabled]="jobsBusy">Bewerbung anlegen →</button>

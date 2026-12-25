@@ -10,6 +10,22 @@ const job = (sourceId: string, id: string, url?: string): JobPosting => ({
 });
 
 describe('deduplicateJobs', () => {
+  it('keeps job identifiers in query strings while ignoring tracking', () => {
+    const link = 'https://portal.example/view?jk=';
+    expect(deduplicateJobs([job('one', 'a', link + '1'), job('one', 'b', link + '2'),
+      job('one', 'a', link + '1&utm_campaign=xyz')])).toHaveLength(2);
+  });
+
+  it('combines identical cross-portal ads but keeps similar openings separate', () => {
+    const description = 'Wir suchen Mitarbeitende für die technische Betreuung und die Leitung unseres Standorts Berlin.';
+    const a = { ...job('one', 'a', 'https://one.example/a'), description };
+    const b = { ...job('two', 'b', 'https://two.example/b'), description: description.toLowerCase() };
+    expect(deduplicateJobs([a, b])[0]?.sourceReferences).toHaveLength(2);
+    expect(deduplicateJobs([a, { ...b, description: description + ' Ab sofort.' }])).toHaveLength(2);
+    expect(deduplicateJobs([a, { ...b, sourceId: a.sourceId }])).toHaveLength(2);
+    expect(deduplicateJobs([a, { ...b, location: 'Halle' }])).toHaveLength(2);
+  });
+
   it('merges duplicates without losing source provenance', () => {
     const result = deduplicateJobs([job('one', '1'), job('two', '2')]);
     expect(result).toHaveLength(1);

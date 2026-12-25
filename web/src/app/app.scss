@@ -1,3 +1,11 @@
+.company-filter {
+  padding: 12px 0;
+  summary { cursor: pointer; font-weight: 600; }
+  small { display: block; margin-top: 8px; line-height: 1.5; }
+  .company-line { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  input, span { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+  button { flex-shrink: 0; }
+}
 :host { display: block; min-height: 100vh; color: var(--color-text); }
 * { box-sizing: border-box; }
 .shell { min-height: 100vh; background: #f3f5f9; }

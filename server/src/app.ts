@@ -52,7 +52,7 @@ import { dueReminders, trackingCsv } from './services/application-tracking.js';
 import { applyRetention } from './services/retention.js';
 import { EncryptedMailVault } from './services/mail-vault.js';
 import { companyKey, parseAndCorrelateMail } from './services/mail-correlation.js';
-import { syncImapAccount, testImapAccount } from './services/imap-mail-source.js';
+import { listImapFolders, listStoredImapFolders, syncImapAccount, testImapAccount } from './services/imap-mail-source.js';
 import { buildCompanyCrm } from './services/application-crm.js';
 import {
   assertApplicationApprovalReady,
@@ -3203,14 +3203,30 @@ export function createApp(
   }));
 
   app.get('/api/mail/accounts', asyncRoute(async (_request, response) => { response.json(await mailVault.listAccounts()); }));
+  const mailboxSchema = z.string().min(1).max(1024).regex(/^[^\0\r\n]+$/);
+  const imapConnectionSchema = z.object({
+    host: z.string().trim().min(1).max(253), port: z.number().int().min(1).max(65535).default(993),
+    secure: z.boolean().default(true), username: z.string().trim().min(1).max(320),
+    secret: z.string().min(1).max(10_000), authType: z.enum(['password', 'access_token']).default('password')
+  });
+  app.post('/api/mail/folders', asyncRoute(async (request, response) => {
+    response.json(await listImapFolders(imapConnectionSchema.parse(request.body)));
+  }));
   app.post('/api/mail/accounts', asyncRoute(async (request, response) => {
-    const payload = z.object({
-      label: z.string().min(1).max(100), email: z.string().email(), host: z.string().min(1).max(253),
-      port: z.number().int().min(1).max(65535).default(993), secure: z.boolean().default(true), username: z.string().min(1).max(320),
-      secret: z.string().min(1).max(10_000), authType: z.enum(['password', 'access_token']).default('password'),
-      enabled: z.boolean().default(false), mailbox: z.string().min(1).max(200).default('INBOX')
+    const payload = imapConnectionSchema.extend({
+      label: z.string().trim().min(1).max(100), email: z.string().email(),
+      enabled: z.boolean().default(false), mailbox: mailboxSchema.default('INBOX')
     }).parse(request.body);
     response.status(201).json(await mailVault.saveAccount(payload));
+  }));
+  app.post('/api/mail/accounts/:accountId/folders', asyncRoute(async (request, response) => {
+    response.json(await listStoredImapFolders(mailVault, z.string().uuid().parse(request.params.accountId)));
+  }));
+  app.put('/api/mail/accounts/:accountId/mailbox', asyncRoute(async (request, response) => {
+    const accountId = z.string().uuid().parse(request.params.accountId);
+    const { mailbox } = z.object({ mailbox: mailboxSchema }).parse(request.body);
+    await testImapAccount(mailVault, accountId, mailbox);
+    response.json(await mailVault.selectMailbox(accountId, mailbox));
   }));
   app.patch('/api/mail/accounts/:accountId', asyncRoute(async (request, response) => {
     const accountId = z.string().uuid().parse(request.params.accountId);

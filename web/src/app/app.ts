@@ -135,7 +135,9 @@ export class App implements OnInit, OnDestroy {
   mailAccounts: MailAccount[] = [];
   mailInbox: CorrelatedMail[] = [];
   mailCorrelationTarget: Record<string, string> = {};
-  mailAccountForm = { label: '', email: '', host: '', port: 993, secure: true, username: '', secret: '', authType: 'password' as const, enabled: false, mailbox: 'INBOX' };
+  mailAccountForm = { label: '', email: '', host: '', port: 993, secure: true, username: '', secret: '', authType: 'password' as 'password' | 'access_token', enabled: false, mailbox: 'INBOX' };
+  newMailFolders: string[] = [];
+  accountFolders: Record<string, string[]> = {};
   importPreview?: ProfileImportPreview;
   cvImport?: CvImportRecord;
   cvImportInventory: CvImportSummary[] = [];
@@ -3289,11 +3291,47 @@ export class App implements OnInit, OnDestroy {
     this.api.mailAccounts().subscribe({ next: (items) => { this.mailAccounts = items; this.refreshView(); }, error: (error) => this.fail(error) });
     this.api.mailMessages().subscribe({ next: (items) => { this.mailInbox = items.filter((item) => !item.correlation.applicationCaseId); this.refreshView(); }, error: (error) => this.fail(error) });
   }
+  resetImapFolders(): void {
+    this.newMailFolders = [];
+    this.mailAccountForm.mailbox = 'INBOX';
+  }
+
+  loadImapFolders(account?: MailAccount): void {
+    const { host, port, secure, username, email, secret, authType } = this.mailAccountForm;
+    this.busy = true; this.error = ''; this.notice = '';
+    const request = account ? this.api.savedImapFolders(account.id)
+      : this.api.imapFolders({ host, port, secure, username: username.trim() || email.trim(), secret, authType });
+    request.subscribe({ next: folders => {
+      this.busy = false;
+      if (!folders.length) this.error = 'Verbunden, aber kein lesbarer IMAP-Ordner gefunden.';
+      else this.notice = 'Verbunden. Wähle den Ordner für den Abruf.';
+      if (account) this.accountFolders[account.id] = folders;
+      else {
+        this.newMailFolders = folders;
+        if (folders.length && !folders.includes(this.mailAccountForm.mailbox)) this.mailAccountForm.mailbox = '';
+      }
+      this.refreshView();
+    }, error: error => this.fail(error) });
+  }
+
+  selectMailbox(account: MailAccount, mailbox: string): void {
+    if (!mailbox || mailbox === account.mailbox) return;
+    this.busy = true; this.error = ''; this.notice = '';
+    this.api.selectMailbox(account.id, mailbox).subscribe({ next: updated => {
+      this.mailAccounts = this.mailAccounts.map(item => item.id === account.id ? updated : item);
+      this.busy = false; this.notice = `Abrufordner geändert auf „${updated.mailbox}“.`; this.refreshView();
+    }, error: error => { delete this.accountFolders[account.id]; this.fail(error); } });
+  }
+
   saveMailAccount(): void {
-    this.busy = true;
-    this.api.saveMailAccount(this.mailAccountForm).subscribe({ next: (account) => {
-      this.mailAccounts.unshift(account); this.mailAccountForm.secret = ''; this.busy = false;
-      this.notice = 'Mailkonto verschlüsselt und zunächst deaktiviert gespeichert.'; this.refreshView();
+    this.busy = true; this.error = ''; this.notice = '';
+    const form = this.mailAccountForm;
+    const email = form.email.trim();
+    this.api.saveMailAccount({ ...form, email, label: form.label.trim() || email, username: form.username.trim() || email }).subscribe({ next: (account) => {
+      this.mailAccounts.unshift(account);
+      this.accountFolders[account.id] = this.newMailFolders;
+      this.mailAccountForm.secret = ''; this.resetImapFolders(); this.busy = false;
+      this.notice = 'Konto gespeichert. Zum ersten Abruf das Konto aktivieren.'; this.refreshView();
     }, error: (error) => this.fail(error) });
   }
   setMailAccountEnabled(account: MailAccount, enabled: boolean): void {
@@ -3304,12 +3342,12 @@ export class App implements OnInit, OnDestroy {
   }
   deleteMailAccount(account: MailAccount): void {
     if (!confirm(`Mailkonto „${account.label}“ und seine importierten Nachrichten wirklich lokal löschen?`)) return;
-    this.api.deleteMailAccount(account.id).subscribe({ next: () => { this.notice = 'Mailkonto und zugehörige Vault-Nachrichten gelöscht.'; this.loadCrm(); }, error: (error) => this.fail(error) });
+    this.api.deleteMailAccount(account.id).subscribe({ next: () => { delete this.accountFolders[account.id]; this.notice = 'Mailkonto und zugehörige Vault-Nachrichten gelöscht.'; this.loadCrm(); }, error: (error) => this.fail(error) });
   }
   syncMail(account: MailAccount): void {
     if (!account.enabled) { this.error = 'Das Konto muss vor dem Abruf bewusst aktiviert werden.'; return; }
     this.busy = true; this.api.syncMailAccount(account.id).subscribe({ next: (result) => {
-      this.busy = false; this.notice = `${result.added} neue Nachricht(en) aus ${result.fetched} abgerufenen gespeichert.`; this.loadCrm();
+      this.busy = false; this.notice = `„${account.mailbox}“ · ${result.fetched} abgerufen, ${result.added} neu gespeichert.`; this.loadCrm();
     }, error: (error) => this.fail(error) });
   }
   testMail(account: MailAccount): void {

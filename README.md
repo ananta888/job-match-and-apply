@@ -75,6 +75,27 @@ oder Adressen unter **Weitere Angaben** zeilenweise ergänzen. Diese Liste liegt
 im lokalen KI-Profil. Der Filter garantiert keine vollständige Anonymisierung
 und umfasst keine Dateien oder Werkzeugantworten.
 
+## Bewerbungsantworten per IMAP
+
+1. **Firmen & Antworten → IMAP verbinden** öffnen. E-Mail-Adresse, IMAP-Server und
+   Passwort oder App-Passwort eintragen. Standard ist TLS auf Port 993.
+   Alternativ stehen STARTTLS auf Port 143 und die Anmeldung per Zugriffstoken zur Wahl.
+   Als Benutzername dient die E-Mail-Adresse, falls du keinen anderen angibst.
+2. **Verbinden und Ordner laden** anklicken. Den gewünschten **IMAP-Ordner** wählen,
+   zum Beispiel `Bewerbungen/Rückmeldungen`, und **Konto speichern**. Du kannst
+   den Ordnerpfad auch von Hand eintragen. Die Zugangsdaten bleiben lokal verschlüsselt.
+3. Beim gespeicherten Konto **Aktivieren** und **Jetzt abrufen** anklicken.
+   Die App liest nur den gewählten Ordner, pro Abruf bis zu 100 Nachrichten.
+   Sie verschickt keine Mails und markiert keine Nachricht als gelesen.
+4. Zum Wechseln beim Konto **Ordner laden** anklicken und den **Abrufordner**
+   ändern. Die App prüft den Ordner, speichert die Auswahl und merkt sich den
+   Abrufstand für jeden Ordner getrennt. Bereits importierte Mails bleiben erhalten.
+
+**Optionaler Funktionstest mit Docker** · `npm run test:imap` startet Dovecot
+mit einem temporären Testkonto, erzeugt Testnachrichten und prüft die API mit TLS
+und STARTTLS. Der Container ist nur lokal erreichbar und wird nach dem Test
+entfernt. Für ein eigenes IMAP-Konto brauchst du kein Docker.
+
 ## Echte Upstream-Integrationen
 
 Für den CV-Layout-/OCR-Import (PDF-Textschicht, transienter Seitenrender, lokale OCR)

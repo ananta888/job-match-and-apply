@@ -73,9 +73,12 @@ Ausfuehrliche Setup-, Diagnose- und Fehlerhinweise stehen in
 
 ## Maileingang
 
-In **Firmen & Antworten** kann ein IMAP-Konto verschlüsselt gespeichert werden. Es ist zunächst
-deaktiviert und wird nur über **Jetzt abrufen** synchronisiert. Die Anwendung versendet keine
-E-Mails und führt keinen periodischen Hintergrundabruf aus.
+Unter **Firmen & Antworten** mit **Verbinden und Ordner laden** das IMAP-Konto prüfen,
+den Zielordner wählen und das Konto speichern. Das Konto ist zunächst deaktiviert.
+Nach dem Aktivieren liest **Jetzt abrufen** nur den gewählten Ordner. **Ordner laden**
+ermöglicht den Wechsel auch nach dem Speichern. Der Abrufstand bleibt pro Ordner erhalten.
+Die Anwendung versendet keine E-Mails und führt keinen periodischen Hintergrundabruf aus.
+[Einrichtung und lokaler Docker-Test](../README.md#bewerbungsantworten-per-imap)
 
 Einzelne Antworten können als `.eml` importiert werden. Alternativ startet folgender Befehl einen
 lokalen SMTP-Empfänger:

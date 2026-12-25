@@ -1116,10 +1116,59 @@
       @if (section === 'crm') {
         <section class="page-intro"><div><span class="kicker">BEWERBUNGS-CRM</span><h2>Firmen, Stellen und Antworten</h2><p>Mehrere Bewerbungen beim selben Unternehmen bleiben getrennt, während Nachrichten, Termine, Absagen und verwendete Dokumentstände eindeutig zugeordnet werden.</p></div><div><button class="secondary" type="button" (click)="importLocalMailDrop()">SMTP-Ablage einlesen</button> <label class="secondary">EML importieren<input type="file" accept=".eml,message/rfc822" (change)="importEml($event)" hidden></label></div></section>
         <section class="page-grid two-column crm-top">
-          <article class="panel"><span class="kicker">MAILKONTO</span><h3>IMAP-Zugang verschlüsselt hinterlegen</h3><p class="description">Das Passwort oder Zugriffstoken wird nie an die Oberfläche zurückgegeben. Neue Konten bleiben bis zur bewussten Aktivierung deaktiviert.</p>
-            <div class="form-grid"><label>Bezeichnung<input [(ngModel)]="mailAccountForm.label"></label><label>E-Mail<input type="email" [(ngModel)]="mailAccountForm.email"></label><label>IMAP-Host<input [(ngModel)]="mailAccountForm.host"></label><label>Port<input type="number" min="1" max="65535" [(ngModel)]="mailAccountForm.port"></label><label>Benutzername<input autocomplete="username" [(ngModel)]="mailAccountForm.username"></label><label>Passwort / Token<input type="password" autocomplete="new-password" [(ngModel)]="mailAccountForm.secret"></label><label>Postfach<input [(ngModel)]="mailAccountForm.mailbox"></label><label class="check"><input type="checkbox" [(ngModel)]="mailAccountForm.secure"><span>TLS verwenden</span></label></div>
-            <button class="primary" type="button" (click)="saveMailAccount()" [disabled]="busy">Deaktiviert speichern</button>
-            @for (account of mailAccounts; track account.id) { <div class="summary-row"><span>@</span><div style="flex:1"><strong>{{ account.label }}</strong><small>{{ account.email }} · {{ account.host }}:{{ account.port }} · {{ account.enabled ? 'aktiv' : 'deaktiviert' }}</small></div><button class="secondary compact" type="button" (click)="testMail(account)" [disabled]="busy">Testen</button><button class="secondary compact" type="button" (click)="setMailAccountEnabled(account, !account.enabled)">{{ account.enabled ? 'Deaktivieren' : 'Aktivieren' }}</button><button class="secondary compact" type="button" (click)="syncMail(account)" [disabled]="busy || !account.enabled">Jetzt abrufen</button><button class="secondary compact" type="button" (click)="deleteMailAccount(account)">Löschen</button></div> }
+          <article class="panel imap-panel" aria-label="IMAP-Konto">
+            <span class="kicker">MAILKONTO</span><h3>IMAP verbinden</h3>
+            <p class="description">Lade die Ordner deines Mailkontos und wähle einen für Bewerbungsantworten. Die App liest Mails nur auf Knopfdruck und ändert sie nicht auf dem Server.</p>
+            <fieldset [disabled]="busy">
+              <div class="form-grid">
+                <label>E-Mail<input type="email" [(ngModel)]="mailAccountForm.email" (ngModelChange)="resetImapFolders()"></label>
+                <label>IMAP-Server<input placeholder="imap.beispiel.de" [(ngModel)]="mailAccountForm.host" (ngModelChange)="resetImapFolders()"></label>
+                <label>Verschlüsselung<select [(ngModel)]="mailAccountForm.secure" (ngModelChange)="mailAccountForm.port = $event ? 993 : 143; resetImapFolders()">
+                  <option [ngValue]="true">TLS</option><option [ngValue]="false">STARTTLS</option>
+                </select></label>
+                <label>Port<input type="number" min="1" max="65535" [(ngModel)]="mailAccountForm.port" (ngModelChange)="resetImapFolders()"></label>
+                <label>Anmeldung<select [(ngModel)]="mailAccountForm.authType" (ngModelChange)="resetImapFolders()">
+                  <option value="password">Passwort / App-Passwort</option><option value="access_token">Zugriffstoken</option>
+                </select></label>
+                <label>{{ mailAccountForm.authType === 'password' ? 'Passwort' : 'Zugriffstoken' }}<input type="password" autocomplete="new-password" [(ngModel)]="mailAccountForm.secret" (ngModelChange)="resetImapFolders()"></label>
+              </div>
+              <details><summary>Abweichender Benutzername und Kontoname</summary>
+                <div class="form-grid">
+                  <label>Benutzername<input autocomplete="username" [placeholder]="mailAccountForm.email || 'E-Mail-Adresse'" [(ngModel)]="mailAccountForm.username" (ngModelChange)="resetImapFolders()"></label>
+                  <label>Kontoname<input [placeholder]="mailAccountForm.email || 'E-Mail-Adresse'" [(ngModel)]="mailAccountForm.label"></label>
+                </div>
+              </details>
+              <button class="secondary" type="button" (click)="loadImapFolders()" [disabled]="!mailAccountForm.host || !mailAccountForm.email || !mailAccountForm.secret">Verbinden und Ordner laden</button>
+              @if (newMailFolders.length) {
+                <label>IMAP-Ordner<select [(ngModel)]="mailAccountForm.mailbox">
+                  <option value="" disabled>Ordner auswählen</option>
+                  @for (folder of newMailFolders; track folder) { <option [value]="folder">{{ folder }}</option> }
+                </select></label>
+              } @else {
+                <label>IMAP-Ordner manuell<input [(ngModel)]="mailAccountForm.mailbox"></label>
+              }
+              <button class="primary" type="button" (click)="saveMailAccount()" [disabled]="!mailAccountForm.host || !mailAccountForm.email || !mailAccountForm.secret || !mailAccountForm.mailbox">Konto speichern</button>
+              <small>Zugangsdaten werden lokal verschlüsselt. Der Abruf bleibt zunächst deaktiviert.</small>
+            </fieldset>
+            @for (account of mailAccounts; track account.id) {
+              <section class="imap-account" [attr.aria-label]="account.label">
+                <strong>{{ account.label }}</strong>
+                <small>{{ account.email }} · {{ account.host }}:{{ account.port }} · {{ account.enabled ? 'aktiv' : 'deaktiviert' }}</small>
+                @if (accountFolders[account.id]?.length) {
+                  <label>Abrufordner<select [ngModel]="account.mailbox" (ngModelChange)="selectMailbox(account, $event)" [disabled]="busy">
+                    @if (!accountFolders[account.id].includes(account.mailbox)) { <option [value]="account.mailbox" disabled>{{ account.mailbox }} (nicht verfügbar)</option> }
+                    @for (folder of accountFolders[account.id]; track folder) { <option [value]="folder">{{ folder }}</option> }
+                  </select></label>
+                } @else { <span>Abrufordner · {{ account.mailbox }}</span> }
+                <div class="imap-actions">
+                  <button class="secondary compact" type="button" (click)="loadImapFolders(account)" [disabled]="busy">Ordner laden</button>
+                  <button class="secondary compact" type="button" (click)="testMail(account)" [disabled]="busy">Testen</button>
+                  <button class="secondary compact" type="button" (click)="setMailAccountEnabled(account, !account.enabled)" [disabled]="busy">{{ account.enabled ? 'Deaktivieren' : 'Aktivieren' }}</button>
+                  @if (account.enabled) { <button class="primary compact" type="button" (click)="syncMail(account)" [disabled]="busy">Jetzt abrufen</button> }
+                  <button class="text-button" type="button" (click)="deleteMailAccount(account)" [disabled]="busy">Löschen</button>
+                </div>
+              </section>
+            }
           </article>
           <article class="panel"><span class="kicker">ZUORDNUNGS-INBOX</span><h3>{{ mailInbox.length }} ungeklärte Nachricht(en)</h3><p class="description">Automatische Treffer bleiben Vorschläge. Bei geringer oder mehrdeutiger Sicherheit entscheidet der Nutzer.</p>
             @for (message of mailInbox; track message.id) { <div class="mail-card"><div class="panel-head"><strong>{{ message.subject || '(ohne Betreff)' }}</strong><span class="status">{{ message.responseKind }}</span></div><small>{{ message.from.join(', ') }} · {{ message.sentAt | date:'short' }}</small><p>{{ message.text | slice:0:220 }}</p><label>Bewerbungsfall<select [(ngModel)]="mailCorrelationTarget[message.id]"><option value="">Bitte wählen</option>@for (item of applicationCases; track item.id) { <option [value]="item.id">{{ item.job.company }} · {{ item.job.title }}</option> }</select></label><div class="artifact-actions"><button class="secondary compact" type="button" (click)="openInboxMailAgentOrchestration(message)" [disabled]="!mailCorrelationTarget[message.id]">Gewählte Mail mit Agent triagieren</button><button class="secondary compact" type="button" (click)="confirmCorrelation(message.id)">Zuordnung bestätigen</button></div></div> } @empty { <p class="description">Keine ungeklärten Nachrichten vorhanden.</p> }

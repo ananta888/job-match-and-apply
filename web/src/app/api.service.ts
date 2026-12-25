@@ -465,6 +465,17 @@ export class ApiService {
   saveMailAccount(input: { label: string; email: string; host: string; port: number; secure: boolean; username: string; secret: string; authType: 'password' | 'access_token'; enabled: boolean; mailbox: string }): Observable<MailAccount> {
     return this.http.post<MailAccount>('/api/mail/accounts', input);
   }
+  imapFolders(connection: Pick<MailAccount, 'host' | 'port' | 'secure' | 'username'> & {
+    secret: string; authType: 'password' | 'access_token';
+  }): Observable<string[]> {
+    return this.http.post<string[]>('/api/mail/folders', connection);
+  }
+  savedImapFolders(accountId: string): Observable<string[]> {
+    return this.http.post<string[]>(`/api/mail/accounts/${accountId}/folders`, {});
+  }
+  selectMailbox(accountId: string, mailbox: string): Observable<MailAccount> {
+    return this.http.put<MailAccount>(`/api/mail/accounts/${accountId}/mailbox`, { mailbox });
+  }
   setMailAccountEnabled(accountId: string, enabled: boolean): Observable<MailAccount> {
     return this.http.patch<MailAccount>(`/api/mail/accounts/${accountId}`, { enabled, confirmed: true });
   }

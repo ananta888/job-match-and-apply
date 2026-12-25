@@ -12,6 +12,7 @@
     "test:security-scan": "node --test scripts/security-scan.test.mjs",
     "diagnose": "node scripts/diagnose.mjs",
     "security:scan": "node scripts/security-scan.mjs",
+    "test:imap": "docker build -t jma-imap-test:local server/scripts/imap && npm --prefix server exec -- tsx server/scripts/test-imap.ts",
     "mail:server": "npm --prefix server run mail:server",
     "agent:mcp": "npm --prefix server run agent:mcp",
     "job-mcp:smoke": "npm --prefix server run job-mcp:smoke --",

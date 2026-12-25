@@ -3,7 +3,16 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import type { CorrelatedMailMessage, MailAccount } from '../domain/models.js';
 
-interface StoredAccount extends MailAccount { secret: string; authType: 'password' | 'access_token' }
+interface FolderCursor { mailbox: string; uidValidity: string; lastUid: number }
+interface StoredAccount extends MailAccount {
+  secret: string;
+  authType: 'password' | 'access_token';
+  cursors?: FolderCursor[];
+}
+
+function publicAccount({ secret, authType, cursors, ...account }: StoredAccount): MailAccount {
+  return account;
+}
 interface MailVaultData { schemaVersion: 1; accounts: StoredAccount[]; messages: CorrelatedMailMessage[] }
 interface MailVaultEnvelope { schemaVersion: 1; algorithm: 'aes-256-gcm'; iv: string; tag: string; ciphertext: string }
 const empty = (): MailVaultData => ({ schemaVersion: 1, accounts: [], messages: [] });
@@ -19,24 +28,45 @@ export class EncryptedMailVault {
     private readonly keyPath = resolve(process.cwd(), '..', '.local-data', 'mail-vault.key')
   ) {}
 
-  async listAccounts(): Promise<MailAccount[]> { return (await this.load()).accounts.map(({ secret: _secret, authType: _authType, ...account }) => account); }
+  async listAccounts(): Promise<MailAccount[]> { return (await this.load()).accounts.map(publicAccount); }
   async getAccountSecret(id: string): Promise<StoredAccount | undefined> { return structuredClone((await this.load()).accounts.find((item) => item.id === id)); }
   async saveAccount(input: MailAccountInput): Promise<MailAccount> {
     const data = await this.load(); const now = new Date().toISOString();
     const account: StoredAccount = { ...input, id: randomUUID(), createdAt: now, updatedAt: now };
     data.accounts.push(account); await this.save(data);
-    const { secret: _secret, authType: _authType, ...publicAccount } = account; return publicAccount;
+    return publicAccount(account);
   }
-  async updateCursor(id: string, lastUid: number): Promise<void> {
-    const data = await this.load(); const account = data.accounts.find((item) => item.id === id);
+  async selectMailbox(id: string, mailbox: string): Promise<MailAccount> {
+    const data = await this.load();
+    const account = data.accounts.find(item => item.id === id);
     if (!account) throw Object.assign(new Error('Mailkonto nicht gefunden.'), { statusCode: 404 });
-    account.lastUid = Math.max(account.lastUid ?? 0, lastUid); account.updatedAt = new Date().toISOString(); await this.save(data);
+    if (account.mailbox !== mailbox) {
+      account.mailbox = mailbox;
+      account.lastUid = account.cursors?.find(item => item.mailbox === mailbox)?.lastUid;
+      account.updatedAt = new Date().toISOString();
+      await this.save(data);
+    }
+    return publicAccount(account);
+  }
+
+  async saveImapBatch(previous: MailAccount, cursor: FolderCursor, messages: CorrelatedMailMessage[]): Promise<number> {
+    const data = await this.load();
+    const account = data.accounts.find(item => item.id === previous.id);
+    if (!account?.enabled || account.mailbox !== cursor.mailbox || account.lastUid !== previous.lastUid) {
+      throw Object.assign(new Error('Das Mailkonto wurde geändert. Bitte erneut abrufen.'), { statusCode: 409 });
+    }
+    account.cursors = [...(account.cursors ?? []).filter(item => item.mailbox !== cursor.mailbox), cursor];
+    account.lastUid = cursor.lastUid;
+    account.updatedAt = new Date().toISOString();
+    const added = this.appendMessages(data, messages);
+    await this.save(data);
+    return added;
   }
   async setAccountEnabled(id: string, enabled: boolean): Promise<MailAccount> {
     const data = await this.load(); const account = data.accounts.find((item) => item.id === id);
     if (!account) throw Object.assign(new Error('Mailkonto nicht gefunden.'), { statusCode: 404 });
     account.enabled = enabled; account.updatedAt = new Date().toISOString(); await this.save(data);
-    const { secret: _secret, authType: _authType, ...publicAccount } = account; return structuredClone(publicAccount);
+    return publicAccount(account);
   }
   async deleteAccount(id: string): Promise<boolean> {
     const data = await this.load(); const before = data.accounts.length;
@@ -44,12 +74,18 @@ export class EncryptedMailVault {
     if (before === data.accounts.length) return false; await this.save(data); return true;
   }
   async saveMessages(messages: CorrelatedMailMessage[]): Promise<number> {
-    const data = await this.load(); let added = 0;
+    const data = await this.load();
+    const added = this.appendMessages(data, messages);
+    await this.save(data);
+    return added;
+  }
+  private appendMessages(data: MailVaultData, messages: CorrelatedMailMessage[]): number {
+    let added = 0;
     for (const message of messages) {
       const duplicate = data.messages.some((item) => item.accountId === message.accountId && (item.messageId ? item.messageId === message.messageId : item.id === message.id));
       if (!duplicate) { data.messages.push(structuredClone(message)); added += 1; }
     }
-    await this.save(data); return added;
+    return added;
   }
   async listMessages(): Promise<CorrelatedMailMessage[]> { return structuredClone((await this.load()).messages).sort((a, b) => b.sentAt.localeCompare(a.sentAt)); }
   async confirmCorrelation(messageId: string, applicationCaseId: string, companyKey: string): Promise<CorrelatedMailMessage> {

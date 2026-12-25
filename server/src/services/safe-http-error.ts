@@ -1,6 +1,7 @@
 export type SafeHttpErrorStatus = 400 | 409 | 422 | 503;
 
 export type SafeErrorStage =
+  | 'imap'
   | 'cv_import_validation'
   | 'cv_import_normalization'
   | 'cv_fact_validation'

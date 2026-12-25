@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultConfig } from '../config/defaults.js';
 import type { AppConfig } from '../domain/models.js';
 import { parseJobSearchMcpLaunch } from '../services/job-search-mcp-launch.mjs';
-import { assertTrustedHostMcpLaunch, buildTrustedHostMcpEnvironment, inspectTrustedHostMcpRuntime, normalizeMcpJob } from './mcp-job-source.js';
+import { assertTrustedHostMcpLaunch, buildTrustedHostMcpEnvironment, inspectTrustedHostMcpRuntime, normalizeMcpJob, searchTerms, browserPortalTimeoutMs, searchPlaces } from './mcp-job-source.js';
 
 const native: AppConfig['mcp'] = {
   mode: 'stdio', executionIsolation: 'trusted-host',
@@ -219,5 +219,31 @@ describe('job-search MCP process boundary', () => {
       })).toThrow('linux_launch_invalid');
       expect(() => assertTrustedHostMcpLaunch({ ...linux, env: { ...linux.env, ROOT_APP_SECRET: 'x' } })).toThrow('environment_key_forbidden');
     });
+  });
+});
+
+
+describe('search terms', () => {
+  it('splits comma- or semicolon-separated terms and keeps a single term unchanged', () => {
+    expect(searchTerms('IT, KI, Digitalisierung')).toEqual(['IT', 'KI', 'Digitalisierung']);
+    expect(searchTerms('Software Engineer')).toEqual(['Software Engineer']);
+    expect(searchTerms('KI; KI ; Data')).toEqual(['KI', 'Data']);
+    expect(searchTerms('a,b,c,d,e,f,g')).toHaveLength(5);
+  });
+});
+
+describe('browser portal timeout', () => {
+  it('defaults to two minutes and accepts only a bounded override', () => {
+    expect(browserPortalTimeoutMs({})).toBe(120_000);
+    expect(browserPortalTimeoutMs({ JOB_MCP_BROWSER_TIMEOUT_MS: '90000' })).toBe(90_000);
+    expect(browserPortalTimeoutMs({ JOB_MCP_BROWSER_TIMEOUT_MS: '1000' })).toBe(120_000);
+  });
+});
+
+describe('search places', () => {
+  it('searches every real place and treats Remote as a work model, not a location', () => {
+    expect(searchPlaces(['München', 'Remote', 'Unterschleißheim'])).toEqual(['München', 'Unterschleißheim']);
+    expect(searchPlaces(['Remote'])).toEqual([null]);
+    expect(searchPlaces([])).toEqual([null]);
   });
 });

@@ -6,6 +6,7 @@ import { isAbsolute, join, posix, resolve, win32 } from 'node:path';
 import type { AgentProviderInstallation, RuntimeTarget } from '../ports/agent-runner.js';
 import { buildMinimalLocalChildEnvironment } from '../services/process-environment.js';
 import { CODEX_CONFORMED_VERSION_PATTERN } from './codex-offline-policy.js';
+import { CLAUDE_VERSION_PATTERN } from './claude-versions.js';
 import { isVersionApproved, type VersionApproval } from './version-approvals.js';
 
 export interface ProviderDiscoveryDefinition {
@@ -19,7 +20,7 @@ export interface ProviderDiscoveryDefinition {
 export const BUILTIN_PROVIDER_DISCOVERY: readonly ProviderDiscoveryDefinition[] = [
   { provider: 'codex-exec', executableNames: ['codex'], versionArgs: ['--version'], testedVersionPatterns: [new RegExp(CODEX_CONFORMED_VERSION_PATTERN, 'i')], authStatusArgs: ['login', 'status'] },
   { provider: 'opencode', executableNames: ['opencode'], versionArgs: ['--version'], testedVersionPatterns: [/^1\.14\.41$/i] },
-  { provider: 'claude-cli', executableNames: ['claude'], versionArgs: ['--version'], testedVersionPatterns: [/^2\.1\.23[2-4] \(Claude Code\)$/i] },
+  { provider: 'claude-cli', executableNames: ['claude'], versionArgs: ['--version'], testedVersionPatterns: [new RegExp(CLAUDE_VERSION_PATTERN, 'i')] },
   { provider: 'acp', executableNames: ['codex-acp', 'claude-agent-acp', 'acp-synthetic'], versionArgs: ['--version'], testedVersionPatterns: [/^acp-synthetic 0\.1\.0$/i] },
 ];
 
@@ -164,20 +165,28 @@ export class AgentRuntimeDiscovery {
     env: NodeJS.ProcessEnv = process.env,
     platform: NodeJS.Platform = process.platform
   ): Promise<AgentProviderInstallation[]> {
-    const paths = (await Promise.all(definition.executableNames.map((name) => executableCandidates(name, env, platform)))).flat();
+    // Also look in project-local docker shim bin (Job-Match direct docker integration).
+    const localBin = [resolve(process.cwd(), '.local-data', 'bin'), resolve(process.cwd(), '..', '.local-data', 'bin')];
+    const mergedEnv = { ...env, PATH: [env.PATH ?? env.Path ?? '', ...localBin].filter(Boolean).join(platform === 'win32' ? ';' : ':') };
+    // On macOS Claude may only run through the project's Docker shim (see provider-sandbox).
+    // Any other `claude` on PATH — e.g. a personal wrapper — would be refused at start, so it
+    // is not offered at all; otherwise it could be picked first and every run would fail.
+    const searchEnv = platform === 'darwin' && definition.provider === 'claude-cli'
+      ? { ...env, PATH: localBin.join(':') } : mergedEnv;
+    const paths = (await Promise.all(definition.executableNames.map((name) => executableCandidates(name, searchEnv, platform)))).flat();
     const installations: AgentProviderInstallation[] = [];
     for (const executable of [...new Set(paths)]) {
       if (platform === 'win32' && /\.(?:cmd|bat)$/i.test(executable)) {
         installations.push({ provider: definition.provider, runtimeTarget: 'windows', executable, support: 'unsupported', reason: 'Shell-Wrapper ist für den sicheren Runner nicht zulässig.' });
         continue;
       }
-      const result = await this.executor.run(executable, definition.versionArgs, PROBE_TIMEOUT_MS, this.probeEnv(definition.provider));
+      const result = await this.executor.run(executable, definition.versionArgs, PROBE_TIMEOUT_MS, { ...this.probeEnv(definition.provider), PATH: mergedEnv.PATH });
       const version = result.exitCode === 0 ? (result.stdout || result.stderr).trim().split(/\r?\n/, 1)[0] : undefined;
       const runtimeTarget = platformTarget(platform);
       const upgraded = this.approvalUpgrade(await this.approvals(), supportFor(version, definition), {
         provider: definition.provider, executable, runtimeTarget, version,
       });
-      const auth = definition.authStatusArgs ? await this.executor.run(executable, definition.authStatusArgs, PROBE_TIMEOUT_MS, this.probeEnv(definition.provider)) : undefined;
+      const auth = definition.authStatusArgs ? await this.executor.run(executable, definition.authStatusArgs, PROBE_TIMEOUT_MS, { ...this.probeEnv(definition.provider), PATH: mergedEnv.PATH }) : undefined;
       const authStatus = auth ? auth.exitCode === 0 ? 'authenticated' as const : 'unauthenticated' as const : 'unknown' as const;
       installations.push({
         provider: definition.provider, runtimeTarget, executable, version,

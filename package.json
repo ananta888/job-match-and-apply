@@ -18,7 +18,8 @@
     "agent:fake": "node scripts/fake-agent.mjs",
     "setup:integrations": "powershell -ExecutionPolicy Bypass -File scripts/setup-integrations.ps1",
     "setup:integrations:linux": "node scripts/setup-integrations-linux.mjs",
-    "setup:opencode-cli-mcp": "node scripts/setup-opencode-cli-mcp.mjs"
+    "setup:opencode-cli-mcp": "node scripts/setup-opencode-cli-mcp.mjs",
+    "setup:integrations:mac": "bash scripts/setup-integrations.sh"
   },
   "devDependencies": {
     "concurrently": "^9.2.1"

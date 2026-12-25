@@ -16,7 +16,7 @@
   "properties": {
     "contractVersion": { "const": "1.0" },
     "executionIsolation": { "const": "trusted-host" },
-    "runtimeTarget": { "enum": ["windows", "wsl", "linux"] },
+    "runtimeTarget": { "enum": ["windows", "wsl", "linux", "darwin"] },
     "distribution": {
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
@@ -87,7 +87,7 @@
     },
     {
       "properties": {
-        "runtimeTarget": { "const": "linux" },
+        "runtimeTarget": { "enum": ["linux", "darwin"] },
         "command": { "pattern": "^/(?:.*/)?job-search-mcp$" },
         "args": { "maxItems": 0 },
         "env": {

@@ -448,3 +448,24 @@ main .agent-operations-grid > .panel > .description { color: #4d586b; }
   .artifact-revision-head, .language-check-panel { display: flex; flex-direction: column; align-items: stretch; }
   .artifact-revision dl > div, .agent-artifact dl > div, .typed-agent-proposal dl > div { grid-template-columns: 1fr; gap: 2px; }
 }
+
+/* Einfache Ansicht: technische Bereiche und Details ausblenden (Schalter in der Seitenleiste). */
+.simple-mode .tech,
+.simple-mode details.cv-fact-technical,
+.simple-mode .cv-facts-editor__technical,
+.simple-mode .cv-ai-run-meta,
+.simple-mode [data-testid=cv-adoption-proof] code { display: none !important; }
+.mode-toggle { margin: 10px 0 0; width: 100%; padding: 8px 10px; border: 1px dashed #c9c3f2; border-radius: 9px; background: transparent; color: #5b4bd6; font-size: 10px; font-weight: 700; cursor: pointer; text-align: left; }
+.mode-toggle:hover, .mode-toggle:focus-visible { background: #f2f0fd; }
+
+/* Rückfragen des Finalizers: eine Frage pro Block, Antwortfeld in voller Breite. */
+.finalizer-questions { display: grid; gap: 14px; padding: 18px 20px; background: #fffaf0; border: 1px solid #f1dfb8; border-radius: 12px; }
+.finalizer-questions h4 { margin: 0; font-size: 14px; color: #2a3142; }
+.finalizer-intro { margin: 0; font-size: 11px; color: #6b7385; }
+.finalizer-question { display: grid; gap: 6px; padding: 14px; background: #fff; border: 1px solid #eee3cc; border-radius: 10px; }
+.finalizer-question label { display: flex; gap: 10px; align-items: flex-start; font-size: 12px; font-weight: 600; line-height: 1.5; color: #2a3142; }
+.finalizer-number { flex: 0 0 22px; height: 22px; border-radius: 50%; background: #6855e7; color: #fff; font-size: 11px; display: grid; place-items: center; }
+.finalizer-why { margin: 0 0 0 32px; font-size: 10px; color: #7b8596; }
+.finalizer-question textarea { width: 100%; box-sizing: border-box; min-height: 64px; font: inherit; font-size: 12px; padding: 8px 10px; border: 1px solid #d9dce4; border-radius: 8px; resize: vertical; }
+.finalizer-questions .explicit-confirmation { margin: 4px 0 0; }
+.finalizer-questions button.primary { justify-self: start; }

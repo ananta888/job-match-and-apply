@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
-import { lstat, readFile } from 'node:fs/promises';
+import { lstat, readFile, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute as isNativeAbsolute, join, posix, win32 } from 'node:path';
 import { promisify } from 'node:util';
 import type { AgentProviderInstallation, SandboxPolicy } from '../ports/agent-runner.js';
@@ -75,7 +75,7 @@ export interface ExternalSandboxLaunchRequest {
 export interface ExternalSandboxLaunchPlan {
   executable: string;
   args: string[];
-  enforcedBy: 'wsl-bubblewrap-v1' | 'linux-bubblewrap-v1';
+  enforcedBy: 'wsl-bubblewrap-v1' | 'linux-bubblewrap-v1' | 'docker-container-v1';
   workspaceAccess: 'read_only' | 'read_write';
   /** The model control plane may use the network; agent-callable network,
    * shell, MCP and subagent tools are removed by an exact provider policy. */
@@ -90,6 +90,7 @@ export interface ExternalSandboxBoundary {
 
 export type WslBubblewrapProbe = (installation: AgentProviderInstallation) => Promise<boolean>;
 export type WslUserHomeProbe = (installation: AgentProviderInstallation) => Promise<string>;
+export type DockerProbe = () => Promise<boolean>;
 
 function safeDistribution(value: string | undefined): value is string {
   return Boolean(value && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(value));
@@ -112,6 +113,27 @@ export const probeWslBubblewrap: WslBubblewrapProbe = async (installation) => {
       '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc',
       '--tmpfs', '/tmp', '--chdir', '/tmp', '--', '/bin/true'
     ], { timeout: 5_000, windowsHide: true, maxBuffer: 64 * 1024, env: buildMinimalLocalChildEnvironment() });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Docker CLI basics plus the variables that select the daemon (e.g. a Lima or Colima socket). */
+export function dockerClientEnvironment(host: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const environment = buildMinimalLocalChildEnvironment(host);
+  for (const key of ['DOCKER_HOST', 'DOCKER_CONTEXT', 'DOCKER_CONFIG'] as const) {
+    const value = host[key];
+    if (typeof value === 'string' && value.length > 0 && !value.includes('\0')) environment[key] = value;
+  }
+  return environment;
+}
+
+export const probeDocker: DockerProbe = async () => {
+  try {
+    await execFileAsync('docker', ['version', '--format', '{{.Server.Version}}'], {
+      timeout: 5_000, windowsHide: true, maxBuffer: 64 * 1024, env: dockerClientEnvironment(),
+    });
     return true;
   } catch {
     return false;
@@ -181,7 +203,32 @@ export class LinuxBubblewrapSandboxBoundary implements ExternalSandboxBoundary {
 
   async plan(request: ExternalSandboxLaunchRequest): Promise<ExternalSandboxLaunchPlan> {
     const { installation } = request;
-    if (installation.runtimeTarget !== 'linux') throw new Error('external_sandbox_requires_linux');
+    if (installation.runtimeTarget !== 'linux' && installation.runtimeTarget !== 'darwin') throw new Error('external_sandbox_requires_linux');
+    // macOS: Claude runs through the project's own Docker shim (.local-data/bin/claude), which
+    // starts the CLI inside a container. Only that exact file qualifies; any other `claude`
+    // binary on the host is rejected instead of being launched without a boundary.
+    if (request.provider === 'claude-cli' && installation.runtimeTarget === 'darwin') {
+      if (!posix.isAbsolute(request.workspaceRoot)) throw new Error('external_sandbox_linux_paths_must_be_absolute');
+      if (request.providerExecutable.includes('\0') || request.workspaceRoot.includes('\0') || request.providerArgs.some((value) => value.includes('\0'))) {
+        throw new Error('external_sandbox_argument_invalid');
+      }
+      const shim = posix.resolve(process.cwd(), '..', '.local-data', 'bin', 'claude');
+      const [executableReal, shimReal] = await Promise.all([
+        realpath(request.providerExecutable).catch(() => ''), realpath(shim).catch(() => 'missing'),
+      ]);
+      if (executableReal !== shimReal) throw new Error('docker_shim_required');
+      if (request.sandbox === 'danger-full-access') throw new Error('external_sandbox_full_access_forbidden');
+      if (!await probeDocker()) throw new Error('docker_not_available');
+      return {
+        executable: executableReal,
+        args: [...request.providerArgs],
+        enforcedBy: 'docker-container-v1',
+        workspaceAccess: request.sandbox === 'workspace-write' ? 'read_write' : 'read_only',
+        networkEnforcement: 'provider-tool-capability-policy',
+        networkMechanism: 'server-owned-read-only-tool-allowlist',
+        networkAccessClaim: 'provider-control-plane-only',
+      };
+    }
     if (!posix.isAbsolute(request.providerExecutable) || !posix.isAbsolute(request.workspaceRoot)) {
       throw new Error('external_sandbox_linux_paths_must_be_absolute');
     }

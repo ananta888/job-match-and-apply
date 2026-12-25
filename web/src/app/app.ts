@@ -339,11 +339,24 @@ export class App implements OnInit, OnDestroy {
   @ViewChild('portalPermissionDialogElement') private portalPermissionDialogElement?: ElementRef<HTMLDialogElement>;
   @ViewChild('portalPermissionConfirm') private portalPermissionConfirm?: ElementRef<HTMLInputElement>;
 
+  /** Simple view (default) shows the everyday areas only; technical areas and details on demand. */
+  technicalView = (() => { try { return globalThis.localStorage?.getItem('jobmatch.technicalView') === '1'; } catch { return false; } })();
+  private readonly technicalSections: ReadonlySet<Section> = new Set<Section>(['sources', 'agents', 'operations']);
+  visibleNav(): { id: Section; label: string; icon: string }[] {
+    return this.technicalView ? this.nav : this.nav.filter((item) => !this.technicalSections.has(item.id));
+  }
+  toggleTechnicalView(): void {
+    this.technicalView = !this.technicalView;
+    try { globalThis.localStorage?.setItem('jobmatch.technicalView', this.technicalView ? '1' : '0'); } catch { /* preference only */ }
+    if (!this.technicalView && this.technicalSections.has(this.section)) this.select('overview');
+    this.refreshView();
+  }
+
   readonly nav: { id: Section; label: string; icon: string }[] = [
     { id: 'overview', label: 'Übersicht', icon: 'grid' },
     { id: 'search', label: 'Jobsuche', icon: 'search' },
     { id: 'jobs', label: 'Meine Jobs', icon: 'grid' },
-    { id: 'identity', label: 'Profil & Identität', icon: 'user' },
+    { id: 'identity', label: 'Mein Profil', icon: 'user' },
     { id: 'cv', label: 'Lebenslauf', icon: 'file' },
     { id: 'sources', label: 'Quellen & MCP', icon: 'nodes' },
     { id: 'applications', label: 'Bewerbung', icon: 'file' },
@@ -412,19 +425,54 @@ export class App implements OnInit, OnDestroy {
     });
   }
 
-  selectMcpRuntime(runtimeTarget: 'windows' | 'wsl' | 'linux'): void {
+  selectMcpRuntime(runtimeTarget: 'windows' | 'wsl' | 'darwin' | 'linux'): void {
     if (!this.config || this.mcpRuntimeBusy) return;
     this.mcpRuntimeBusy = true; this.error = ''; this.notice = '';
     this.api.selectMcpRuntime(runtimeTarget, this.config.revision).subscribe({
       next: (config) => {
         this.config = config; this.mcpRuntimeBusy = false;
-        this.notice = `Job-Suche-MCP läuft jetzt über die ${{ windows: 'native Windows', wsl: 'WSL', linux: 'Linux' }[runtimeTarget]}-Runtime.`;
+        this.notice = `Job-Suche-MCP läuft jetzt über die Runtime ${this.mcpRuntimeLabelFor(runtimeTarget)}.`;
         this.refreshSources(); this.refreshView();
       },
       error: (error) => { this.mcpRuntimeBusy = false; this.error = this.message(error); this.refreshView(); }
     });
   }
-  mcpRuntimeLabelFor(target: 'windows' | 'wsl' | 'linux'): string { return { windows: 'Nativ (Windows)', wsl: 'WSL (Ubuntu)', linux: 'Nativ (Linux)' }[target]; }
+  mcpRuntimeLabelFor(target: 'windows' | 'wsl' | 'darwin' | 'linux'): string {
+    return target === 'windows' ? 'Nativ (Windows)' : target === 'darwin' ? 'Nativ (macOS)' : target === 'linux' ? 'Nativ (Linux)' : 'WSL (Ubuntu)';
+  }
+
+  private readonly openJobPreviews = new Set<string>();
+  isJobPreviewOpen(jobId: string): boolean { return this.openJobPreviews.has(jobId); }
+  toggleJobPreview(jobId: string): void {
+    if (this.openJobPreviews.has(jobId)) this.openJobPreviews.delete(jobId); else this.openJobPreviews.add(jobId);
+  }
+  /** Readable ad text: portal placeholder tokens (e.g. KEINE_ANGABE) removed, enum tokens humanised. */
+  jobPreviewText(job: { description?: string }): string {
+    const tokens: Record<string, string> = {
+      KEINE_ANGABE: '', UNBEFRISTET: '· unbefristet', BEFRISTET: '· befristet',
+      VOLLZEIT: '· Vollzeit', TEILZEIT: '· Teilzeit',
+    };
+    return (job.description ?? '')
+      .replace(/\b[A-ZÄÖÜ]{2,}(?:_[A-ZÄÖÜ]+)+\b|\b(?:UNBEFRISTET|BEFRISTET|VOLLZEIT|TEILZEIT)\b/g, (token) => tokens[token] ?? '')
+      .replace(/[ \t]{2,}/g, ' ').replace(/\s+·/g, ' ·').trim();
+  }
+  jobPreviewIsShort(job: { description?: string; url?: string }): boolean {
+    return this.jobPreviewText(job).length < 120 && Boolean(this.jobUrl(job));
+  }
+  jobSourceLabel(sourceId: string): string {
+    const labels: Record<string, string> = {
+      arbeitsagentur: 'Arbeitsagentur', stepstone: 'StepStone', arbeitnow: 'Arbeitnow', remotive: 'Remotive',
+      weworkremotely: 'We Work Remotely', 'bw-karriere': 'BW-Karriere', jobriver: 'Jobriver', interamt: 'Interamt',
+      freelancermap: 'freelancermap',
+    };
+    return labels[sourceId] ?? sourceId;
+  }
+
+  /** Link to the original job ad; only http(s) — job data comes from external portals. */
+  jobUrl(job: { url?: string } | undefined | null): string | undefined {
+    const url = job?.url?.trim();
+    return url && /^https?:\/\//i.test(url) ? url : undefined;
+  }
 
   select(section: Section): void {
     this.section = section; this.notice = ''; this.error = '';
@@ -2261,8 +2309,8 @@ export class App implements OnInit, OnDestroy {
   }
   mcpRuntimeTargetLabel(): string {
     if (!this.mcpRuntime?.runtimeTarget) return 'Kein validierter Startpfad';
-    return this.mcpRuntime.runtimeTarget === 'wsl'
-      ? `WSL · ${this.mcpRuntime.distribution ?? 'Distribution unbekannt'}` : 'Windows';
+    if (this.mcpRuntime.runtimeTarget === 'wsl') return `WSL · ${this.mcpRuntime.distribution ?? 'Distribution unbekannt'}`;
+    return this.mcpRuntime.runtimeTarget === 'darwin' ? 'macOS' : this.mcpRuntime.runtimeTarget === 'linux' ? 'Linux' : 'Windows';
   }
   mcpConfiguredEnvironmentKeys(): string[] {
     if (!this.config) return [];
@@ -2344,6 +2392,24 @@ export class App implements OnInit, OnDestroy {
     return config;
   }
 
+  createRealIdentity(): void {
+    if (!this.config || this.busy) return;
+    this.busy = true; this.error = '';
+    this.api.createRealIdentity().subscribe({
+      next: () => this.api.config().subscribe({
+        next: (config) => {
+          this.config = this.normalizeConfigForUi(config);
+          this.busy = false; this.revealSensitiveIdentity = true;
+          this.notice = 'Echte Identität angelegt und aktiv gesetzt. Trage Name, E-Mail, Telefon und Ort ein und speichere.';
+          this.refreshView();
+        },
+        error: (error) => this.fail(error)
+      }),
+      error: (error) => this.fail(error)
+    });
+  }
+  hasRealIdentity(): boolean { return Boolean(this.config?.identities.some((identity) => identity.mode === 'real')); }
+
   createIncognito(): void {
     if (!this.config) return;
     this.busy = true;
@@ -2378,6 +2444,10 @@ export class App implements OnInit, OnDestroy {
   runSearch(): void {
     if (!this.config) return;
     this.busy = true; this.error = ''; this.notice = '';
+    // Sources the active job search does not offer (e.g. demo IDs from the default
+    // profile) would only produce a validation warning per search.
+    const known = new Set(this.capabilities?.sources.map((source) => source.id) ?? []);
+    if (known.size) this.config.searchProfile.sourceIds = this.config.searchProfile.sourceIds.filter((id) => known.has(id));
     // Preview only (fold=false): results are adopted into "Meine Jobs" via the
     // explicit deduplicated button below, not silently on every search.
     this.api.search(this.config.searchProfile, false).subscribe({
@@ -2504,20 +2574,28 @@ export class App implements OnInit, OnDestroy {
 
   startApplicationFromInventory(entry: JobInventoryView): void {
     if (!this.config) return;
+    // Carry the score from the search that found the job; a hard-coded 0 % made every
+    // application started from "Meine Jobs" look like a total mismatch.
+    const stored = entry.match;
     const match: JobMatch = {
-      job: entry.job, searchPreferenceScore: 0, accepted: false,
-      matchedMustHave: [], missingMustHave: [], matchedNiceToHave: [], exclusions: [],
+      job: entry.job, searchPreferenceScore: stored?.score ?? 0, accepted: stored?.accepted ?? false,
+      matchedMustHave: stored?.matchedMustHave ?? [], missingMustHave: stored?.missingMustHave ?? [],
+      matchedNiceToHave: stored?.matchedNiceToHave ?? [], exclusions: [],
       scoreBreakdown: { mustHave: 0, niceToHave: 0, region: 0, workModel: 0, exclusions: 0 }
     };
     this.selectedMatch = match;
     this.jobsBusy = true;
     this.api.createApplicationCase(match, this.config.activeIdentityId, this.documentType).subscribe({
       next: (application) => {
-        this.applicationCases.unshift(application);
-        this.applicationArtifacts[application.id] = [];
+        this.jobsBusy = false;
+        // Through select(): it loads workflows, providers, cases and approved CVs of the workshop.
+        this.select('applications');
+        const known = this.applicationCases.some((item) => item.id === application.id);
+        this.applicationCases = [application, ...this.applicationCases.filter((item) => item.id !== application.id)];
+        if (!known) this.applicationArtifacts[application.id] = [];
         this.selectApplicationCase(application);
-        this.jobsBusy = false; this.section = 'applications';
-        this.notice = `Bewerbungsfall für „${entry.job.title}" angelegt.`; this.refreshView();
+        this.notice = known ? `Für „${entry.job.title}" gibt es bereits einen Bewerbungsfall – er ist jetzt geöffnet.` : `Bewerbungsfall für „${entry.job.title}" angelegt.`;
+        this.refreshView();
       },
       error: (error) => { this.jobsError = this.message(error); this.jobsBusy = false; this.refreshView(); }
     });
@@ -2558,16 +2636,26 @@ export class App implements OnInit, OnDestroy {
   chooseMatch(match: JobMatch): void { this.selectedMatch = match; }
   jobDecision(jobId: string): JobDecision['state'] { return this.jobDecisions.find((item) => item.jobId === jobId)?.state ?? 'neutral'; }
   visibleMatches(): JobMatch[] {
-    const visible = this.matches.filter((item) => this.jobDecision(item.job.id) !== 'hidden');
+    const visible = this.matches.filter((item) => this.jobDecision(item.job.id) !== 'hidden'
+      && (this.showOffQueryMatches || item.queryMatched !== false));
     return [...visible].sort((left, right) => this.resultSort === 'score'
       ? right.searchPreferenceScore - left.searchPreferenceScore
       : this.resultSort === 'title' ? left.job.title.localeCompare(right.job.title, 'de') : left.job.company.localeCompare(right.job.company, 'de'));
   }
   hiddenMatches(): JobMatch[] { return this.matches.filter((item) => this.jobDecision(item.job.id) === 'hidden'); }
+  /** Portal hits in which none of the search terms occurs; collapsed unless explicitly shown. */
+  showOffQueryMatches = false;
+  offQueryMatches(): JobMatch[] {
+    return this.matches.filter((item) => item.queryMatched === false && this.jobDecision(item.job.id) !== 'hidden');
+  }
   setJobDecision(jobId: string, state: JobDecision['state']): void {
-    this.api.setJobDecision(jobId, state).subscribe({ next: (decision) => {
+    const runId = state === 'saved' ? this.lastSearchRunId : undefined;
+    this.api.setJobDecision(jobId, state, runId ?? undefined).subscribe({ next: ({ watchlistKey, ...decision }) => {
       this.jobDecisions = [decision, ...this.jobDecisions.filter((item) => item.jobId !== jobId)];
-      this.notice = state === 'neutral' ? 'Entscheidung rückgängig gemacht.' : state === 'saved' ? 'Stelle gemerkt.' : 'Stelle ausgeblendet.';
+      this.notice = state === 'neutral' ? 'Entscheidung rückgängig gemacht.'
+        : state === 'saved' ? (watchlistKey ? 'Stelle gemerkt – sie liegt jetzt in „Meine Jobs" in der Spalte „Merken".' : 'Stelle gemerkt.')
+        : 'Stelle ausgeblendet.';
+      if (watchlistKey) this.loadJobs();
       this.refreshView();
     }, error: (error) => this.fail(error) });
   }
@@ -2585,7 +2673,7 @@ export class App implements OnInit, OnDestroy {
     if (!match || !this.config) return;
     this.selectedMatch = match; this.busy = true;
     this.api.draft(match, this.config.activeIdentityId, this.documentType).subscribe({
-      next: (draft) => { this.draft = draft; this.busy = false; this.section = 'applications'; this.refreshView(); },
+      next: (draft) => { this.busy = false; this.select('applications'); this.draft = draft; this.selectedMatch = match; this.refreshView(); },
       error: (error) => this.fail(error)
     });
   }
@@ -2615,14 +2703,17 @@ export class App implements OnInit, OnDestroy {
       ...(sourceCv ? { sourceCv } : {})
     }).subscribe({
       next: (application) => {
-        this.applicationCases.unshift(application);
+        const known = this.applicationCases.some((item) => item.id === application.id);
+        this.applicationCases = [application, ...this.applicationCases.filter((item) => item.id !== application.id)];
         this.selectApplicationCase(application);
-        this.applicationArtifacts[application.id] = [];
+        if (!known) this.applicationArtifacts[application.id] = [];
         this.sourceCvSelection = '';
         this.busy = false;
-        this.notice = sourceCv
-          ? 'Bewerbungsfall lokal angelegt und an den freigegebenen Lebenslauf gebunden.'
-          : 'Bewerbungsfall lokal angelegt und an die Werkstatt gebunden.';
+        this.notice = known
+          ? 'Für diese Stelle gibt es bereits einen passenden Bewerbungsfall – er ist jetzt geöffnet.'
+          : sourceCv
+            ? 'Bewerbungsfall lokal angelegt und an den freigegebenen Lebenslauf gebunden.'
+            : 'Bewerbungsfall lokal angelegt und an die Werkstatt gebunden.';
         this.refreshView();
       },
       error: (error) => this.fail(error)
@@ -2758,8 +2849,16 @@ export class App implements OnInit, OnDestroy {
 
   applicationRetryNode(): AgentOrchestrationRecord['nodes'][number] | undefined {
     const orchestration = this.applicationAgentOrchestration();
-    if (!orchestration || orchestration.status !== 'failed') return undefined;
+    if (!orchestration) return undefined;
+    if (orchestration.status === 'orphaned') return this.orchestrationResumeNode(orchestration);
+    if (orchestration.status !== 'failed') return undefined;
     return orchestration.nodes.find((node) => node.status === 'failed' && node.failureCategory !== 'needs_input');
+  }
+
+  /** After a server restart: the first unfinished step whose prerequisites are all done. */
+  orchestrationResumeNode(orchestration: AgentOrchestrationRecord): AgentOrchestrationRecord['nodes'][number] | undefined {
+    const done = new Set(orchestration.nodes.filter((node) => node.status === 'succeeded').map((node) => node.nodeId));
+    return orchestration.nodes.find((node) => node.status !== 'succeeded' && node.dependsOn.every((id) => done.has(id)));
   }
 
   /** Targeted per-node retry from the status list (failed or policy-blocked steps). */
@@ -2829,6 +2928,16 @@ export class App implements OnInit, OnDestroy {
     this.refreshAgentOrchestrations();
   }
 
+  applicationDocumentLabel(type: string): string {
+    return ({ cv: 'Lebenslauf', cover_letter: 'Anschreiben', email: 'E-Mail', application_email: 'E-Mail' } as Record<string, string>)[type] ?? type;
+  }
+  applicationStateLabel(state: string): string {
+    return ({
+      selected: 'ausgewählt', analysis: 'Analyse', questions: 'Rückfragen', draft: 'Entwurf', review: 'Prüfung',
+      approved: 'freigegeben', dry_run: 'Probelauf', closed: 'abgeschlossen',
+    } as Record<string, string>)[state] ?? state;
+  }
+
   nextApplicationState(application: ApplicationCase): string | undefined {
     const next: Record<string, string> = {
       selected: 'analysis', analysis: 'questions', questions: 'draft', draft: 'review',
@@ -2858,6 +2967,66 @@ export class App implements OnInit, OnDestroy {
 
   selectedApplicationCase(): ApplicationCase | undefined {
     return this.applicationCases.find((item) => item.id === this.selectedApplicationCaseId);
+  }
+
+  readonly applicationDocumentTypes: Array<ApplicationCase['documentType']> = ['cv', 'cover_letter'];
+
+  /** One entry per job: CV and cover letter are documents of the same application. */
+  applicationGroups(): Array<{ key: string; job: ApplicationCase['job']; identityId: string; identityMode: ApplicationCase['identityMode']; cases: ApplicationCase[] }> {
+    const groups = new Map<string, { key: string; job: ApplicationCase['job']; identityId: string; identityMode: ApplicationCase['identityMode']; cases: ApplicationCase[] }>();
+    for (const item of this.applicationCases) {
+      const key = `${item.job.id}::${item.identityId}`;
+      const group = groups.get(key) ?? { key, job: item.job, identityId: item.identityId, identityMode: item.identityMode, cases: [] };
+      group.cases.push(item); groups.set(key, group);
+    }
+    return [...groups.values()];
+  }
+  applicationGroupCase(group: { cases: ApplicationCase[] }, type: ApplicationCase['documentType']): ApplicationCase | undefined {
+    return group.cases.find((item) => item.documentType === type);
+  }
+  applicationGroupSelected(group: { cases: ApplicationCase[] }): boolean {
+    return group.cases.some((item) => item.id === this.selectedApplicationCaseId);
+  }
+
+  addApplicationDocument(group: { job: ApplicationCase['job']; identityId: string }, type: ApplicationCase['documentType']): void {
+    if (this.busy) return;
+    const match: JobMatch = {
+      job: group.job, searchPreferenceScore: 0, accepted: false,
+      matchedMustHave: [], missingMustHave: [], matchedNiceToHave: [], exclusions: [],
+      scoreBreakdown: { mustHave: 0, niceToHave: 0, region: 0, workModel: 0, exclusions: 0 }
+    };
+    this.busy = true; this.error = '';
+    this.api.createApplicationCase(match, group.identityId, type, type === 'cv' ? { documentPurpose: 'vacancy_cv' } : {}).subscribe({
+      next: (application) => {
+        this.busy = false;
+        this.applicationCases = [application, ...this.applicationCases.filter((item) => item.id !== application.id)];
+        this.applicationArtifacts[application.id] ??= [];
+        this.selectApplicationCase(application);
+        this.notice = `${this.applicationDocumentLabel(type)} zur Bewerbung „${group.job.title}" hinzugefügt.`;
+        this.refreshView();
+      },
+      error: (error) => { this.busy = false; this.fail(error); }
+    });
+  }
+
+  deleteApplicationGroup(group: { job: ApplicationCase['job']; cases: ApplicationCase[] }): void {
+    if (this.busy) return;
+    const docs = group.cases.map((item) => this.applicationDocumentLabel(item.documentType)).join(' und ');
+    if (!confirm(`Bewerbung „${group.job.company} · ${group.job.title}" mit ${docs} samt Dokumenten endgültig löschen?`)) return;
+    this.busy = true; this.error = ''; this.notice = '';
+    const ids = group.cases.map((item) => item.id);
+    let remaining = ids.length;
+    for (const id of ids) {
+      this.api.deleteApplicationCase(id).subscribe({
+        next: () => {
+          this.applicationCases = this.applicationCases.filter((entry) => entry.id !== id);
+          if (this.selectedApplicationCaseId === id) this.selectedApplicationCaseId = undefined;
+          if (--remaining === 0) { this.busy = false; this.notice = 'Bewerbung gelöscht.'; }
+          this.refreshView();
+        },
+        error: (error) => { this.busy = false; this.fail(error); }
+      });
+    }
   }
 
   deleteApplicationCaseRow(item: ApplicationCase): void {
@@ -4712,6 +4881,42 @@ export class App implements OnInit, OnDestroy {
 
   cvApplicationCases(): ApplicationCase[] {
     return this.applicationCases.filter((item) => item.documentType === 'cv');
+  }
+
+  /** Jobs that already have a case (e.g. a cover letter) but no CV case for the active identity yet. */
+  cvJobsWithoutCvCase(): ApplicationCase[] {
+    const identityId = this.config?.activeIdentityId;
+    const withCv = new Set(this.applicationCases
+      .filter((item) => item.documentType === 'cv' && item.identityId === identityId).map((item) => item.job.id));
+    const seen = new Set<string>();
+    return this.applicationCases.filter((item) => {
+      if (item.documentType === 'cv' || withCv.has(item.job.id) || seen.has(item.job.id)) return false;
+      seen.add(item.job.id); return true;
+    });
+  }
+
+  /** Selecting a job without CV case creates that case (the server reuses an existing one). */
+  selectCvTarget(value: string): void {
+    if (!value.startsWith('new:')) { this.cvSelectedApplicationCaseId = value; return; }
+    const template = this.applicationCases.find((item) => item.id === value.slice(4));
+    if (!template || !this.config) return;
+    const match: JobMatch = {
+      job: template.job, searchPreferenceScore: 0, accepted: false,
+      matchedMustHave: [], missingMustHave: [], matchedNiceToHave: [], exclusions: [],
+      scoreBreakdown: { mustHave: 0, niceToHave: 0, region: 0, workModel: 0, exclusions: 0 }
+    };
+    this.cvBusy = true; this.cvError = '';
+    this.api.createApplicationCase(match, this.config.activeIdentityId, 'cv', { documentPurpose: 'vacancy_cv' }).subscribe({
+      next: (application) => {
+        this.applicationCases = [application, ...this.applicationCases.filter((item) => item.id !== application.id)];
+        this.applicationArtifacts[application.id] ??= [];
+        this.cvSelectedApplicationCaseId = application.id;
+        this.cvBusy = false;
+        this.cvNotice = `Lebenslauf-Fall für „${application.job.title}" angelegt und ausgewählt.`;
+        this.refreshView();
+      },
+      error: (error) => { this.cvBusy = false; this.cvSelectedApplicationCaseId = ''; this.failCv(error); }
+    });
   }
 
   cvHtmlRenderUnavailableReason(): string {

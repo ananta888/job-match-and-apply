@@ -1192,7 +1192,7 @@ function validateRecognitionBinding(binding: NonNullable<CvRecognitionVersion['b
 
 function validateProviderWitness(provider: CvRecognitionProviderWitness): CvRecognitionProviderWitness {
   if (!provider || !SAFE_COMPONENT_ID.test(provider.id)
-    || !['windows', 'wsl', 'linux'].includes(provider.runtimeTarget)
+    || !['windows', 'wsl', 'darwin', 'linux'].includes(provider.runtimeTarget)
     || typeof provider.version !== 'string' || typeof provider.adapterVersion !== 'string'
     || (provider.witnessSha256 !== undefined && !SHA256.test(provider.witnessSha256))) {
     dependencyFailure('Der KI-Erkennungsstand besitzt keinen gueltigen Provider-Nachweis.');
@@ -1977,7 +1977,7 @@ function assertAiReplacementArtifact(
   }
   for (const fact of facts) {
     const raw = artifactFactsById.get(fact.id);
-    if (!raw || raw.claim_id !== fact.claimId || artifactFactCategory(raw.category) !== fact.category
+    if (!raw || raw.claim_id !== fact.claimId || artifactFactCategory(raw.category, raw.record_id) !== fact.category
       || raw.record_id !== fact.recordId || raw.field !== fact.field || raw.value !== fact.value
       || raw.status !== 'unverified') {
       dependencyFailure('KI-CV-Materialisierung stimmt nicht exakt mit der vollstaendigen Fact-Projektion ueberein.');
@@ -2062,8 +2062,10 @@ function assertOrderedSourceSubset(
   }
 }
 
-function artifactFactCategory(value: unknown): CvFactCategory | undefined {
-  if (['experience_detail', 'achievement', 'technology', 'metric'].includes(String(value))) return 'employment';
+function artifactFactCategory(value: unknown, recordId?: unknown): CvFactCategory | undefined {
+  if (['experience_detail', 'achievement', 'technology', 'metric'].includes(String(value))) {
+    return typeof recordId === 'string' && recordId.startsWith('project-') ? 'project' : 'employment';
+  }
   if (value === 'other' || value === 'additional') return 'additional';
   return (CV_FACT_CATEGORIES as readonly unknown[]).includes(value) ? value as CvFactCategory : undefined;
 }

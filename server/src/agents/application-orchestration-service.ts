@@ -1546,9 +1546,13 @@ export class ApplicationAgentOrchestrationService {
     this.retryLocks.add(id);
     try {
       const source = await this.required(id);
-      if (source.status !== 'failed') throw Object.assign(new Error('application_orchestration_not_failed'), { statusCode: 409 });
+      // A chain interrupted by a server restart ("orphaned") resumes like a failed one: finished
+      // steps are reused, the interrupted (or not yet started) step and everything after it rerun.
+      const resumable = source.status === 'orphaned';
+      if (source.status !== 'failed' && !resumable) throw Object.assign(new Error('application_orchestration_not_failed'), { statusCode: 409 });
       const failedNode = source.nodes.find((candidate) => candidate.nodeId === nodeId);
-      if (!failedNode || !['failed', 'policy_blocked'].includes(failedNode.status)) {
+      const retryableStatuses = resumable ? ['failed', 'policy_blocked', 'orphaned', 'pending', 'queued', 'running'] : ['failed', 'policy_blocked'];
+      if (!failedNode || !retryableStatuses.includes(failedNode.status)) {
         throw Object.assign(new Error('application_orchestration_node_not_failed'), { statusCode: 409 });
       }
       if (failedNode.failureCategory === 'cancelled') {

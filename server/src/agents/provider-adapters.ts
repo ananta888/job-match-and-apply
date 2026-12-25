@@ -9,6 +9,8 @@ import {
 import { GenericJsonlAgentAdapter, type AgentAdapterManifest, type ProviderEventMapper } from './generic-jsonl-adapter.js';
 import { ProcessSupervisor } from './process-supervisor.js';
 import { AgentRuntimeDiscovery } from './runtime-discovery.js';
+import { CLAUDE_CONFORMED_VERSIONS, CLAUDE_VERSION_PATTERN } from './claude-versions.js';
+export { CLAUDE_CONFORMED_VERSIONS } from './claude-versions.js';
 
 const baseCapabilities: Omit<AgentCapabilities, 'schemaVersion' | 'provider' | 'providerVersion' | 'adapterVersion'> = {
   protocolVersion: '1.0',
@@ -85,7 +87,7 @@ export const OPENCODE_MANIFEST: AgentAdapterManifest = {
 export const CLAUDE_CLI_MANIFEST: AgentAdapterManifest = {
   schemaVersion: '1.0', id: 'claude-cli', displayName: 'Claude CLI', adapterVersion: '1.1.0',
   protocol: 'claude-stream-json', trust: 'builtin', enabled: true,
-  executableNames: ['claude'], versionArgs: ['--version'], testedVersionPatterns: ['^2\\.1\\.23[2-4] \\(Claude Code\\)$'],
+  executableNames: ['claude'], versionArgs: ['--version'], testedVersionPatterns: [CLAUDE_VERSION_PATTERN],
   command: {
     args: [
       '--safe-mode', '-p', '--output-format', 'stream-json', '--verbose',
@@ -101,7 +103,7 @@ export const CLAUDE_CLI_MANIFEST: AgentAdapterManifest = {
     promptTransport: 'stdin', modelArgs: ['--model', '{model}']
   },
   capabilities: {
-    ...baseCapabilities, structuredOutput: true, supportedRuntimeTargets: ['wsl', 'linux'],
+    ...baseCapabilities, structuredOutput: true, supportedRuntimeTargets: ['wsl', 'linux', 'darwin'],
     extensions: {
       networkControl: true, contractRequiresFixture: true,
       conformanceFixture: 'contracts/fixtures/v1/claude-cli-events.json',
@@ -299,11 +301,13 @@ export const mapClaudeStreamEvent: ProviderEventMapper = (value, context): Agent
     const exactTools = zeroToolsMode
       ? empty(event.tools)
       : Array.isArray(event.tools) && event.tools.length === 1 && event.tools[0] === 'Read';
-    const conforms = (event.claude_code_version === '2.1.232'
-      || event.claude_code_version === '2.1.233'
-      || event.claude_code_version === '2.1.234')
+    // Plugins are tolerated (newer CLIs always report built-in ones, and the user's own
+    // plugins are trusted local code); what an injected prompt could reach stays pinned:
+    // exactly the Read tool, no MCP servers, no skills, no slash commands.
+    const conforms = CLAUDE_CONFORMED_VERSIONS.includes(String(event.claude_code_version))
       && event.permissionMode === 'acceptEdits' && exactTools
-      && empty(event.mcp_servers) && empty(event.plugins) && empty(event.skills) && empty(event.slash_commands);
+      && empty(event.mcp_servers) && (event.plugins === undefined || Array.isArray(event.plugins))
+      && empty(event.skills) && empty(event.slash_commands);
     if (!conforms) return [{ kind: 'error', data: {
       code: 'claude_runtime_conformance_mismatch',
       message: 'Claude-Runtime meldet breitere oder unvollstaendige Capabilities.',
@@ -311,7 +315,8 @@ export const mapClaudeStreamEvent: ProviderEventMapper = (value, context): Agent
     } }];
     return [{ kind: 'heartbeat', data: {
       phase: 'initialized', sessionId: event.session_id, providerVersion: event.claude_code_version,
-      permissionMode: event.permissionMode, tools: event.tools
+      permissionMode: event.permissionMode, tools: event.tools,
+      ...(Array.isArray(event.plugins) && event.plugins.length > 0 ? { plugins: event.plugins.map((plugin) => String(object(plugin)?.source ?? object(plugin)?.name ?? 'unbekannt')).slice(0, 32) } : {})
     } }];
   }
   if (type === 'system' && event.subtype === 'api_retry') {

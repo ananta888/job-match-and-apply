@@ -26,10 +26,13 @@ export class ApiService {
   mcpRuntimeCandidates(): Observable<{ candidates: JobSearchMcpRuntimeCandidate[] }> {
     return this.http.get<{ candidates: JobSearchMcpRuntimeCandidate[] }>('/api/sources/runtime/candidates');
   }
-  selectMcpRuntime(runtimeTarget: 'windows' | 'wsl' | 'linux', expectedRevision: number): Observable<AppConfig> {
+  selectMcpRuntime(runtimeTarget: 'windows' | 'wsl' | 'darwin' | 'linux', expectedRevision: number): Observable<AppConfig> {
     return this.http.post<AppConfig>('/api/sources/runtime/select', { runtimeTarget, confirmed: true, expectedRevision });
   }
   capabilities(): Observable<JobSourceCapabilities> { return this.http.get<JobSourceCapabilities>('/api/capabilities'); }
+  createRealIdentity(): Observable<IdentityProfile> {
+    return this.http.post<IdentityProfile>('/api/identities/real', {});
+  }
   createIncognito(location: string): Observable<IdentityProfile> {
     return this.http.post<IdentityProfile>('/api/identities/incognito', { location });
   }
@@ -43,8 +46,8 @@ export class ApiService {
     return this.http.post<{ status: string; note?: string }>(`/api/sources/${sourceId}/login`, {});
   }
   jobDecisions(): Observable<JobDecision[]> { return this.http.get<JobDecision[]>('/api/job-decisions'); }
-  setJobDecision(jobId: string, state: JobDecision['state']): Observable<JobDecision> {
-    return this.http.put<JobDecision>(`/api/job-decisions/${encodeURIComponent(jobId)}`, { state });
+  setJobDecision(jobId: string, state: JobDecision['state'], runId?: string): Observable<JobDecision & { watchlistKey?: string }> {
+    return this.http.put<JobDecision & { watchlistKey?: string }>(`/api/job-decisions/${encodeURIComponent(jobId)}`, { state, ...(runId ? { runId } : {}) });
   }
   jobInventory(): Observable<JobInventoryView[]> { return this.http.get<JobInventoryView[]>('/api/job-inventory'); }
   deleteJobInventory(key: string): Observable<{ removed: number }> {

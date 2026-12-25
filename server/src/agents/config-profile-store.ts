@@ -137,8 +137,9 @@ export function safeDefaultAgentConfigProfile(now = new Date()): AgentConfigProf
       { provider: 'codex-exec', enabled: true, runtimeTarget: localTarget, sandbox: 'read-only', network: 'disabled', approvalMode: 'explicit' },
       // A server running natively on Linux (including inside a WSL distro) launches these CLIs
       // through the native bwrap boundary; a Windows host keeps the wsl.exe contract.
-      { provider: 'opencode', enabled: true, runtimeTarget: localTarget === 'linux' ? 'linux' : 'wsl', sandbox: 'read-only', network: 'disabled', approvalMode: 'deny' },
-      { provider: 'claude-cli', enabled: true, runtimeTarget: localTarget === 'linux' ? 'linux' : 'wsl', sandbox: 'read-only', network: 'disabled', approvalMode: 'deny' },
+      // On macOS the local docker-backed shim is discovered as a darwin runtime.
+      { provider: 'opencode', enabled: true, runtimeTarget: localTarget === 'linux' ? 'linux' : (localTarget === 'darwin' ? 'darwin' : 'wsl'), sandbox: 'read-only', network: 'disabled', approvalMode: 'deny' },
+      { provider: 'claude-cli', enabled: true, runtimeTarget: localTarget === 'linux' ? 'linux' : (localTarget === 'darwin' ? 'darwin' : 'wsl'), sandbox: 'read-only', network: 'disabled', approvalMode: 'deny' },
       // Tool-less direct model access; the key stays in the encrypted vault and
       // the server itself drives the HTTPS call without any CLI or sandbox.
       { provider: 'openrouter', enabled: true, runtimeTarget: localTarget, sandbox: 'read-only', network: 'disabled', approvalMode: 'deny' },

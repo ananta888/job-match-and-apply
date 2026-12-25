@@ -4,6 +4,8 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import type { AppConfig, JobPosting, JobSourceCapabilities, SearchProfile, SourceStatus } from '../domain/models.js';
 import type { JobSourcePort, LoginResult } from '../ports/job-source.js';
 import { launchFromMcpSettings, validateJobSearchMcpRuntime } from '../services/job-search-mcp-launch.mjs';
+import { searchTerms } from '../services/match-service.js';
+export { searchTerms } from '../services/match-service.js';
 
 type McpSettings = AppConfig['mcp'];
 type SourceSearchFailure = { sourceId: string; category: string; retryable: boolean; detail: string };
@@ -14,6 +16,25 @@ const JOB_MCP_BASE_ENVIRONMENT_KEYS = [
 ] as const;
 
 /** Portal credentials stay in the upstream store; unrelated server secrets are not inherited. */
+/** Portals that filter by "wo" + "umkreis" themselves: every hit lies within the radius. */
+const RADIUS_SOURCES = new Set(['arbeitsagentur']);
+
+/**
+ * Places to search around. "Remote"/"Homeoffice" is a work model, not a place; without any
+ * real place the portals are searched without a location (null).
+ */
+export function searchPlaces(regions: readonly string[]): Array<string | null> {
+  const places = [...new Set(regions.map((region) => region.trim())
+    .filter((region) => region && !/^(remote|homeoffice|home-office|mobil)$/i.test(region)))].slice(0, 5);
+  return places.length ? places : [null];
+}
+
+/** Per-call budget for a browser portal; JOB_MCP_BROWSER_TIMEOUT_MS overrides (30 s – 5 min). */
+export function browserPortalTimeoutMs(environment: NodeJS.ProcessEnv = process.env): number {
+  const configured = Number(environment.JOB_MCP_BROWSER_TIMEOUT_MS);
+  return Number.isFinite(configured) && configured >= 30_000 && configured <= 300_000 ? configured : 120_000;
+}
+
 export function buildTrustedHostMcpEnvironment(explicit: Readonly<Record<string, string>>, host: NodeJS.ProcessEnv = process.env): Record<string, string> {
   const environment: Record<string, string> = {};
   for (const key of JOB_MCP_BASE_ENVIRONMENT_KEYS) if (host[key] !== undefined) environment[key] = host[key]!;
@@ -36,7 +57,7 @@ export interface McpRuntimeStatus {
   contractVersion: '1.0';
   mode: 'stdio';
   state: 'ready_to_connect' | 'invalid';
-  runtimeTarget?: 'windows' | 'wsl' | 'linux';
+  runtimeTarget?: 'windows' | 'wsl' | 'darwin' | 'linux';
   distribution?: string;
   launchValidated: boolean;
   /** Launch validation is not protocol connectivity; /api/sources proves the latter. */
@@ -195,7 +216,8 @@ export class McpJobSourceAdapter implements JobSourcePort {
   async searchDetailed(profile: SearchProfile): Promise<{ jobs: JobPosting[]; failures: SourceSearchFailure[] }> {
     const searchableIds = profile.sourceIds.filter((id) => id !== 'linkedin-profile');
     if (!searchableIds.length) return { jobs: [], failures: [] };
-    const ort = profile.regions[0] ?? null;
+    const places = searchPlaces(profile.regions);
+    const radiusKm = Number.isSafeInteger(profile.radiusKm) && profile.radiusKm > 0 ? profile.radiusKm : undefined;
 
     // Browser-login portals (e.g. StepStone) deadlock the shared mehrportal_suche
     // call when batched with others, hanging the whole search until the MCP
@@ -216,18 +238,33 @@ export class McpJobSourceAdapter implements JobSourcePort {
     // at a time keeps each browser portal isolated so it fails fast on its own.
     const jobs: JobPosting[] = [];
     const failures: SourceSearchFailure[] = [];
-    for (const ids of groups) {
-      const result = await this.searchGroup(ids, profile.query, ort);
-      jobs.push(...result.jobs);
-      failures.push(...result.failures);
+    // "IT, KI, Digitalisierung" means three searches, not one literal phrase with commas
+    // that no ad contains. Results are merged; the caller deduplicates jobs.
+    // Every region is searched; a browser portal (one isolated group) only for the first,
+    // because each browser run takes up to a minute.
+    for (const term of searchTerms(profile.query)) {
+      for (const [placeIndex, ort] of places.entries()) {
+        for (const ids of groups) {
+          if (placeIndex > 0 && ids.length === 1 && loginIds.has(ids[0]!)) continue;
+          const result = await this.searchGroup(ids, term, ort, radiusKm);
+          jobs.push(...result.jobs.map((job) => ort && RADIUS_SOURCES.has(job.sourceId) ? { ...job, searchRegion: ort } : job));
+          for (const failure of result.failures) {
+            if (!failures.some((known) => known.sourceId === failure.sourceId && known.category === failure.category)) failures.push(failure);
+          }
+        }
+      }
     }
     return { jobs, failures };
   }
 
-  private async searchGroup(portalIds: string[], query: string, ort: string | null): Promise<{ jobs: JobPosting[]; failures: SourceSearchFailure[] }> {
-    const timeoutMs = portalIds.length === 1 ? 30_000 : 45_000;
+  private async searchGroup(portalIds: string[], query: string, ort: string | null, radiusKm?: number): Promise<{ jobs: JobPosting[]; failures: SourceSearchFailure[] }> {
+    // A single isolated group is a browser portal (StepStone): starting the headless browser,
+    // loading the SPA and reading results regularly takes 30–60 s on a laptop.
+    const timeoutMs = portalIds.length === 1 ? browserPortalTimeoutMs() : 45_000;
     try {
-      const result = await this.call('mehrportal_suche', { portal_ids: portalIds, query, ort }, timeoutMs) as Record<string, unknown>;
+      const result = await this.call('mehrportal_suche', {
+        portal_ids: portalIds, query, ort, ...(ort && radiusKm ? { umkreis_km: radiusKm } : {}),
+      }, timeoutMs) as Record<string, unknown>;
       const jobs = Array.isArray(result.angebote) ? result.angebote as Record<string, unknown>[] : [];
       const errors = Array.isArray(result.errors) ? result.errors as Record<string, unknown>[] : [];
       return {

@@ -46,6 +46,8 @@ export interface JobPosting {
   fetchedAt?: string;
   sourceReferences?: SourceReference[];
   normalizationWarnings?: string[];
+  /** Region the portal searched around (server-side radius); the job lies within it. */
+  searchRegion?: string;
   fieldProvenance?: Record<string, { sourceId: string; externalId: string; strategy: string }>;
   mergeHistory?: Array<{ mergedAt: string; sourceIds: string[]; strategy: string }>;
 }
@@ -88,6 +90,8 @@ export interface SearchPreferenceMatch {
   missingMustHave: string[];
   matchedNiceToHave: string[];
   exclusions: string[];
+  /** false: none of the search terms occurs in title, text or skills (portal matched loosely). */
+  queryMatched?: boolean;
   scoreBreakdown: {
     mustHave: number;
     niceToHave: number;
@@ -314,7 +318,7 @@ export interface AppConfig {
     /** Portal/browser integration must run as a trusted host process, never in an agent sandbox. */
     executionIsolation: 'trusted-host';
     /** Bound to the versioned private launch contract when setup has selected a runtime. */
-    runtimeTarget?: 'windows' | 'wsl' | 'linux';
+    runtimeTarget?: 'windows' | 'wsl' | 'darwin' | 'linux';
     distribution?: string;
     command: string;
     args: string[];

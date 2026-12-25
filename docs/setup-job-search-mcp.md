@@ -13,7 +13,7 @@ Installiere Git, Python 3.12 und Node.js mit npm (22 ab 22.22.3 oder 24 ab 24.15
 ```bash
 git submodule update --init --recursive
 npm ci
-npm --prefix server ci
+npm --prefix server ci --include=optional
 npm --prefix web ci
 ```
 
@@ -84,10 +84,23 @@ npm.cmd run setup:integrations -- -RuntimeTarget wsl -Distribution Ubuntu
 | Problem | Nächster Schritt |
 | --- | --- |
 | Angular meldet eine zu alte Node-Version | Aktualisiere Node oder starte die App einmalig mit `npx --yes --package=node@24.15.0 -c "npm run dev"`. Das lässt die globale Installation unverändert. |
+| Windows meldet beim PDF-Import `DOMMatrix` oder `@napi-rs/canvas` | App beenden und `npm.cmd --prefix server ci --include=optional` erneut ausführen. Die PDF-Bibliothek braucht das native Paket für dein Betriebssystem. |
 | Weiterhin Demo oder keine Laufzeit verfügbar | App nach dem Setup neu starten. `npm run diagnose` und `npm run job-mcp:smoke` im Projektordner ausführen. |
 | Portalzugriff gesperrt | Unter **MCP einrichten** die aktive Laufzeit prüfen und **Portalzugriff freigeben** anklicken. |
 | StepStone ausgegraut oder Browserdownload abgebrochen | Die Basis kann nach erfolgreicher MCP-Prüfung weiterlaufen. Internetverbindung, Speicherplatz und im Fehler genannte Systembibliotheken prüfen. `npm run setup:stepstone` erneut ausführen, App neu starten und **Status aktualisieren** wählen. |
 | Kein sichtbares Loginfenster | Grafische Sitzung in der gewählten Umgebung prüfen. Für die öffentliche Suche den Login überspringen. |
+
+## Plattformtests
+
+[Native MCP and app](https://github.com/ananta888/job-match-and-apply/actions/workflows/native-mcp.yml)
+prüft Windows und macOS auf Intel und Apple Silicon. Im Reiter **Actions**
+lässt sich der Test über **Run workflow** für `main` wiederholen.
+Der Test startet mit einer frischen Installation ohne Browser, ergänzt StepStone
+und prüft beide Male über die App, welche Quellen bereit sind. Anschließend
+laufen die Anwendungstests und der Build. Die Windows-Version steht im Schritt
+**Identify native host**. Für Windows 11 lässt sich derselbe Ablauf auf einem
+PC mit den Befehlen oben durchführen. Verwende für die native Installation
+`-RuntimeTarget windows`.
 
 ## Was die Prüfung abdeckt
 

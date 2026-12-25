@@ -241,11 +241,13 @@ async function runSingleBenchmarkCase(
   };
   const started = Date.now();
   try {
+    const [installation] = await provider.discover();
+    if (!installation) throw new Error('benchmark_provider_unavailable');
     const record = await service.create({
       workflowId: 'evidence-application-package',
       providerId: provider.provider,
       workspaceRoot: options.artifactRoot,
-      runtimeTarget: 'linux',
+      runtimeTarget: installation.runtimeTarget,
       model: options.model ?? OPENROUTER_DEFAULT_MODEL,
       ownerId: 'benchmark',
       prompt: `Benchmark ${caseItem.id} (synthetic).`,

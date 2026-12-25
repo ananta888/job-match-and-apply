@@ -39,7 +39,7 @@ kannst du für alle Befehle `npm.cmd` verwenden.
 
 ```bash
 npm ci
-npm --prefix server ci
+npm --prefix server ci --include=optional
 npm --prefix web ci
 ```
 

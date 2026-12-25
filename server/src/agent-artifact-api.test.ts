@@ -47,7 +47,7 @@ async function fixture(mode: 'real' | 'incognito' = 'real') {
   return { root, app, audit, workspace, dependencies, applicationCase, runId: run.body.id as string };
 }
 
-describe('agent artifact REST and adoption boundary', () => {
+describe('agent artifact REST and adoption boundary', { timeout: 20_000 }, () => {
   it('derives complete provenance from server state and never accepts browser provenance', async () => {
     const { app, runId, applicationCase } = await fixture();
     const content = 'PRIVATE-ARTIFACT-CONTENT';

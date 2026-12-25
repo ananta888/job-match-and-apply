@@ -623,6 +623,44 @@ describe('public agent orchestration API', { timeout: 20_000 }, () => {
     expect((await request(app).get(path+'.html').query({sha256,revision:2})).text).toBe(before);
   },30000);
 
+  it('combines two completed letters without changing their drafts or rerunning the agents',async()=>{
+    const letter = (word:string)=>'<!doctype html><html><body><h1>Bewerbung</h1><p>'+word+'</p></body></html>';
+    const twice = ()=>[successScript('OK'),successScript('OK')];
+    const provider = new RoleAwareFakeProvider({
+      evidence:twice(),author:twice(),ats:twice(),style:twice(),
+      finalizer:[successScript(letter('Erste')),successScript(letter('Zweite'))]
+    });
+    const {app,workspace} = await apiFixture({real:true,provider,isolated:true});
+    const item = application();
+    await workspace.saveApplicationCase(item);
+    async function create() {
+      const created = await request(app).post('/api/agent-orchestrations').send({
+        workflowId:'evidence-application-package',providerId:'fake',prompt:'Anschreiben',runtimeTarget,applicationCaseId:item.id
+      }).expect(202);
+      const done = await waitForStatus(app,created.body.id);
+      expect(done.body.status,JSON.stringify(done.body.nodes.map((n:{reason?:string})=>n.reason))).toBe('succeeded');
+      return {id:created.body.id,hash:done.body.artifactRefs.find((r:{outputRef:string})=>r.outputRef==='final_html').sha256};
+    }
+    const a = await create();
+    const b = await create();
+    const path = '/api/agent-orchestrations/'+a.id+'/letter/merge';
+    const pair = {sha256:a.hash,peer:b.id,peerHash:b.hash};
+    const blocks = [{side:'A',index:0,text:'Bewerbung'},{side:'B',index:1,text:'Zweite & mehr'}];
+    const edit = {...pair,revision:0,blocks};
+    await request(app).get(path).query({...pair,peer:a.id,peerHash:a.hash}).expect(409);
+    await request(app).put(path).send({...edit,blocks:[{...blocks[0],index:99}]}).expect(409);
+    await request(app).put(path).send({...edit,blocks:[{...blocks[0],text:'<script>bad</script>'}]}).expect(400);
+    await request(app).put(path).send(edit).expect(200);
+    await request(app).put(path).send(edit).expect(409);
+    expect((await request(app).get(path).query(pair).expect(200)).body).toEqual({revision:1,blocks});
+    const result = await request(app).get(path+'.html').query({...pair,revision:1}).expect(200);
+    expect(result.text).toContain('<h1>Bewerbung</h1><p>Zweite &amp; mehr</p>');
+    expect(result.text).not.toContain('Erste');
+    expect(result.headers['content-security-policy']).toContain('sandbox');
+    expect((await request(app).get('/api/agent-orchestrations/'+a.id+'/letter').query({sha256:a.hash})).body.blocks[1].text).toBe('Erste');
+    expect(provider.requests).toHaveLength(10);
+  },30000);
+
   it('asks bounded finalizer questions, resumes with answers and binds the result', async () => {
     const finalHtml = '<!doctype html><html lang="de"><head><title>Anschreiben</title></head><body data-result="final-agent-html"><p>Sicherer Text</p></body></html>';
     const provider = new RoleAwareFakeProvider({

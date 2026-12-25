@@ -1,4 +1,4 @@
-import type { LetterDraft, LetterRewrite, LetterTarget } from './models';
+import type { LetterDraft, LetterPair, LetterMerge, LetterRewrite, LetterTarget } from './models';
 import type { LearningData } from './profile-learning';
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
@@ -414,6 +414,15 @@ export class ApiService {
   private letterPath(id:string) { return '/api/agent-orchestrations/'+encodeURIComponent(id)+'/letter'; }
   letter(id:string,sha256:string) {
     return this.http.get<LetterDraft>(this.letterPath(id),{params:{sha256}});
+  }
+  letterMerge(id:string,pair:LetterPair) {
+    return this.http.get<LetterMerge>(this.letterPath(id)+'/merge',{params:pair});
+  }
+  saveLetterMerge(id:string,pair:LetterPair,merge:LetterMerge) {
+    return this.http.put<LetterMerge>(this.letterPath(id)+'/merge',{...pair,...merge});
+  }
+  letterMergeUrl(id:string,pair:LetterPair,revision:number) {
+    return this.letterPath(id)+'/merge.html?'+new URLSearchParams({...pair,revision:String(revision)});
   }
   letterUrl(id:string,sha256:string,revision:number) {
     return this.letterPath(id)+'.html?sha256='+encodeURIComponent(sha256)+'&revision='+revision;

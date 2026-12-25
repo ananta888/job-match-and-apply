@@ -4,7 +4,8 @@ import { FormsModule } from '@angular/forms';
 import type { SafeResourceUrl } from '@angular/platform-browser';
 import { Subscription } from 'rxjs';
 import { ApiService } from './api.service';
-import type { DocumentRevisionRequest, DocumentVariantReference } from './models';
+import { LetterCompareComponent } from './letter-compare.component';
+import type { AnswerTone, DocumentRevisionRequest, DocumentVariantReference } from './models';
 
 export interface DocumentVersion {
   id: string;
@@ -17,7 +18,7 @@ export interface DocumentVersion {
 
 @Component({
   selector: 'app-document-versions',
-  imports: [DatePipe, FormsModule],
+  imports: [DatePipe, FormsModule, LetterCompareComponent],
   templateUrl: './document-versions.component.html',
   styleUrl: './document-versions.component.scss'
 })
@@ -28,6 +29,9 @@ export class DocumentVersionsComponent implements OnDestroy {
   @Input({required:true}) provider = '';
   @Input() blocked = '';
   @Input() busy = false;
+  @Input() tone:AnswerTone='Sachlich';
+  readonly diagnostics=output<void>();
+  layout=false;
   readonly revise = output<DocumentRevisionRequest>();
   readonly editLetter = output<string>();
   readonly opened = signal(false);
@@ -54,6 +58,7 @@ export class DocumentVersionsComponent implements OnDestroy {
       }
       this.readPrompt(this.selected[slot]);
     }
+    this.layout=false;
     this.opened.set(true);
     dialog.showModal();
   }

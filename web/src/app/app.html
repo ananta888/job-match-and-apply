@@ -1178,7 +1178,8 @@
                   <app-document-versions [versions]="versions" [documentName]="applicationDocumentLabel(item.documentType)"
                     [job]="item.job.title + ' · ' + item.job.company" [provider]="cvAiProviderLabel(agentOrchestrationForm.providerId)"
                     [busy]="agentOrchestrationBusy" [blocked]="applicationAgentStartUnavailableReason()"
-                    (revise)="startApplicationAgentOrchestration($event)" (editLetter)="openLetterVersion($event)" />
+                    (revise)="startApplicationAgentOrchestration($event)" (editLetter)="openLetterVersion($event)"
+                    [tone]="answerTone" (diagnostics)="select('diagnostics')" />
                 }
               }
                 <section class="cv-agent-progress" data-testid="application-agent-chain" aria-labelledby="application-agent-heading">

@@ -7,13 +7,30 @@ for (const width of [390,1440]) {
     await page.setViewportSize({width,height:960});
     await page.addInitScript(()=>localStorage.setItem('jobmatch.topicProvider','off'));
     const blocks = ['Bewerbung','Mein Einstieg.','Mein Projekt.','Mein Schluss.'].map((text,i)=>({tag:i?'p':'h1',text,original:text}));
+    test.setTimeout(60000);
     let revision=0;
+    let merge={revision:0,blocks:[] as {text:string}[]};
     const loaded:string[]=[];
     const calls:Record<string,unknown>[]=[];
     await page.route('**/api/agent-orchestrations/*/letter**', async route=>{
       const req=route.request();
+      if (req.url().includes('/letter/merge.html')) {
+        return route.fulfill({contentType:'text/html',body:merge.blocks.map(b=>'<p>'+b.text+'</p>').join('')});
+      }
+      if (req.url().includes('/letter/merge')) {
+        if (req.method()==='PUT') merge={revision:merge.revision+1,blocks:req.postDataJSON().blocks};
+        return route.fulfill({json:merge});
+      }
       if (req.url().includes('/letter.html')) return route.fulfill({contentType:'text/html',body:'<p>'+blocks[2].text+'</p>'});
-      if (req.method()==='GET') loaded.push(new URL(req.url()).pathname.split('/').at(-2)!);
+      if (req.method()==='GET') {
+        loaded.push(new URL(req.url()).pathname.split('/').at(-2)!);
+        if (loaded.at(-1)!==loaded[0]) {
+          const other=structuredClone(blocks);
+          other[2].text=other[2].original='Dein Projekt.';
+          other.splice(2,0,{tag:'p',text:'Mehr Kontext.',original:'Mehr Kontext.'});
+          return route.fulfill({json:{revision:0,blocks:other}});
+        }
+      }
       if (req.method()==='POST') {
         calls.push(req.postDataJSON());
         const responses = ['Ein konkretes Projekt.','Mein Projekt kennt den Feierabend nur vom Hörensagen.',
@@ -73,17 +90,56 @@ for (const width of [390,1440]) {
     expect(await area.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
     const audit=await new AxeBuilder({page}).include('app-letter-editor').withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
     expect(audit.violations).toEqual([]);
-    if (width===1440) {
+    {
       const first=loaded[0];
       await page.getByTestId('application-agent-start').click();
       await expect.poll(()=>loaded.at(-1)).not.toBe(first);
       const versions=page.locator('app-document-versions');
       await versions.getByRole('button',{name:/Versionen vergleichen/}).click();
       const dialog=versions.getByRole('dialog');
-      const slot=(await dialog.getByLabel('Version A').inputValue())===first ? 'A':'B';
-      await dialog.getByRole('button',{name:'Abschnitte von '+slot+' bearbeiten'}).click();
-      await expect.poll(()=>loaded.at(-1)).toBe(first);
-      await expect(area.getByText('Mein Projekt.',{exact:true})).toBeVisible();
+      const compare=dialog.locator('app-letter-compare');
+      await expect(compare.locator('del')).toHaveText(['Mehr Kontext.','Dein']);
+      await expect(compare.locator('ins')).toHaveText('Mein');
+      expect(await dialog.getByLabel('Version B').inputValue()).toBe(first);
+      expect(loaded.slice(-2)).toContain(first);
+      await expect(compare.getByRole('button',{name:'B · Abschnitt 4 bearbeiten, Mein Projekt.'})).toBeVisible();
+      const button=(name:string)=>compare.getByRole('button',{name,exact:true});
+      await compare.getByLabel(/Nur Unterschiede/).check();
+      await expect(compare.locator('.line')).toHaveCount(2);
+      await button('Abschnitt 4 von B nach A').click();
+      await expect(compare.locator('.line')).toHaveCount(1);
+      await button('Rückgängig').click();
+      await button('Abschnitt 4 von A nach B').click();
+      await expect(compare.locator('.line')).toHaveCount(1);
+      await button('Rückgängig').click();
+      await button('Abschnitt 4 von B nach Mitte').click();
+      await button('A ↔ Mitte').click();
+      await expect(compare.locator('.line')).toHaveCount(1);
+      await button('Mitte ↔ B').click();
+      await expect(compare.locator('.line')).toHaveCount(1);
+      await compare.getByLabel(/Nur Unterschiede/).uncheck();
+      await button('Mitte · Abschnitt 4 bearbeiten, Mein Projekt.').click();
+      const inline=compare.locator('app-letter-editor');
+      await inline.getByRole('button',{name:'Kreativ',exact:true}).click();
+      await expect(inline.getByLabel(/Neuer Text/)).toHaveValue('Ein konkretes Projekt.');
+      expect(calls.at(-1)).toMatchObject({index:2,revision:2,draft:'Mein Projekt.',tone:'Kreativ',
+        neighbours:{previous:'Mehr Kontext.',next:'Mein Schluss.'}});
+      await inline.getByRole('button',{name:'Abschnitt übernehmen'}).click();
+      await button('Mitte speichern').click();
+      await button('Mitte ansehen').click();
+      await expect(compare.frameLocator('iframe').getByText('Ein konkretes Projekt.')).toBeVisible();
+      await button('Zum Vergleich').click();
+      await dialog.getByRole('button',{name:'Layout & Prompt'}).click();
+      await expect(dialog.locator('iframe[sandbox]')).toHaveCount(2);
+      await dialog.getByRole('button',{name:'Abschnitte vergleichen'}).click();
+      await dialog.getByRole('button',{name:'Schließen',exact:true}).click();
+      await versions.getByRole('button',{name:/Versionen vergleichen/}).click();
+      await expect(button('Mitte · Abschnitt 4 bearbeiten, Ein konkretes Projekt.')).toBeVisible();
+      await expect(button('B · Abschnitt 4 bearbeiten, Mein Projekt.')).toBeVisible();
+      expect(agentApi.orchestrationCreateRequests).toHaveLength(2);
+      expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+      const review=await new AxeBuilder({page}).include('app-letter-compare').withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
+      expect(review.violations).toEqual([]);
     }
   });
 }

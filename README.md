@@ -142,9 +142,25 @@ ist kein ATS-Score.
 
 Nach dem ersten erfolgreichen Fünf-Agenten-Lauf findest du **Version überarbeiten**
 in der Bewerbungswerkstatt bzw. im letzten Schritt des Lebenslauf-Studios.
-Ab zwei Fassungen öffnet **Versionen vergleichen** zwei Vorschauen derselben
-Stelle, Identität und Dokumentart. In jeder Spalte kannst du die Version wechseln
-und den ursprünglichen Prompt einblenden, solange der geschützte Lauf noch vorliegt.
+Ab zwei Fassungen derselben Stelle, Identität und Dokumentart kannst du unter
+**Versionen vergleichen** links A und rechts B auswählen.
+
+Bei Anschreiben im persönlichen Profil startet die Mitte als Kopie von A.
+Wähle **A ↔ B**, **A ↔ Mitte** oder **Mitte ↔ B**. Durchgestrichene Wörter
+stehen nur auf der linken Vergleichsseite, unterstrichene nur auf der rechten.
+**Nur Unterschiede** blendet gemeinsame Absätze aus. Die Pfeile kopieren den
+Abschnitt in die angegebene Spalte. Klicke in einer beliebigen Spalte auf
+Text, um ihn selbst oder mit dem Abschlussagenten zu ändern.
+
+**Mitte speichern** legt einen eigenen, lokal verschlüsselten Entwurf für
+dieselbe Auswahl von A und B an. Beim nächsten Öffnen dieses Paars wird er
+geladen. Die Änderungen an den Seitenkopien und ungespeicherte Änderungen
+in der Mitte verfallen beim Schließen. **Mitte ansehen** und **HTML speichern**
+verwenden das Layout von A. Die Prüfungen der Originale gelten nur für diese.
+Der Vergleich, das Kopieren und das Speichern laufen lokal ohne KI.
+
+Unter **Layout & Prompt** siehst du die Originale und ihre ursprünglichen
+Aufträge, solange die geschützten Läufe noch vorliegen.
 
 Wähle **A verwenden**, **B verwenden** oder beides und beschreibe deine Änderung.
 **Neue Fassung erstellen** startet die fünf Agenten erneut. Die ausgewählten
@@ -202,8 +218,8 @@ Mit **Abschnitt übernehmen** speicherst du die Arbeitsfassung lokal verschlüss
 **Layout** zeigt das Ergebnis, **HTML speichern** lädt die Arbeitsfassung herunter.
 Über **Original** und **Rückgängig** kannst du vergleichen und zurückgehen.
 Die ursprünglichen Prüfungen gelten für das Original. Beim Löschen des zugehörigen
-Abschlusslaufs wird auch seine Arbeitsfassung entfernt. Ältere Fassungen erreichst
-du über den Versionsvergleich und **Abschnitte von A bearbeiten**.
+Abschlusslaufs wird auch seine Arbeitsfassung entfernt. Ältere Fassungen kannst
+du im Versionsvergleich als A oder B auswählen und dort bearbeiten.
 
 ### Wann brauche ich die Prüfdaten?
 

@@ -1,4 +1,5 @@
 @if (draft(); as data) {
+  @if (!inline) {
   <header>
     <div><h4>Anschreiben</h4>
       <span>{{ data.revision ? 'Arbeitsfassung · lokal gespeichert' : 'Wähle einen Textblock zum Bearbeiten' }}</span>
@@ -10,6 +11,7 @@
       <a [href]="download" download="Anschreiben.html">HTML speichern</a>
     </div>
   </header>
+  }
   @if (mode==='edit') {
     <article aria-label="Abschnitte des Anschreibens">
       @for (block of data.blocks;track $index;let i=$index) {
@@ -53,7 +55,7 @@
               @if (edit.feedback) { <p class="feedback" role="status">{{ edit.feedback }}</p> }
               @if (edit.error) {
                 <div class="error" role="alert">{{ edit.error }}
-                  <button (click)="load()">Neu laden</button>
+                  @if (!inline) { <button (click)="load()">Neu laden</button> }
                   <button (click)="diagnostics.emit()">Technik &amp; Tests öffnen</button>
                 </div>
               }
@@ -82,7 +84,7 @@
         </div>
       }
     </article>
-    @if (data.revision) { <p>Die Arbeitsfassung enthält deine Änderungen. Die ursprüngliche Fassung und ihre Prüfungen bleiben separat erhalten.</p> }
+    @if (!inline && data.revision) { <p>Die Arbeitsfassung enthält deine Änderungen. Die ursprüngliche Fassung und ihre Prüfungen bleiben separat erhalten.</p> }
   } @else {
     <iframe [src]="mode==='original' ? original : layout" sandbox title="Layout des Anschreibens"></iframe>
   }

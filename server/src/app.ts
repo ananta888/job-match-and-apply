@@ -5,7 +5,7 @@ import { ProfileLearningStore, learningChange } from './services/profile-learnin
 import { answerToneSchema } from './agents/finalizer-questions.js';
 import { clarificationDraftRequest, clarificationDraftSchema, answerRequest, answerRewriteSchema, runPrivateAnalysis, topicRequest, topicErrorCode, topicContextSchema } from './services/application-topic-groups.js';
 import { maskPrompt, prepareDocumentTask } from './agents/prompt-privacy.js';
-import { LetterDraftStore, blockTask, decodeBlock, letterSave, letterRewrite } from './services/letter-blocks.js';
+import { LetterDraftStore, blockTask, decodeBlock, letterSave, letterRewrite, mergePair, mergeSave } from './services/letter-blocks.js';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -1849,7 +1849,7 @@ export function createApp(
       throw Object.assign(new Error('Öffne das Anschreiben mit dem zugehörigen persönlichen Profil.'),{statusCode:409});
     }
     const draft = await letterDrafts.access(final.runId,digest,html,revision,edit);
-    return {source,job:application.job,identity,...draft};
+    return {source,job:application.job,identity,html,runId:final.runId,...draft};
   };
   const resultQuery = z.object({ sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
   const letterPath = '/api/agent-orchestrations/:orchestrationId/letter';
@@ -1864,9 +1864,32 @@ export function createApp(
     const {view} = await loadLetter(String(request.params.orchestrationId),edit.sha256,edit.revision,edit);
     response.json(view);
   }));
-  app.get(letterPath+'.html',asyncRoute(async (request,response)=>{
-    const query = resultQuery.extend({revision:z.coerce.number().int().nonnegative(),download:z.literal('1').optional()}).parse(request.query);
-    const letter = await loadLetter(String(request.params.orchestrationId),query.sha256,query.revision);
+  const loadMerge = async (id:string,pair:z.infer<typeof mergePair>,revision?:number,blocks?:z.infer<typeof mergeSave>['blocks'])=>{
+    const a = await loadLetter(id,pair.sha256);
+    const b = await loadLetter(pair.peer,pair.peerHash);
+    if (id===pair.peer || a.identity.id!==b.identity.id || a.job.id!==b.job.id || a.job.sourceId!==b.job.sourceId) {
+      throw Object.assign(new Error('Wähle zwei Anschreiben für dieselbe Stelle und dasselbe Profil.'),{statusCode:409});
+    }
+    return letterDrafts.merge(a.runId,pair,a.html,{A:a.view,B:b.view},revision,blocks);
+  };
+  app.get(letterPath+'/merge',asyncRoute(async (request,response)=>{
+    response.setHeader('cache-control','no-store');
+    const {view} = await loadMerge(String(request.params.orchestrationId),mergePair.parse(request.query));
+    response.json(view);
+  }));
+  app.put(letterPath+'/merge',asyncRoute(async (request,response)=>{
+    response.setHeader('cache-control','no-store');
+    const edit = mergeSave.parse(request.body);
+    const {view} = await loadMerge(String(request.params.orchestrationId),edit,edit.revision,edit.blocks);
+    response.json(view);
+  }));
+  app.get([letterPath+'.html',letterPath+'/merge.html'],asyncRoute(async (request,response)=>{
+    const options = {revision:z.coerce.number().int().nonnegative(),download:z.literal('1').optional()};
+    const query = z.object(options).parse(request.query);
+    const id = String(request.params.orchestrationId);
+    const letter = request.path.endsWith('/merge.html')
+      ? await loadMerge(id,mergePair.extend(options).parse(request.query),query.revision)
+      : await loadLetter(id,resultQuery.extend(options).parse(request.query).sha256,query.revision);
     response.setHeader('cache-control','no-store');
     response.setHeader('content-security-policy',"default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; sandbox");
     response.setHeader('x-content-type-options','nosniff');

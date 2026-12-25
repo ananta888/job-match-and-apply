@@ -3284,7 +3284,7 @@ export class App implements OnInit, OnDestroy {
       const artifact = this.agentOrchestrationResultArtifact(run);
       const url = artifact && this.agentOrchestrationResultUrl(run);
       return url ? [{ id:run.id, canEditLetter:!!this.editableLetter(run), sha256:artifact.sha256, createdAt:run.createdAt, provider:run.runConfig?.model || this.cvAiProviderLabel(run.providerId), url }] : [];
-    }).sort((a,b) => b.createdAt.localeCompare(a.createdAt));
+    }).sort((a,b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
   }
 
   startApplicationAgentOrchestration(revision?: DocumentRevisionRequest): void {

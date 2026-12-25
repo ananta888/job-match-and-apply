@@ -20,6 +20,12 @@ it('keeps sender, signature, line breaks, accents and unchanged markup intact ac
     expect(await readFile(join(root,'agent-runs',id,'letter-draft.vault'),'utf8')).not.toContain('Eigene Formulierung');
     const draft = await new LetterDraftStore(root).access(id,sha256,html,1);
     expect(draft.render()).toBe(html.replace('A &amp; B','Eigene Formulierung'));
+    const pair = {sha256,peer:randomUUID(),peerHash:'e'.repeat(64)};
+    const sources = {A:draft.view,B:draft.view};
+    await store.merge(id,pair,html,sources,0,[{side:'B',index:3,text:'Kombinierte Fassung'}]);
+    expect(await readFile(join(root,'agent-runs',id,'letter-merge-'+pair.peer+'.vault'),'utf8')).not.toContain('Kombinierte Fassung');
+    const restored = await new LetterDraftStore(root).merge(id,pair,html,sources,1);
+    expect(restored.render()).toContain('<header><p>Name</p></header><ul><li>Kombinierte Fassung</li></ul><footer>Name</footer>');
   } finally { await rm(root,{force:true,recursive:true}); }
 });
 

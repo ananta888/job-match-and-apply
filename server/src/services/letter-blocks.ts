@@ -13,9 +13,15 @@ const change = z.object({
 export const letterSave = change.extend({text:text.nullable()});
 export const letterRewrite = change.extend({
   mode:z.enum(['rewrite','regenerate']),tone:answerToneSchema,instruction:z.string().trim().max(1200),
+  neighbours:z.object({previous:z.string().max(500),next:z.string().max(500)}).strict().optional(),
   draft:text.optional(),variation:z.number().int().min(0).max(3).optional()
 });
-const saved = z.object({revision:z.number().int().nonnegative(),changes:z.record(z.string().regex(/^\d+$/),text)});
+export const mergePair = change.pick({sha256:true}).extend({peer:z.string().uuid(),peerHash:change.shape.sha256});
+const mergedBlocks = z.array(z.object({
+  side:z.enum(['A','B']),index:change.shape.index,text
+}).strict()).min(1).max(250).refine(items=>items.reduce((sum,b)=>sum+b.text.length,0)<=200000);
+export const mergeSave = mergePair.extend({revision:change.shape.revision,blocks:mergedBlocks});
+const saved = z.object({blocks:mergedBlocks.optional(),revision:z.number().int().nonnegative(),changes:z.record(z.string().regex(/^\d+$/),text)});
 type Saved = z.infer<typeof saved>;
 type Block = {tag:string;start:number;end:number;text:string};
 const invalid = (message:string) => Object.assign(new Error(message),{statusCode:409});
@@ -74,6 +80,25 @@ export function letterContent(html:string, data:Saved) {
   };
 }
 
+function renderMerge(html:string,parts:{tag:string;text:string}[]) {
+  const start = /<article class="agent-document">\s*(?:<header\b[^>]*>[\s\S]*?<\/header>)?/.exec(html);
+  const end = html.lastIndexOf('<footer>') >= 0 ? html.lastIndexOf('<footer>') : html.lastIndexOf('</article>');
+  if (!start || !parts.length || end<=start.index+start[0].length) throw invalid('Die Mitte ist noch nicht verfügbar.');
+  let body = '';
+  let list = '';
+  for (const {tag,text} of parts) {
+    const container = tag==='li' ? 'ul' : tag==='dt'||tag==='dd' ? 'dl' : '';
+    if (list!==container) {
+      if (list) body += '</'+list+'>';
+      if (container) body += '<'+container+'>';
+      list = container;
+    }
+    body += '<'+tag+'>'+escaped(text)+'</'+tag+'>';
+  }
+  if (list) body += '</'+list+'>';
+  return html.slice(0,start.index+start[0].length)+body+html.slice(end);
+}
+
 export class LetterDraftStore {
   private memory = new Map<string,Saved>();
   private keys:LocalAgentVaultKeyProvider;
@@ -81,16 +106,48 @@ export class LetterDraftStore {
   constructor(private root?:string) {
     this.keys = new LocalAgentVaultKeyProvider(root && join(root,'keys','letter-draft.key'));
   }
-  private file(id:string) {
-    return join(this.root!,'agent-runs',z.string().uuid().parse(id),'letter-draft.vault');
+  private file(id:string,peer?:string) {
+    return join(this.root!,'agent-runs',z.string().uuid().parse(id),peer ? 'letter-merge-'+z.string().uuid().parse(peer)+'.vault' : 'letter-draft.vault');
   }
-  private async read(id:string,context:string):Promise<Saved> {
+  private async read(id:string,context:string,peer?:string):Promise<Saved> {
     const empty = {revision:0,changes:{}};
     if (!this.root) return structuredClone(this.memory.get(context) ?? empty);
     let sealed:string;
-    try { sealed = await readFile(this.file(id),'utf8'); }
+    try { sealed = await readFile(this.file(id,peer),'utf8'); }
     catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return empty; throw e; }
     return saved.parse(openSealed(sealed,await this.keys.key(),context));
+  }
+  private async write(id:string,context:string,data:Saved,peer?:string) {
+    if (!this.root) { this.memory.set(context,data); return; }
+    const file = this.file(id,peer);
+    const temp = file+'.'+randomUUID();
+    try {
+      await mkdir(join(file,'..'),{recursive:true,mode:0o700});
+      await writeFile(temp,seal(data,await this.keys.key(),context),{flag:'wx',mode:0o600});
+      await rename(temp,file);
+    } finally { await rm(temp,{force:true}); }
+  }
+  merge(id:string,pair:z.infer<typeof mergePair>,html:string,
+    sources:Record<'A'|'B',{blocks:{tag:string}[]}>,revision?:number,blocks?:z.infer<typeof mergedBlocks>) {
+    const context = ['letter-merge',id,pair.sha256,pair.peer,pair.peerHash].join('/');
+    const task = this.tail.then(async ()=>{
+      const data = await this.read(id,context,pair.peer);
+      if (revision !== undefined && data.revision !== revision) throw invalid('Die Mitte wurde inzwischen geändert. Bitte neu laden.');
+      const items = blocks ?? data.blocks ?? [];
+      const parts = items.map(item=>{
+        const tag = sources[item.side].blocks[item.index]?.tag;
+        if (!tag) throw invalid('Die Ausgangsfassung enthält diesen Abschnitt nicht.');
+        return {tag,text:item.text};
+      });
+      if (blocks) {
+        data.blocks = blocks;
+        data.revision++;
+        await this.write(id,context,data,pair.peer);
+      }
+      return {view:{revision:data.revision,blocks:items},render:()=>renderMerge(html,parts)};
+    });
+    this.tail = task.then(()=>undefined,()=>undefined);
+    return task;
   }
   access(id:string,digest:string,html:string,revision?:number,edit?:z.infer<typeof letterSave>) {
     const context = 'letter/'+id+'/'+digest;
@@ -105,16 +162,7 @@ export class LetterDraftStore {
       else data.changes[edit.index] = edit.text;
       if (Object.values(data.changes).reduce((sum,item)=>sum+item.length,0)>200000) throw invalid('Die Arbeitsfassung ist zu lang.');
       data.revision++;
-      if (!this.root) this.memory.set(context,data);
-      else {
-        const file = this.file(id);
-        const temp = file+'.'+randomUUID();
-        try {
-          await mkdir(join(file,'..'),{recursive:true,mode:0o700});
-          await writeFile(temp,seal(data,await this.keys.key(),context),{flag:'wx',mode:0o600});
-          await rename(temp,file);
-        } finally { await rm(temp,{force:true}); }
-      }
+      await this.write(id,context,data);
       return letterContent(html,data);
     });
     this.tail = task.then(()=>undefined,()=>undefined);
@@ -143,7 +191,7 @@ export function blockTask(blocks:ReturnType<typeof letterContent>['view']['block
   job:{title:string;company:string}, facts:string[]) {
   const block = blocks[request.index];
   if (!block) throw invalid('Dieser Abschnitt ist nicht mehr verfügbar.');
-  const source = request.mode==='rewrite' && request.draft ? request.draft : block.text;
+  const source = request.draft ?? block.text;
   const words = new Set((source+' '+request.instruction+' '+job.title).toLowerCase().match(/[\p{L}\d+#]{4,}/gu));
   const evidence = facts.map(statement=>({statement,score:[...new Set(statement.toLowerCase().match(/[\p{L}\d+#]{4,}/gu))]
     .filter(word=>words.has(word)).length})).filter(item=>item.score>0).sort((a,b)=>b.score-a.score)
@@ -159,8 +207,8 @@ export function blockTask(blocks:ReturnType<typeof letterContent>['view']['block
     'Erfinde keine Behauptungen, Zahlen oder Qualifikationen. Behalte Namen und Daten korrekt bei. Belege dienen zur Kontrolle. Keine Beleg-IDs ausgeben.',
     'Prüfe vor der Ausgabe, ob der Stil „'+request.tone+'“ im Text erkennbar ist. Gib eine eigenständige Formulierung zurück. Der Ausgangstext oder ein Austausch einzelner Wörter reicht nicht.',
     JSON.stringify({stelle:job.title,firma:job.company,art:block.tag,ton:request.tone,wunsch:request.instruction,
-      vorher:blocks[request.index-1]?.text.slice(-500),abschnitt:source,
-      danach:blocks[request.index+1]?.text.slice(0,500),belege:evidence})
+      vorher:request.neighbours?.previous ?? blocks[request.index-1]?.text.slice(-500),abschnitt:source,
+      danach:request.neighbours?.next ?? blocks[request.index+1]?.text.slice(0,500),belege:evidence})
   ].join('\n');
 }
 

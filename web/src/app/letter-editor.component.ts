@@ -7,6 +7,14 @@ import { ApiService } from './api.service';
 import { answerTones, type AnswerTone, type LetterDraft } from './models';
 import { ProfileLearning } from './profile-learning';
 
+export interface InlineBlock {
+  index:number;
+  revision:number;
+  text:string;
+  tag:string;
+  neighbours:{previous:string;next:string};
+}
+
 interface Edit {
   instruction:string;
   tone:AnswerTone;
@@ -33,6 +41,9 @@ export class LetterEditorComponent implements OnChanges,OnDestroy {
   @Input({required:true}) original!:SafeResourceUrl;
   @Input() provider = '';
   @Input() tone:AnswerTone = 'Sachlich';
+  @Input() inline?:InlineBlock;
+  readonly accepted = output<string>();
+  readonly dismiss = output<void>();
   readonly diagnostics = output<void>();
   readonly learning = inject(ProfileLearning);
   private api = inject(ApiService);
@@ -50,6 +61,17 @@ export class LetterEditorComponent implements OnChanges,OnDestroy {
   download = '';
 
   ngOnChanges(changes:Record<string,unknown>) {
+    if (this.inline) {
+      if (changes['inline']) {
+        this.request?.unsubscribe();
+        this.pending.set('');
+        this.active=0;
+        this.edits=[{instruction:'',tone:this.tone}];
+        const {revision,text,tag}=this.inline;
+        this.draft.set({revision,blocks:[{tag,text,original:text}]});
+      }
+      return;
+    }
     if (changes['runId'] || changes['sha256']) this.load();
   }
   ngOnDestroy() { this.request?.unsubscribe(); }
@@ -81,6 +103,7 @@ export class LetterEditorComponent implements OnChanges,OnDestroy {
   select(i:number) {
     if (this.pending()) return;
     this.changed.set('');
+    if (this.inline) return this.dismiss.emit();
     this.active = this.active===i ? -1 : i;
   }
   generate(i:number,mode:'regenerate'|'rewrite',tone?:AnswerTone) {
@@ -101,7 +124,8 @@ export class LetterEditorComponent implements OnChanges,OnDestroy {
     this.pending.set('generating');
     this.learning.record('action',mode==='rewrite'?'rewrite_block':'new_block');
     this.request = this.api.rewriteLetter(this.runId,{
-      sha256:this.sha256,revision:data.revision,index:i,tone:edit.tone,mode,instruction:edit.instruction.trim(),
+      sha256:this.sha256,revision:data.revision,index:this.inline?.index ?? i,tone:edit.tone,mode,instruction:edit.instruction.trim(),
+      ...(this.inline ? {draft:this.inline.text,neighbours:this.inline.neighbours} : {}),
       variation,...(mode==='rewrite' && draft ? {draft} : {})
     },key).subscribe({
       next:result=>{
@@ -143,6 +167,12 @@ export class LetterEditorComponent implements OnChanges,OnDestroy {
     const data = this.draft();
     const edit = this.edits[i];
     if (!data || !edit || this.pending() || (text!==null && !text.trim())) return;
+    if (this.inline && text) {
+      if (edit.typed) this.learning.text('letter_block',text);
+      this.learning.record('action','apply_block');
+      this.accepted.emit(text.trim());
+      return;
+    }
     this.pending.set('saving');
     this.changed.set('');
     edit.error = '';

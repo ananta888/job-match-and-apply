@@ -1,0 +1,79 @@
+@if (error()) {
+  <p role="alert">{{ error() }} @if (!workspace()) { <button (click)="load()">Erneut laden</button> }</p>
+}
+@if (workspace();as state) {
+  @let locked=!!editing || saving();
+  <div class="bar">
+    <div role="group" aria-label="Unterschiede markieren">
+      @for (pair of comparisons;track $index) {
+        <button [disabled]="locked || !!preview" [attr.aria-pressed]="comparison===$index"
+          (click)="comparison=$index;refresh()">{{ pair[0] }} ↔ {{ pair[1] }}</button>
+      }
+      <label><input type="checkbox" [checked]="onlyChanges" [disabled]="locked || !!preview"
+        (change)="onlyChanges=!onlyChanges;refresh()"> Nur Unterschiede ({{ differences }})</label>
+    </div>
+    <div>
+      <button [disabled]="locked || !!preview || !state.past.length" (click)="history(true)">Rückgängig</button>
+      <button [disabled]="locked || !!preview || !state.future.length" (click)="history(false)">Wiederholen</button>
+      @if (download) {
+        <button (click)="toggleLayout()" [disabled]="locked">{{ preview ? 'Zum Vergleich' : 'Mitte ansehen' }}</button>
+        <a [href]="download" download="Anschreiben.html">HTML speichern</a>
+      } @else {
+        <button class="primary" [disabled]="locked || !hasMiddle" (click)="save()">{{ saving() ? 'Speichert …' : 'Mitte speichern' }}</button>
+      }
+    </div>
+  </div>
+  <div class="info">
+    <p>Text anklicken zum Bearbeiten. A und B sind temporäre Kopien. Gespeichert wird nur die Mitte als eigener Entwurf für dieses Paar.</p>
+    <span role="status">{{ message() }}</span>
+  </div>
+  @if (preview) {
+    <iframe [src]="preview" sandbox title="Zusammengeführtes Anschreiben"></iframe>
+  } @else {
+    <div class="columns headings">
+      <div><strong>A · Links</strong><button [disabled]="locked" (click)="copy('A','Mitte')">Alles aus A → Mitte</button></div>
+      <div class="middle"><strong>Mitte · Dein Anschreiben</strong>
+        <span>{{ !hasMiddle ? 'Leer' : !dirty ? 'Gespeichert' : !state.saved.revision && !state.past.length ? 'Start mit A' : 'Ungespeichert' }}</span>
+      </div>
+      <div><strong>B · Rechts</strong><button [disabled]="locked" (click)="copy('B','Mitte')">Alles aus B → Mitte</button></div>
+    </div>
+    @for (item of visible;track item.index) {
+      <div class="columns line" [attr.data-row]="item.index">
+        @for (col of columns;track col) {
+          <section [attr.aria-label]="col+' · Abschnitt '+(item.index+1)" [class.middle]="col==='Mitte'"
+            [class.selected]="editing?.row===item.index && editing?.column===col">
+            <div class="label">{{ col }} · {{ item.index+1 }}
+              @if (col==='Mitte' && item.row.Mitte;as origin) { <span>aus {{ origin.side }}</span> }
+            </div>
+            @if (item.row[col];as cell) {
+              <button class="passage" [class.heading]="cell.tag.startsWith('h')" [disabled]="locked"
+                [attr.aria-label]="col+' · Abschnitt '+(item.index+1)+' bearbeiten, '+cell.text"
+                (click)="edit(item.index,col)">@for (part of item.marks[col];track $index) {@if (!part.changed) {<span>{{ part.text }}</span>} @else if (col===comparisons[comparison][0]) {<del>{{ part.text }}</del>} @else {<ins>{{ part.text }}</ins>}} @empty {<span>{{ cell.text }}</span>}</button>
+              <div class="actions">
+                <button [disabled]="locked" (click)="edit(item.index,col)">Bearbeiten</button>
+                @for (dest of columns;track dest) {
+                  @if (dest!==col) {
+                    <button [disabled]="locked || (item.row[dest]?.text===cell.text && item.row[dest]?.tag===cell.tag)"
+                      [attr.aria-label]="'Abschnitt '+(item.index+1)+' von '+col+' nach '+dest"
+                      (click)="copy(col,dest,item.index)">{{ dest==='A' || col==='B' ? '←' : '→' }} {{ dest }}</button>
+                  }
+                }
+                @if (col==='Mitte') { <button [disabled]="locked" (click)="remove(item.index)">Entfernen</button> }
+              </div>
+            } @else { <span class="empty">Kein Abschnitt</span> }
+          </section>
+        }
+      </div>
+      @if (editing;as editor) {
+        @if (editor.row===item.index) {
+          <div class="editor">
+            <strong>{{ editor.column }} · Abschnitt {{ item.index+1 }} bearbeiten</strong>
+            <app-letter-editor [runId]="editor.source.id" [sha256]="editor.source.sha256" [original]="editor.source.url"
+              [provider]="editor.source.provider" [tone]="tone" [inline]="editor.block" (accepted)="accept($event)"
+              (dismiss)="editing=undefined" (diagnostics)="diagnostics.emit()" />
+          </div>
+        }
+      }
+    } @empty { <p class="empty">Keine Unterschiede für dieses Paar.</p> }
+  }
+} @else if (!error()) { <p role="status">Abschnitte werden verglichen …</p> }

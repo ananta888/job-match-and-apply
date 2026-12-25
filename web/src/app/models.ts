@@ -259,8 +259,14 @@ export interface LetterDraft {
   revision:number;
   blocks:{tag:string;original:string;text:string}[];
 }
+export interface LetterMerge {
+  revision:number;
+  blocks:{side:'A'|'B';index:number;text:string}[];
+}
+export type LetterPair = {sha256:string;peer:string;peerHash:string};
 export interface LetterTarget {sha256:string;revision:number;index:number}
 export interface LetterRewrite extends LetterTarget {
+  neighbours?:{previous:string;next:string};
   tone:AnswerTone;mode:'rewrite'|'regenerate';instruction:string;draft?:string;variation?:number;
 }
 export interface ApplicationTopicGroups {

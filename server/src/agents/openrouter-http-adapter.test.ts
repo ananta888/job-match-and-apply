@@ -258,6 +258,33 @@ describe('OpenRouterHttpAgentAdapter', () => {
   });
 });
 
+it('disables thinking and requests JSON for DeepSeek direct matching without leaking provider options to other hosts', async () => {
+  const {context} = harness([]);
+  for (const host of ['api.deepseek.com', 'api.deepseek.com.example.org']) {
+    const calls: Record<string, unknown>[] = [];
+    const adapter = new OpenRouterHttpAgentAdapter({
+      endpoint: `https://${host}/v1/chat/completions`,
+      credentialEnv: () => ({ OPENROUTER_API_KEY:'synthetic' }),
+      fetchImpl: async (_, init) => {
+        calls.push(JSON.parse(String(init?.body)));
+        return jsonResponse({choices:[{finish_reason:'stop', message:{content:'{"groups":[{"title":"Cloud","items":[0]}]}'}}]});
+      },
+    });
+    const run = await adapter.start(context({task:'Liefere JSON', model:'deepseek-flash',
+      metadata:{workflowId:'application-topic-groups', reasoning:'off', maxOutputTokens:8192}}));
+    expect(await run.completion).toMatchObject({state:'succeeded'});
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({max_tokens:8192});
+    if (host === 'api.deepseek.com') {
+      expect(calls[0]).toMatchObject({thinking:{type:'disabled'}, response_format:{type:'json_object'}});
+    } else {
+      expect(calls[0]).not.toHaveProperty('thinking');
+      expect(calls[0]).not.toHaveProperty('response_format');
+    }
+    expect(calls[0]).not.toHaveProperty('reasoning');
+  }
+});
+
 it('binds keys to a single endpoint and sends a plain CV request without router extensions', async () => {
   const {context, events} = harness([]);
   let endpoint = 'https://api.deepseek.com';

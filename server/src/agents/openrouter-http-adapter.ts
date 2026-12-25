@@ -312,7 +312,11 @@ export class OpenRouterHttpAgentAdapter implements AgentRunnerPort {
       transport: 'openrouter-chat-completions-v1', model, reasoning: effectiveReasoning } }).catch(() => undefined);
     try {
       for (let round = 1; round <= MAX_CORRECTION_ROUNDS; round += 1) {
-        const result = await this.complete(endpoint, messages, key, model, effectiveReasoning, controller, Math.max(1, deadline - Date.now()), Math.max(1, remainingOutputTokens));
+        const result = await this.complete(
+          endpoint, messages, key, model, effectiveReasoning, controller,
+          Math.max(1, deadline - Date.now()), Math.max(1, remainingOutputTokens),
+          request.metadata?.workflowId === 'application-topic-groups',
+        );
         effectiveReasoning = result.effectiveReasoning;
         // Missing usage cannot create a fresh allowance for a second paid call.
         remainingOutputTokens = result.outputTokens === undefined ? 0 : Math.max(0, remainingOutputTokens - result.outputTokens);
@@ -422,7 +426,9 @@ export class OpenRouterHttpAgentAdapter implements AgentRunnerPort {
     runController: AbortController,
     wallTimeMs: number,
     maxOutputTokens: number,
+    topicMatching: boolean,
   ): Promise<ChatCompletionResult> {
+    const host = new URL(endpoint).hostname;
     const fetchImpl = this.options.fetchImpl ?? fetch;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(new Error('openrouter_call_timed_out')), wallTimeMs);
@@ -441,7 +447,11 @@ export class OpenRouterHttpAgentAdapter implements AgentRunnerPort {
             messages,
             temperature: 0.2,
             max_tokens: maxOutputTokens,
-            ...(new URL(endpoint).hostname === 'openrouter.ai' ? {
+            ...(host === 'api.deepseek.com' && topicMatching ? {
+              ...(effective === 'off' ? { thinking: { type: 'disabled' } } : {}),
+              response_format: { type: 'json_object' },
+            } : {}),
+            ...(host === 'openrouter.ai' ? {
               provider: { sort: 'throughput' },
               ...reasoningParameter(effective),
               usage: { include: true },
@@ -458,7 +468,7 @@ export class OpenRouterHttpAgentAdapter implements AgentRunnerPort {
       let response = await send(effective);
       // Some endpoints reject disabling reasoning (HTTP 400); fall back to the
       // smallest level and report the EFFECTIVE reasoning honestly afterwards.
-      if (response.status === 400 && effective === 'off') {
+      if (host === 'openrouter.ai' && response.status === 400 && effective === 'off') {
         effective = 'low';
         response = await send(effective);
       }

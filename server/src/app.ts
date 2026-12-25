@@ -4346,7 +4346,7 @@ export function createApp(
       const code = topicErrorCode(error);
       response.status(code === 'no_requirements' ? 422 : 502).json({
         code, error: 'Die lokale Einteilung bleibt erhalten.',
-        ...(!payload.rewrite && ['empty_groups','unmatched_topics','invalid_response'].includes(code)
+        ...(!payload.rewrite && ['empty_groups','unmatched_topics','invalid_response','openrouter_output_truncated'].includes(code)
           ? { matches: analysis.matchMatrix.matches } : {})
       });
     }

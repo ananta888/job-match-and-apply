@@ -10,7 +10,7 @@ import { evidenceOptions, groupTopics, openQuestions, questionFor, type TopicGro
 
 function topicFailure(code: unknown, status: number): string {
   switch (code) {
-    case 'openrouter_output_truncated': return 'Die Antwort wurde abgeschnitten. Versuche es erneut oder wähle ein anderes Modell.';
+    case 'openrouter_output_truncated': return 'Die KI hat ihr Antwortlimit erreicht. Die unvollständige Antwort wurde verworfen.';
     case 'no_requirements': return 'Im Anzeigentext wurden keine Anforderungen erkannt. Prüfe, ob die Stellenbeschreibung vollständig ist.';
     case 'empty_groups': return 'Die KI hat keine Themen ausgewählt.';
     case 'unmatched_topics': return 'Die Themen der KI passen zu keiner der erkannten Anforderungen.';

@@ -33,23 +33,27 @@ const VALID_ITERATION_MANIFEST = JSON.stringify({
 });
 
 test.describe('Bewerbungspipeline – offline browser contract', () => {
-  test('shows local requirements immediately after an empty AI response and allows a retry', async ({page,agentApi}) => {
-    agentApi.seedPipelineCase();
-    const id = 'req-1-schulungen';
-    const matches = [{requirement_id:id,competency:'Planung und Durchführung von Schulungen',priority:'important',
-      classification:'gap', evidence_claim_ids:[]}];
-    let calls = 0;
-    await page.route('**/api/applications/topic-groups', route => ++calls === 1
-      ? route.fulfill({status:502,json:{code:'empty_groups',matches}})
-      : route.fulfill({json:{matches,analysisId:'retry',groups:[{title:'Kundentraining',ids:[id]}],links:{}}}));
-    await openPipelineWorkbench(page,'automatic');
-    const topics = page.getByTestId('application-topics');
-    await expect(topics).toContainText('lokalen Auswertung');
-    await expect(topics.getByRole('combobox',{name:/Schulungen/})).toBeVisible();
-    await topics.getByRole('button',{name:'Mit KI abgleichen'}).click();
-    await expect(topics).toContainText('Kundentraining');
-    expect(calls).toBe(2);
-  });
+  for (const [code, reason] of [['empty_groups', 'an empty AI response'], ['openrouter_output_truncated', 'a truncated AI response']]) {
+    test(`shows local requirements immediately after ${reason} and allows a retry`, async ({page,agentApi}) => {
+      agentApi.seedPipelineCase();
+      const id = 'req-1-schulungen';
+      const matches = [{requirement_id:id,competency:'Planung und Durchführung von Schulungen',priority:'important',
+        classification:'gap', evidence_claim_ids:[]}];
+      let calls = 0;
+      await page.route('**/api/applications/topic-groups', route => ++calls === 1
+        ? route.fulfill({status:502,json:{code,matches}})
+        : route.fulfill({json:{matches,analysisId:'retry',groups:[{title:'Kundentraining',ids:[id]}],links:{}}}));
+      await openPipelineWorkbench(page,'automatic');
+      const topics = page.getByTestId('application-topics');
+      if (code === 'openrouter_output_truncated') await expect(topics).toContainText('Antwortlimit');
+      await expect(topics).toContainText('lokalen Auswertung');
+      expect(calls).toBe(1);
+      await expect(topics.getByRole('combobox',{name:/Schulungen/})).toBeVisible();
+      await topics.getByRole('button',{name:'Mit KI abgleichen'}).click();
+      await expect(topics).toContainText('Kundentraining');
+      expect(calls).toBe(2);
+    });
+  }
 
   for (const width of [390, 1440]) {
     test(`preselects the answer tone before a run and edits only one proposed answer at ${width}px`, async ({page, agentApi}) => {

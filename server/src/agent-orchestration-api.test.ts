@@ -136,6 +136,8 @@ it('reports a truncated topic answer without exposing provider response details'
   const reply = await request(app).post('/api/applications/topic-groups')
     .send({ providerId: 'fake', runtimeTarget, job, documentType: 'cover_letter' }).expect(502);
   expect(reply.body.code).toBe('openrouter_output_truncated');
+  expect(reply.body.matches?.map((row: {competency:string}) => row.competency)).toEqual(['Lieferung', 'Betrieb']);
+  expect(provider.requests).toHaveLength(1);
   expect(reply.text).not.toContain('private raw data');
   expect(await dependencies.store.list()).toEqual([]);
 }, 15000);

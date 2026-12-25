@@ -225,6 +225,10 @@ export interface ApplicationTopic {
   rationale: string;
 }
 
+export interface ApplicationTopicGroups {
+  groups: Array<{ title: string; ids: string[]; question?: { id: string; text: string } }>;
+  links: Record<string, string>;
+}
 export interface CandidateMatchAnalysis {
   jobAnalysis: Record<string, unknown>;
   matchMatrix: { matches?: ApplicationTopic[]; unresolved_questions?: string[] };

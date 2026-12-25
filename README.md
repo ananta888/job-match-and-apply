@@ -99,6 +99,14 @@ ist kein ATS-Score.
 
 ## Eigene Angaben zur Bewerbung
 
+Ab sechs Einzelpunkten zeigt die Werkstatt zuerst aufklappbare Themenbereiche.
+**Mit KI abgleichen** sendet die Anforderungen und freigegebene Profilaussagen an
+den angezeigten Anbieter. Die KI schlägt passende Belege vor und stellt höchstens
+drei Rückfragen. Mit **Beleg zuordnen** kannst du eine Zuordnung übernehmen.
+Nicht zugeordnete Punkte bleiben aufklappbar. Ohne KI funktioniert die lokale Einteilung.
+Auf Wunsch kannst du den Abgleich für lange Anzeigen im Browser für diesen Anbieter
+automatisch einschalten und am selben Schalter wieder ausschalten.
+
 In der Bewerbungswerkstatt kannst du jedes Thema auf Standard lassen. Für eine abweichende
 Bezeichnung wählst du **Steht anders im Lebenslauf** und suchst eine für das Dokument
 freigegebene Aussage. Für zusätzliche Erfahrung wählst du **Das kann ich** oder

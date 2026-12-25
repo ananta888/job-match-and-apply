@@ -77,6 +77,52 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
   }
 
   for (const width of [390, 1440]) {
+    test(`keeps long vacancies compact and links only selected AI evidence at ${width}px`, async ({ page, agentApi }) => {
+      agentApi.seedPipelineCase();
+      await page.setViewportSize({ width, height: 1000 });
+      const names = ['Abschluss', 'Betrieb', 'Python', 'SQL', 'Kommunikation', 'Sprachen', 'Ausbildung'];
+      const matches = names.map((competency, i) => ({
+        requirement_id: 'req-' + i + '-test', competency, priority: 'important',
+        classification: i === 2 ? 'direct_match' : 'gap', evidence_claim_ids: []
+      }));
+      await page.route('**/api/applications/analyze', route => route.fulfill({ json: { jobAnalysis: {}, matchMatrix: { matches } } }));
+      let attempts = 0;
+      await page.route('**/api/applications/topic-groups', route => {
+        if (attempts++) return route.fulfill({ status: 502, json: {} });
+        return route.fulfill({ json: {
+          groups: [
+            { title: 'Ausbildung & Praxis', ids: ['req-0-test', 'req-1-test', 'req-6-test'],
+              question: { id: 'req-1-test', text: 'Welche Systeme betreust du?' } },
+            { title: 'Datenverarbeitung', ids: ['req-2-test', 'req-3-test'] },
+            { title: 'Zusammenarbeit', ids: ['req-4-test'] }
+          ],
+          links: { 'req-3-test': 'fixture-claim' }
+        } });
+      });
+      await openPipelineWorkbench(page);
+      const topics = page.getByTestId('application-topics');
+      await expect(topics.getByRole('combobox')).toHaveCount(0);
+      if (width === 390) await topics.getByRole('checkbox', { name: /Lange Anzeigen/ }).check();
+      else await topics.getByRole('button', { name: 'Mit KI abgleichen' }).click();
+      await expect(topics.locator('.group')).toHaveCount(4);
+      await topics.getByText('Datenverarbeitung').click();
+      const sql = topics.getByRole('combobox', { name: /SQL/ });
+      await expect(sql).toHaveValue('auto');
+      await topics.getByRole('button', { name: 'Beleg zuordnen' }).click();
+      await expect(sql).toHaveValue('link');
+      await topics.getByText('Ausbildung & Praxis').click();
+      await expect(topics.locator('.ask').getByText('Welche Systeme betreust du?')).toBeVisible();
+      await topics.getByRole('button', { name: 'Antwort ergänzen' }).click();
+      await expect(topics.locator('textarea')).toBeFocused();
+      await topics.locator('textarea').fill('Ich betreue Produktionssysteme.');
+      await topics.getByRole('button', { name: 'Erneut mit KI abgleichen' }).click();
+      await expect(topics.getByRole('status')).toContainText('Auswahl bleibt erhalten');
+      await expect(sql).toHaveValue('link');
+      await expectAxeClean(page, '[data-testid="application-topics"]');
+    });
+  }
+
+  for (const width of [390, 1440]) {
     test(`links profile evidence and adds personal statements only to this case at ${width}px`, async ({ page, agentApi }) => {
       const current = agentApi.seedPipelineCase();
       await page.setViewportSize({ width, height: 1000 });

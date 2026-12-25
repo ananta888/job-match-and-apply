@@ -20,8 +20,57 @@
         <small>{{ plan.personal ? 'Fragen zum Thema und ähnliche Profilbelege zuerst' : 'Offene Fragen und Profilbelege in ursprünglicher Reihenfolge' }}</small>
       </div>
     }
+    @if (grouped) {
+      <div class="overview">
+        <div>
+          <strong>{{ groups.length }} Themenbereiche</strong>
+          <p>{{ plan.grouping ? 'Mit KI abgeglichen' : 'Lokal sortiert' }} · {{ topics.length }} Einzelpunkte</p>
+        </div>
+        @if (ready) {
+          <button type="button" class="action" (click)="groupWithAi()" [disabled]="grouping">
+            {{ grouping ? 'KI gleicht ab …' : plan.grouping ? 'Erneut mit KI abgleichen' : 'Mit KI abgleichen' }}
+          </button>
+          <small>{{ providerName }} erhält dafür die Anforderungen und freigegebene Profilaussagen.</small>
+          <label class="automatic"><input type="checkbox" [ngModel]="automatic" (ngModelChange)="setAutomatic($event)"> Lange Anzeigen mit diesem Anbieter automatisch abgleichen</label>
+        } @else {
+          <button type="button" class="link" (click)="setup.emit()">KI einrichten</button>
+        }
+        @if (groupError) { <p role="status">{{ groupError }}</p> }
+      </div>
+      @for (group of groups; track group.members[0]?.requirement_id) {
+        <details class="group" #panel>
+          <summary>
+            <div class="title">
+              <strong>{{ group.title }}</strong>
+              <small>{{ summary(group) }}</small>
+              @if (group.question; as prompt) {
+                @if (!plan.choices.has(prompt.id)) { <p class="question-preview">{{ prompt.text }}</p> }
+              }
+            </div>
+            <span aria-hidden="true">⌄</span>
+          </summary>
+          @if (group.question; as prompt) {
+            @if (!plan.choices.has(prompt.id)) {
+              <div class="ask">
+                <strong>{{ prompt.text }}</strong>
+                @for (topic of group.members; track topic.requirement_id) {
+                  @if (topic.requirement_id === prompt.id) {
+                    <p>{{ topic.competency }}</p>
+                    <button class="link" type="button" (click)="answer(group, panel)">Antwort ergänzen</button>
+                  }
+                }
+              </div>
+            }
+          }
+          <ng-container *ngTemplateOutlet="rows; context: { $implicit: group.members }" />
+        </details>
+      }
+    } @else {
+      <ng-container *ngTemplateOutlet="rows; context: { $implicit: topics }" />
+    }
+    <ng-template #rows let-items>
     <ul>
-      @for (topic of topics; track topic.requirement_id) {
+      @for (topic of items; track topic.requirement_id) {
         <li>
           <div class="topic">
             <strong>{{ topic.competency }}</strong>
@@ -63,6 +112,15 @@
               <option value="link">Steht anders im Lebenslauf</option>
               <option value="partial">Das kann ich teilweise</option>
           </select>
+          @if (!plan.choices.has(topic.requirement_id)) {
+            @if (suggestion(topic); as claim) {
+              <div class="answer">
+                <strong>Vorschlag aus deinem Profil</strong>
+                <p>{{ claim.statement }}</p>
+                <button type="button" class="link" (click)="link(topic, claim.id)">Beleg zuordnen</button>
+              </div>
+            }
+          }
           @if (plan.answers.get(topic.requirement_id); as answer) {
             <div class="answer">
               @if (answer.mode === 'link') {
@@ -79,7 +137,7 @@
                 <p>Wir verwenden nur die ausgewählte Aussage. Eine andere Berufsbezeichnung gilt nicht automatisch als gleichwertig.</p>
               } @else {
                 <label>{{ plan.personal ? question(topic, answer.mode === 'partial') : 'Welche eigene Erfahrung möchtest du ergänzen?' }}
-                  <textarea rows="2" maxlength="500" [(ngModel)]="answer.statement" placeholder="Ein kurzer Satz genügt."></textarea>
+                  <textarea [attr.data-answer]="topic.requirement_id" rows="2" maxlength="500" [(ngModel)]="answer.statement" placeholder="Ein kurzer Satz genügt."></textarea>
                 </label>
               }
               <small>Beim Start gilt deine Angabe nur für dieses Dokument. Ohne Eingabe bleibt der Standard.</small>
@@ -90,12 +148,13 @@
         <li>Keine einzelnen Anforderungen erkannt. Es gelten die Angaben aus deinem Profil.</li>
       }
     </ul>
+    </ng-template>
   }
   <footer>
     @if (documentType === 'cover_letter') {
       <label><input type="checkbox" [(ngModel)]="plan.clarifications"> Rückfragen zu Ton und Schwerpunkt zulassen</label>
     }
     <button class="link" type="button" (click)="openProfile.emit()">Profil ergänzen</button>
-    @if (!failed) { <button class="link" type="button" [disabled]="loading" (click)="load()">Neu abgleichen</button> }
+    @if (!failed) { <button class="link" type="button" [disabled]="loading" (click)="load(true)">Neu abgleichen</button> }
   </footer>
 </section>

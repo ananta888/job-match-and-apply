@@ -41,3 +41,29 @@ textarea, input[type=search] { display: block; width: 100%; padding: 10px; font:
 .presets button { cursor: pointer; border: 1px solid var(--color-border); background: white; color: inherit; border-radius: 20px; font-size: 13px; font-weight: 600; padding: 7px 12px; }
 .presets button[aria-pressed=true] { border-color: var(--color-primary); color: var(--color-primary); background: var(--color-primary-soft, #f1efff); }
 .presets small { margin: 0 4px; font-size: 12px; }
+
+.overview, .group > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; }
+.overview { margin: 15px 0; padding: 14px; background: var(--color-surface-muted); border-radius: 12px; }
+.overview p, .overview small, .title small { margin: 0; }
+.overview small { flex-basis: 100%; }
+.action { padding: 9px 14px; color: white; font: inherit; font-size: 13px; font-weight: 600; background: var(--color-primary); border: none; border-radius: 8px; cursor: pointer; }
+.action:disabled { opacity: .7; cursor: progress; }
+.group { border-top: 1px solid var(--color-border); }
+.group > summary { flex-wrap: nowrap; padding: 14px 0; list-style: none; }
+.group > summary::-webkit-details-marker { display: none; }
+.group > summary:hover { text-decoration: none; }
+.group > summary:hover strong { color: var(--color-primary); }
+.group > summary span { font-size: 22px; }
+.group[open] > summary span { transform: rotate(180deg); }
+.title strong, .title small { display: block; overflow-wrap: anywhere; }
+.title strong { font-size: 15px; color: var(--color-text); }
+.title small { margin-top: 3px; font-size: 12px; font-weight: 450; }
+.ask { background: var(--color-surface-muted); border-left: 3px solid var(--color-primary); padding: 12px; border-radius: 0 8px 8px 0; overflow-wrap: anywhere; }
+footer { margin-top: 12px; }
+
+header .link, .group .link, .overview .link { min-height: 34px; }
+.question-preview { margin: 6px 0 0; color: var(--color-primary); font-weight: 500; }
+.group[open] .question-preview { display: none; }
+textarea { scroll-margin-block-start: 160px; }
+
+.automatic { display: flex; align-items: flex-start; gap: 5px; font-size: 12px; min-height: 28px; color: var(--color-text-secondary); }

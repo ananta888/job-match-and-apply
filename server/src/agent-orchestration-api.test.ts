@@ -27,6 +27,26 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
+it('groups topics with the selected tool-free provider and only returns eligible reference IDs', async () => {
+  const output = {
+    groups: [{ title: 'Auslieferung und Betrieb', items: [0, 1], question: { item: 1, text: 'Welche Anlagen hast du betrieben?' } }],
+    links: [{ item: 1, claim: 0 }, { item: 0, claim: 9000 }]
+  };
+  const provider = new CapturingFakeProvider({ steps: [
+    { kind: 'agent_message_completed', data: { text: JSON.stringify(output) } }
+  ] });
+  const { app, dependencies } = await apiFixture({ provider, isolated: true });
+  const job = { id: 'group', sourceId: 'demo', title: 'Techniker', company: 'Test', location: 'Halle', workModel: 'onsite',
+    employmentType: 'full_time', skills: ['Lieferung', 'Betrieb'], description: '' };
+  const reply = await request(app).post('/api/applications/topic-groups')
+    .send({ providerId: 'fake', runtimeTarget, job, documentType: 'cover_letter' }).expect(200);
+  expect(reply.body.groups[0].ids).toEqual(['req-1-lieferung', 'req-2-betrieb']);
+  expect(reply.body.links).toEqual({ 'req-2-betrieb': 'claim-role' });
+  expect(provider.requests[0]?.task).not.toContain('100,000 users');
+  expect(provider.requests[0]?.metadata?.providerToolMode).toBe('none');
+  expect(await dependencies.store.list()).toEqual([]);
+}, 15000);
+
 const runtimeTarget = FAKE_RUNTIME_TARGET;
 const digest = (value: string): string => createHash('sha256').update(value).digest('hex');
 const repositoryRoot = resolve(process.cwd(), '..');
@@ -49,7 +69,7 @@ function configuredStore(real = false): MemoryConfigStore {
   return new MemoryConfigStore(configuration);
 }
 
-async function apiFixture(options: { real?: boolean; provider?: FakeAgentProvider } = {}) {
+async function apiFixture(options: { real?: boolean; provider?: FakeAgentProvider; isolated?: boolean } = {}) {
   const root = await mkdtemp(resolve(tmpdir(), 'agent-orchestration-api-'));
   roots.push(root);
   const store = configuredStore(options.real);
@@ -60,6 +80,7 @@ async function apiFixture(options: { real?: boolean; provider?: FakeAgentProvide
   const workRoot = resolve(root, 'application-work');
   const dependencies = createDefaultAgentApiDependencies(true);
   dependencies.artifacts = new AgentArtifactStore(resolve(root, 'agent-artifacts'));
+  if (options.isolated) dependencies.workspaceRoot = root;
   if (options.provider) {
     const runStore = new MemoryAgentRunStore();
     const center = new AgentControlCenter(runStore, [options.provider], {

@@ -1072,7 +1072,9 @@
             </article></section>
             @if (!caseShowsTopics(match)) {
               @defer (on immediate) {
-                <app-application-topics [claims]="candidateProfile?.claims ?? []" [job]="match.job" [documentType]="documentType"
+                <app-application-topics [claims]="candidateProfile?.claims ?? []"
+                    [providerId]="agentOrchestrationForm.providerId" [providerName]="cvAiProviderLabel(agentOrchestrationForm.providerId)"
+                    [installation]="selectedAgentOrchestrationInstallation()" (setup)="openAiSetup()" [job]="match.job" [documentType]="documentType"
                   [plan]="topicPlan(match.job, documentType)" (openProfile)="select('identity')" />
               }
             }
@@ -1104,7 +1106,9 @@
                 </div>
                 @if (application.identityMode === 'incognito') { <div class="warning-box" role="status"><strong>Finalisierung gesperrt</strong><p>Inkognito-Identitäten sind ausschließlich für Vorschau und UI-Tests erlaubt. Freigabe und Export bleiben serverseitig blockiert.</p></div> }
                 @defer (on immediate) {
-                  <app-application-topics [claims]="candidateProfile?.claims ?? []" [job]="application.job" [documentType]="application.documentType"
+                  <app-application-topics [claims]="candidateProfile?.claims ?? []"
+                    [providerId]="agentOrchestrationForm.providerId" [providerName]="cvAiProviderLabel(agentOrchestrationForm.providerId)"
+                    [installation]="selectedAgentOrchestrationInstallation()" (setup)="openAiSetup()" [job]="application.job" [documentType]="application.documentType"
                     [plan]="caseTopicPlan(application)" (openProfile)="select('identity')" />
                 }
                 <section class="cv-agent-progress" data-testid="application-agent-chain" aria-labelledby="application-agent-heading">

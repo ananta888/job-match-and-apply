@@ -1,3 +1,4 @@
+import { runTopicRequest, topicRequest } from './services/application-topic-groups.js';
 import { maskPrompt } from './agents/prompt-privacy.js';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
@@ -541,7 +542,7 @@ export function createDefaultAgentApiDependencies(memory = false): AgentApiDepen
           ? data.request as Record<string, unknown> : undefined;
         const createdMetadata = createdRequest?.metadata && typeof createdRequest.metadata === 'object'
           ? createdRequest.metadata as Record<string, unknown> : undefined;
-        if (createdMetadata?.workflowId === 'cv-ai-structuring') telemetry.markPrivateRun(event.runId);
+        if (createdMetadata?.workflowId === 'cv-ai-structuring' || createdMetadata?.workflowId === 'application-topic-groups') telemetry.markPrivateRun(event.runId);
       }
       if (telemetry.isPrivateRun(event.runId)) return;
       eventFeed.append(event);
@@ -799,8 +800,8 @@ function usageView(events: AgentEvent[], run: AgentRun) {
   };
 }
 
-function isCvAiStructuringRun(run: AgentRun): boolean {
-  return run.request.metadata?.workflowId === 'cv-ai-structuring';
+function isPrivateAgentRun(run: AgentRun): boolean {
+  return run.request.metadata?.workflowId === 'cv-ai-structuring' || run.request.metadata?.workflowId === 'application-topic-groups';
 }
 
 /**
@@ -814,7 +815,7 @@ export async function restorePrivateAgentRunClassifications(
   const recoveredRuns = await agentApi.center.list();
   let marked = 0;
   for (const run of recoveredRuns) {
-    if (!isCvAiStructuringRun(run)) continue;
+    if (!isPrivateAgentRun(run)) continue;
     agentApi.telemetry.markPrivateRun(run.id);
     marked += 1;
   }
@@ -856,7 +857,7 @@ function publicAgentQueueDiagnostics(
 async function agentRunView(center: AgentControlCenter, run: AgentRun) {
   // CV source text and the provider proposal have a dedicated, data-minimized
   // API. They must never fall through to the generic Agent Center projection.
-  if (isCvAiStructuringRun(run)) {
+  if (isPrivateAgentRun(run)) {
     throw Object.assign(new Error('Agentenlauf nicht gefunden.'), { statusCode: 404 });
   }
   const events = await center.events(run.id);
@@ -1526,7 +1527,7 @@ export function createApp(
   app.get('/api/agents/health', asyncRoute(async (_request, response) => {
     const providers = await discoverAgentProviders();
     const allRuns = await agentApi.center.list();
-    const hidden = new Set(allRuns.filter(isCvAiStructuringRun).map((run) => run.id));
+    const hidden = new Set(allRuns.filter(isPrivateAgentRun).map((run) => run.id));
     const runs = allRuns.filter((run) => !hidden.has(run.id));
     const queue = await agentApi.center.getQueueDiagnostics();
     const publicQueue = publicAgentQueueDiagnostics(queue, runs);
@@ -1541,13 +1542,13 @@ export function createApp(
   }));
 
   app.get('/api/agents/queue', asyncRoute(async (_request, response) => {
-    const runs = (await agentApi.center.list()).filter((run) => !isCvAiStructuringRun(run));
+    const runs = (await agentApi.center.list()).filter((run) => !isPrivateAgentRun(run));
     const queue = await agentApi.center.getQueueDiagnostics();
     response.json(publicAgentQueueDiagnostics(queue, runs));
   }));
 
   app.get('/api/agents/recovery', asyncRoute(async (_request, response) => {
-    const hidden = new Set((await agentApi.center.list()).filter(isCvAiStructuringRun).map((run) => run.id));
+    const hidden = new Set((await agentApi.center.list()).filter(isPrivateAgentRun).map((run) => run.id));
     response.json({ runs: (await agentApi.center.getRecoveryDiagnostics()).filter((entry) => !hidden.has(entry.runId)) });
   }));
 
@@ -1556,7 +1557,7 @@ export function createApp(
       discoverAgentProviders(), agentApi.center.list(), agentApi.center.getQueueDiagnostics(),
       agentApi.center.getRecoveryDiagnostics(), store.load()
     ]);
-    const hidden = new Set(allRuns.filter(isCvAiStructuringRun).map((run) => run.id));
+    const hidden = new Set(allRuns.filter(isPrivateAgentRun).map((run) => run.id));
     const runs = allRuns.filter((run) => !hidden.has(run.id));
     const recovery = allRecovery.filter((entry) => !hidden.has(entry.runId));
     const publicQueue = publicAgentQueueDiagnostics(queue, runs);
@@ -1608,7 +1609,7 @@ export function createApp(
     let lastWrite = Date.now();
     const snapshot = async (eventName: 'snapshot' | 'reset') => {
       const runs = (await agentApi.center.list())
-        .filter((run) => !isCvAiStructuringRun(run))
+        .filter((run) => !isPrivateAgentRun(run))
         .filter((run) => (!filter.runId || run.id === filter.runId) && (!filter.provider || run.provider === filter.provider))
         .map((run) => ({
           id: run.id, provider: run.provider, status: run.state, updatedAt: run.updatedAt,
@@ -1625,7 +1626,7 @@ export function createApp(
       try {
         if (response.writableLength > 256 * 1024) { response.end(); close(); return; }
         const authorizedRunIds = new Set((await agentApi.center.list())
-          .filter((run) => !isCvAiStructuringRun(run)).map((run) => run.id));
+          .filter((run) => !isPrivateAgentRun(run)).map((run) => run.id));
         const page = agentApi.eventFeed.sinceAuthorized(cursor, (runId) => authorizedRunIds.has(runId), filter);
         if (page.resetRequired) await snapshot('reset');
         else {
@@ -1963,7 +1964,7 @@ export function createApp(
       discoverAgentProviders(), agentApi.center.getQueueDiagnostics(), evaluateAgentProfile(payload),
       agentApi.center.list(),
     ]);
-    const queue = publicAgentQueueDiagnostics(rawQueue, allRuns.filter((run) => !isCvAiStructuringRun(run)));
+    const queue = publicAgentQueueDiagnostics(rawQueue, allRuns.filter((run) => !isPrivateAgentRun(run)));
     const provider = providers.find((candidate) => candidate.id === payload.providerId);
     const installation = provider ? resolveInstallation(provider.installations ?? [], payload.runtimeTarget, payload.wslDistribution, payload.installation) : undefined;
     const advertisedCapabilities = provider?.capabilities && typeof provider.capabilities === 'object'
@@ -2110,7 +2111,7 @@ export function createApp(
   }));
 
   app.get('/api/agent-runs', asyncRoute(async (_request, response) => {
-    const runs = (await agentApi.center.list()).filter((run) => !isCvAiStructuringRun(run));
+    const runs = (await agentApi.center.list()).filter((run) => !isPrivateAgentRun(run));
     response.json(await Promise.all(runs.map((run) => agentRunView(agentApi.center, run))));
   }));
 
@@ -2387,7 +2388,7 @@ export function createApp(
     const cutoff = Date.parse(payload.before);
     const matched = (await agentApi.store.list())
       .filter((run) => ['succeeded', 'failed', 'timed_out', 'cancelled'].includes(run.state)
-        && !isCvAiStructuringRun(run)
+        && !isPrivateAgentRun(run)
         && Date.parse(run.finishedAt ?? run.updatedAt) < cutoff)
       .map((run) => run.id).sort();
     const deletableStore = agentApi.store as AgentRunStore & {
@@ -2417,7 +2418,7 @@ export function createApp(
       const cutoff = Date.parse(payload.before);
       const matched = (await agentApi.store.list())
         .filter((run) => ['succeeded', 'failed', 'timed_out', 'cancelled'].includes(run.state)
-          && !isCvAiStructuringRun(run)
+          && !isPrivateAgentRun(run)
           && Date.parse(run.finishedAt ?? run.updatedAt) < cutoff)
         .map((run) => run.id).sort();
       if (matched.length) {
@@ -2430,7 +2431,7 @@ export function createApp(
       const cutoff = Date.parse(payload.before);
       const matched = (await agentApi.store.list())
         .filter((run) => ['succeeded', 'failed', 'timed_out', 'cancelled'].includes(run.state)
-          && !isCvAiStructuringRun(run)
+          && !isPrivateAgentRun(run)
           && Date.parse(run.finishedAt ?? run.updatedAt) < cutoff)
         .map((run) => run.id).sort();
       const deletableStore = agentApi.store as AgentRunStore & {
@@ -2483,7 +2484,7 @@ export function createApp(
   app.use('/api/agent-runs/:runId', (request, response, next) => {
     const runId = String(request.params.runId ?? '');
     void agentApi.center.get(runId).then((run) => {
-      if (run && isCvAiStructuringRun(run)) {
+      if (run && isPrivateAgentRun(run)) {
         response.setHeader('cache-control', 'no-store');
         response.status(404).json({ error: 'Agentenlauf nicht gefunden.' });
         return;
@@ -4144,6 +4145,49 @@ export function createApp(
       if (leaks.length > 0) throw Object.assign(new Error('Inkognito-Ausgabe enthält Werte einer realen Identität.'), { statusCode: 409 });
     }
     response.json(draft);
+  }));
+
+  app.post('/api/applications/topic-groups', asyncRoute(async (request, response) => {
+    response.setHeader('cache-control', 'no-store');
+    const payload = orchestrationCreateSchema.pick({
+      providerId: true, runtimeTarget: true, wslDistribution: true, installation: true,
+    }).extend({
+      job: z.object({ id: z.string().max(512), title: z.string().max(1000), description: z.string().max(200000),
+        skills: z.array(z.string().max(500)).max(500), sourceId: z.string(), company: z.string(), location: z.string(),
+        workModel: z.enum(['remote', 'hybrid', 'onsite', 'unknown']),
+        employmentType: z.enum(['full_time', 'part_time', 'contract', 'freelance', 'internship', 'unknown']) }),
+      documentType: z.enum(['cv', 'email', 'cover_letter'])
+    }).strict().parse(request.body);
+    const cancelled = new AbortController();
+    response.once('close', () => cancelled.abort());
+    const provider = await providerForOrchestration(payload.providerId, payload.runtimeTarget,
+      payload.wslDistribution, payload.installation);
+    const config = await store.load();
+    const candidate = new LocalCandidateProfileAdapter(config.assistant);
+    const [analysis, evidence, summary] = await Promise.all([
+      new LocalApplicationAssistantAdapter(config.assistant).previewTopics(payload.job, payload.documentType),
+      candidate.evidence(payload.documentType), candidate.summary()
+    ]);
+    const rules = provider.profile?.privacy ?? { name: true, address: true, contact: true, extra: '' };
+    const contact = z.record(z.string(), z.unknown()).safeParse(summary.profile.contact);
+    const facts = Object.entries({ full_name: summary.profile.full_name, location: summary.profile.location,
+      ...(contact.success ? contact.data : {}) }).flatMap(([field, value]) => typeof value === 'string' ? [{ field, value }] : []);
+    try {
+      const prepared = topicRequest(analysis.matchMatrix.matches, evidence);
+      const text = await runTopicRequest(agentApi, {
+        provider: payload.providerId, runtimeTarget: payload.runtimeTarget, wslDistribution: payload.wslDistribution,
+        workspaceRoot: await prepareCvAiWorkspace(applicationPipeline.workRoot, agentApi.workspaceRoot),
+        model: provider.providerProfile?.model, sandbox: 'read-only', network: 'disabled', approvalMode: 'deny',
+        task: maskPrompt(prepared.task, rules, config.identities, facts),
+        limits: { wallTimeMs: Math.min(90000, provider.profile?.budgets.maxRunDurationMs ?? 90000) },
+        metadata: { workflowId: 'application-topic-groups', ownerId: 'local-user', providerToolMode: 'none',
+          requiredRootMcpTools: [], expectedProviderVersion: provider.installation.version,
+          expectedProviderExecutable: provider.installation.executable, maxOutputTokens: 4096 }
+      }, cancelled.signal);
+      response.json(prepared.decode(text));
+    } catch {
+      response.status(502).json({ error: 'KI-Abgleich derzeit nicht verfügbar. Die lokale Einteilung bleibt erhalten.' });
+    }
   }));
 
   app.post('/api/applications/analyze', asyncRoute(async (request, response) => {

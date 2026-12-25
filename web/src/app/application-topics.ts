@@ -1,4 +1,4 @@
-import type { ApplicationTopic, CandidateClaim, TopicAnswer } from './models';
+import type { ApplicationTopic, ApplicationTopicGroups, CandidateClaim, TopicAnswer } from './models';
 
 export function questionFor(topic: ApplicationTopic, partial: boolean): string {
   const subject = [topic.competency, topic.qualification].join(' ');
@@ -23,6 +23,61 @@ export function evidenceOptions(claims: CandidateClaim[], documentType: string, 
     .sort((a, b) => b.score - a.score);
 }
 
+export interface TopicGroup {
+  title: string;
+  members: ApplicationTopic[];
+  question?: { id: string; text: string };
+}
+
+function localCategory(topic: ApplicationTopic) {
+  const subject = topic.competency;
+  if (topic.priority === 'optional') return 'Zusätzliche Wünsche';
+  if (/sprache|[a-zäöüß]+ischkenntnisse|deutschkenntnisse|englisch|kommunik|austausch|team|arbeitsweise|zusammenarbeit|\b[abc][12]\b/i.test(subject))
+    return 'Sprachen & Zusammenarbeit';
+  if (/abschluss|ausbildung|studium|qualifikation|studiert|zertifik|führerschein|lizenz|schule|diplom|degree|certificate/i.test(subject))
+    return 'Ausbildung & Nachweise';
+  if (/berufserfahrung|erfahrung|praxis|verantwort|tätigkeit|betrieb|entwickelt|experience|durchführ|betreu|leitung|\bjahre/i.test(subject + ' ' + (topic.qualification ?? '')))
+    return 'Berufspraxis & Aufgaben';
+  return 'Fachkenntnisse & Methoden';
+}
+
+export function groupTopics(topics: ApplicationTopic[], suggestions?: ApplicationTopicGroups): TopicGroup[] {
+  const remaining = new Map(topics.map(topic => [topic.requirement_id, topic]));
+  const groups: TopicGroup[] = [];
+  if (suggestions) {
+    for (const group of suggestions.groups) {
+      const members: ApplicationTopic[] = [];
+      for (const id of group.ids) {
+        const topic = remaining.get(id);
+        if (!topic) continue;
+        members.push(topic);
+        remaining.delete(id);
+      }
+      if (members.length) groups.push({ title: group.title, members, question: group.question });
+    }
+    if (remaining.size) groups.push({ title: 'Weitere Angaben der Anzeige', members: [...remaining.values()] });
+    return groups;
+  }
+  const categories = new Map<string, ApplicationTopic[]>();
+  for (const topic of topics) {
+    const key = localCategory(topic);
+    const list = categories.get(key) ?? [];
+    list.push(topic);
+    categories.set(key, list);
+  }
+  let questions = 0;
+  for (const [title, members] of categories) {
+    const open = members.filter(item => item.priority !== 'optional' && item.classification !== 'direct_match');
+    const target = open.find(item => item.priority === 'must_have') ?? open[0];
+    const question = target && questions++ < 3 ? {
+      id: target.requirement_id,
+      text: target.competency.length <= 45 ? 'Was bringst du für „' + target.competency + '“ mit?' : questionFor(target, false)
+    } : undefined;
+    groups.push({ title, members, question });
+  }
+  return groups;
+}
+
 const instructions = {
   add: 'Nur die eigene Angabe im fallgebundenen Profil verwenden, nichts ergänzen',
   partial: 'Nur die konkret beschriebene Teilerfahrung nennen, keine vollständige Erfüllung behaupten',
@@ -38,6 +93,7 @@ export type TopicChoice = 'auto' | keyof typeof instructions;
 export class TopicPlan {
   readonly choices = new Map<string, Exclude<TopicChoice, 'auto'>>();
   personal = true;
+  grouping?: ApplicationTopicGroups;
   clarifications = false;
   readonly answers = new Map<string, TopicAnswer>();
 

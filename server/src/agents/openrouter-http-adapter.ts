@@ -322,7 +322,7 @@ export class OpenRouterHttpAgentAdapter implements AgentRunnerPort {
         const result = await this.complete(
           endpoint, messages, key, model, effectiveReasoning, controller,
           Math.max(1, deadline - Date.now()), Math.max(1, remainingOutputTokens),
-          request.metadata?.workflowId === 'application-topic-groups',
+          request.metadata?.workflowId === 'application-topic-groups' || request.metadata?.workflowId === 'finalizer-answers',
         );
         effectiveReasoning = result.effectiveReasoning;
         // Missing usage cannot create a fresh allowance for a second paid call.
@@ -433,7 +433,7 @@ export class OpenRouterHttpAgentAdapter implements AgentRunnerPort {
     runController: AbortController,
     wallTimeMs: number,
     maxOutputTokens: number,
-    topicMatching: boolean,
+    jsonAnswers: boolean,
   ): Promise<ChatCompletionResult> {
     const host = new URL(endpoint).hostname;
     const fetchImpl = this.options.fetchImpl ?? fetch;
@@ -456,7 +456,7 @@ export class OpenRouterHttpAgentAdapter implements AgentRunnerPort {
             ...(host === 'api.deepseek.com' ? {
               ...deepSeekReasoning(effective),
               ...(effective === 'off' ? { temperature: 0.2 } : {}),
-              ...(topicMatching ? { response_format: { type: 'json_object' } } : {}),
+              ...(jsonAnswers ? { response_format: { type: 'json_object' } } : {}),
             } : { temperature: 0.2 }),
             ...(host === 'openrouter.ai' ? {
               provider: { sort: 'throughput' },

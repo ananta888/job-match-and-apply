@@ -131,7 +131,8 @@ export interface ApplicationOrchestrationRecord {
   finalizerQuestions?: {
     nodeId: string;
     runId: string;
-    questions: Array<{ id: string; question: string; why?: string }>;
+    tone?: string;
+    questions: Array<{ id: string; question: string; why?: string; suggestion?: string }>;
     askedAt: string;
   };
   clarifications?: true;
@@ -244,9 +245,11 @@ function validateRecord(value: ApplicationOrchestrationRecord): ApplicationOrche
   if (value.finalizerQuestions !== undefined) {
     const round = value.finalizerQuestions;
     if (!ID.test(round.nodeId) || !ID.test(round.runId) || !assertTimestampSafe(round.askedAt)
+      || (round.tone !== undefined && (typeof round.tone !== 'string' || round.tone.length > 40))
       || !Array.isArray(round.questions) || round.questions.length < 1 || round.questions.length > 3
       || round.questions.some((question) => !question || typeof question.id !== 'string' || !/^q[1-3]$/.test(question.id)
         || typeof question.question !== 'string' || !question.question.trim() || question.question.length > 400
+        || (question.suggestion !== undefined && (typeof question.suggestion !== 'string' || question.suggestion.length > 1500))
         || (question.why !== undefined && (typeof question.why !== 'string' || question.why.length > 300)))) {
       throw new Error('application_orchestration_finalizer_questions_invalid');
     }

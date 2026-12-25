@@ -317,7 +317,7 @@ function successScript(text: string): FakeAgentScript {
 function questionsScript(): FakeAgentScript {
   return successScript(JSON.stringify({
     schemaVersion: 1,
-    questions: [{ id: 'q1', question: 'Welche Stärke soll im Anschreiben betont werden?', why: 'Persönlicher Fokus.' }],
+    questions: [{ id: 'q1', question: 'Welche Stärke soll im Anschreiben betont werden?', why: 'Persönlicher Fokus.', suggestion: 'Bitte die Prozessanalyse hervorheben.' }],
   }));
 }
 
@@ -586,11 +586,13 @@ describe('public agent orchestration API', { timeout: 20_000 }, () => {
       ats: [successScript('{"findings":[]}')],
       style: [successScript('{"findings":[]}')],
       finalizer: [questionsScript(), successScript(finalHtml)],
+      unknown: [successScript('{"answers":[{"id":"q1","answer":"Prozessanalyse zuerst."}]}'),
+        successScript('{"answers":[{"id":"q2","answer":"Falscher Vorschlag."}]}')],
     });
-    const value = await apiFixture({ real: true, provider });
+    const value = await apiFixture({ real: true, provider, isolated: true });
     await value.workspace.saveApplicationCase(application());
     const created = await request(value.app).post('/api/agent-orchestrations').send({
-      workflowId: 'evidence-application-package', providerId: 'fake', prompt: 'Guided Anschreiben.',
+      workflowId: 'evidence-application-package', providerId: 'fake', prompt: 'Guided Anschreiben.', answerTone: 'Kreativ',
       runtimeTarget, applicationCaseId: application().id, clarifications: true,
     });
     expect(created.status, created.text).toBe(202);
@@ -599,7 +601,7 @@ describe('public agent orchestration API', { timeout: 20_000 }, () => {
     expect(asked.body.status).toBe('failed');
     expect(asked.body.finalizerQuestions).toMatchObject({
       nodeId: 'finalizer',
-      questions: [expect.objectContaining({ id: 'q1' })],
+      tone: 'Kreativ', questions: [expect.objectContaining({ id: 'q1', suggestion:'Bitte die Prozessanalyse hervorheben.' })],
     });
     expect(asked.body.finalizerQuestions.runId).toBeTruthy();
     const finalizerNode = asked.body.nodes.find((node: { nodeId: string }) => node.nodeId === 'finalizer');
@@ -609,6 +611,21 @@ describe('public agent orchestration API', { timeout: 20_000 }, () => {
     const firstFinalizer = provider.requests.find((request) => /Node: finalizer;/.test(request.task));
     expect(String(firstFinalizer?.task)).toContain('Guided cover-letter questions');
     expect(firstFinalizer?.task).not.toContain('Return only the finished document');
+    expect(firstFinalizer?.task).toContain('tone: Kreativ');
+    const path = '/api/agent-orchestrations/' + asked.body.id + '/answer-drafts';
+    const draft = {runId:asked.body.finalizerQuestions.runId,tone:'Kurz und direkt',items:[{id:'q1',draft:'Bitte die Prozessanalyse hervorheben.'}]};
+    await request(value.app).post(path).send({...draft,items:[{id:'q3',draft:''}]}).expect(409);
+    await request(value.app).post(path).send({...draft,runId:application().id}).expect(409);
+    await request(value.app).post(path).send({...draft,tone:'fremd'}).expect(400);
+    const proposed = await request(value.app).post(path).send(draft);
+    expect(proposed.status, proposed.text).toBe(200);
+    expect(proposed.body.answers).toEqual([{id:'q1',answer:'Prozessanalyse zuerst.'}]);
+    const rewrite = provider.requests.at(-1)!;
+    expect(rewrite.task).toContain('Welche Stärke soll im Anschreiben betont werden?');
+    expect(rewrite.task).toContain('"tone":"Kurz und direkt"');
+    expect(rewrite.task).not.toContain('raw server-owned');
+    expect(rewrite.metadata).toMatchObject({reasoning:'off',nodeRole:'answer_draft'});
+    await request(value.app).post(path).send(draft).expect(502);
 
     const answered = await request(value.app)
       .post(`/api/agent-orchestrations/${asked.body.id}/nodes/finalizer/retry`)

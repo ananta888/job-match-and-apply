@@ -56,6 +56,49 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
   }
 
   for (const width of [390, 1440]) {
+    test(`prefills final questions, edits one answer and continues without retrying reviews at ${width}px`, async ({page,agentApi}) => {
+      const run = agentApi.seedFinalizerRound();
+      await page.setViewportSize({width,height:960});
+      const requests: {items:{id:string;draft:string}[];tone:string}[] = [];
+      const sent: {id:string;answer:string}[][] = [];
+      await page.route('**/api/agent-orchestrations/*/answer-drafts', route => {
+        const payload = route.request().postDataJSON();
+        requests.push(payload);
+        const answers = payload.items.map((item:{id:string}) => ({id:item.id,answer:payload.tone + ' ' + item.id}));
+        return route.fulfill({json:{answers,analysisId:'synthetic'}});
+      });
+      await page.route('**/api/agent-orchestrations/*/nodes/finalizer/retry', route => {
+        sent.push(route.request().postDataJSON().refinement.answers);
+        return route.fulfill({status:202,json:{...run,id:'next',status:'running',finalizerQuestions:undefined}});
+      });
+      await openPipelineWorkbench(page);
+      const form = page.getByTestId('application-finalizer-questions');
+      await expect(form).toBeVisible();
+      await expect(page.getByTestId('node-retry-finalizer')).toHaveCount(0);
+      await expect(page.getByRole('button',{name:/Abschluss · Wartet auf Antworten/})).toBeVisible();
+      const first = form.getByTestId('finalizer-answer-q1');
+      await expect(first).toHaveValue('Ich würde meine Beratung hervorheben.');
+      await expect(form.getByRole('button',{name:'Kreativ'}).first()).toHaveAttribute('aria-pressed','true');
+      await form.getByRole('button',{name:/Offene Antworten vorschlagen/}).click();
+      await expect(form.getByTestId('finalizer-answer-q2')).toHaveValue('Sachlich q2');
+      expect(requests[0].items.map(q => q.id)).toEqual(['q2','q3']);
+      await first.fill('Meine eigene Formulierung');
+      const styles = form.getByRole('group',{name:'Antwort 1 umformulieren'});
+      await styles.getByRole('button',{name:'Lustig'}).click();
+      await expect(first).toHaveValue('Lustig q1');
+      expect(requests[1].items).toEqual([{id:'q1',draft:'Meine eigene Formulierung'}]);
+      await form.getByRole('button',{name:'Vorherige Formulierung'}).first().click();
+      await expect(first).toHaveValue('Meine eigene Formulierung');
+      await styles.getByRole('button',{name:'Kurz und direkt'}).click();
+      await expect(first).toHaveValue('Kurz und direkt q1');
+      await form.getByTestId('finalizer-answer-q3').clear();
+      await expectAxeClean(page,'[data-testid="application-finalizer-questions"]');
+      expect(await form.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await form.getByTestId('finalizer-answers-send').click();
+      await expect.poll(() => sent.length).toBe(1);
+      expect(sent[0].map(a => a.answer)).toEqual(['Kurz und direkt q1','Sachlich q2','Keine Ergänzung']);
+    });
+
     test(`accepts all drafts including hidden questions and collapsed topics at ${width}px`, async ({page, agentApi}) => {
       const current = agentApi.seedPipelineCase();
       await page.setViewportSize({width,height:960});

@@ -1254,7 +1254,7 @@ describe('App', () => {
     expect(apiMock['createAgentOrchestration']).toHaveBeenCalledWith({
       workflowId: 'evidence-application-package', providerId: 'codex', prompt: 'Getrennte Evidence- und Finalizer-Rollen ausführen',
       runtimeTarget: 'windows', installation: { version: '1.0', executable: 'C:\\tools\\codex.exe' },
-      clarifications: true,
+      clarifications: true, answerTone: 'Sachlich',
       applicationCaseId: applicationCaseFixture.id
     });
     expect(component.selectedAgentOrchestration?.nodes[0].artifacts[0].lifecycle).toBe('proposed');
@@ -2479,6 +2479,8 @@ describe('App', () => {
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('Welche Stärke soll betont werden?');
+    expect(text).toContain('Wartet auf Antworten');
+    expect(fixture.nativeElement.querySelector('[data-testid="node-retry-finalizer"]')).toBeNull();
     expect(text).toContain('Eingefroren: Codex CLI');
     expect(component.finalizerAnswerDrafts['q1']).toBeUndefined();
 

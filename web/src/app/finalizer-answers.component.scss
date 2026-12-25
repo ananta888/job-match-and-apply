@@ -1,0 +1,16 @@
+:host { display:grid; min-width:0; gap:12px; }
+:host > button, .text-button { justify-self:start; }
+.finalizer-question { min-width:0; overflow-wrap:anywhere; }
+.finalizer-question textarea { font-size:14px; line-height:1.55; }
+.finalizer-why, .finalizer-intro, small { color:#535c70; font-size:13px; line-height:1.5; }
+.tones { display:flex; flex-wrap:wrap; gap:6px; }
+.tones button { border:1px solid var(--color-border); background:white; color:#3e475c; font:inherit; font-size:12px; cursor:pointer; padding:6px 10px; min-height:32px; border-radius:18px; }
+.tones button[aria-pressed=true], .tones button:hover { background:#eeeaff; color:#422e95; border-color:#9784df; }
+.tones button:disabled { opacity:.65; cursor:progress; }
+
+button { cursor:pointer; font:inherit; }
+.primary, .secondary { border-radius:8px; padding:10px 14px; border:1px solid var(--color-primary); font-size:14px; font-weight:600; }
+.primary { background:var(--color-primary); color:white; }
+.secondary { background:white; color:var(--color-primary); }
+.text-button { border:0; background:none; color:var(--color-primary); font-size:13px; padding:5px 0; }
+button:disabled { cursor:progress; opacity:.65; }

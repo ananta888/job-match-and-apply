@@ -1,6 +1,7 @@
 import { answerTones, type AnswerTone } from './models';
 import { DocumentVersionsComponent, type DocumentVersion } from './document-versions.component';
 import type { DocumentRevisionRequest } from './models';
+import { FinalizerAnswersComponent } from './finalizer-answers.component';
 import { AgentProgressComponent, agentStepName } from './agent-progress.component';
 import { TechnicalDiagnosticsComponent } from './technical-diagnostics.component';
 import { ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
@@ -91,7 +92,7 @@ function emptyMailAccount() {
 
 @Component({
   selector: 'app-root',
-  imports: [CommonModule, FormsModule, AgentProgressComponent, DocumentVersionsComponent, CvFactsEditorComponent, OverviewHomeComponent, ApplicationTopicsComponent, SearchProfileComponent, TechnicalDiagnosticsComponent],
+  imports: [CommonModule, FormsModule, AgentProgressComponent, FinalizerAnswersComponent, DocumentVersionsComponent, CvFactsEditorComponent, OverviewHomeComponent, ApplicationTopicsComponent, SearchProfileComponent, TechnicalDiagnosticsComponent],
   templateUrl: './app.html',
   styleUrl: './app.scss'
 })
@@ -1424,7 +1425,7 @@ export class App implements OnInit, OnDestroy {
       workflowId: workflow.id, providerId: form.providerId, runtimeTarget: installation.runtimeTarget,
       prompt: revision ? prompt + '\n\nÄnderungswunsch für die neue Fassung:\n' + revision.instruction : prompt,
       ...(revision ? { variants: revision.variants } : {}),
-      ...(allowClarifications && boundCase?.documentType === 'cover_letter' ? { clarifications: true } : {}),
+      ...(allowClarifications && boundCase?.documentType === 'cover_letter' ? { clarifications: true, answerTone:this.answerTone } : {}),
       ...(installation.runtimeTarget === 'wsl' && installation.distribution ? { wslDistribution: installation.distribution } : {}),
       ...(installation.version && installation.executable ? { installation: { version: installation.version, executable: installation.executable } } : {}),
       ...(form.applicationCaseId ? { applicationCaseId: form.applicationCaseId } : {}),
@@ -1612,6 +1613,11 @@ export class App implements OnInit, OnDestroy {
     if (run.failureReason === 'orchestration_failed') return 'Der Lauf ist nicht durchgelaufen. Öffne den fehlgeschlagenen Schritt für Details.';
     return run.failureReason || 'Ohne neuen Lauf entsteht kein Ergebnis.';
   }
+  waitingForAnswers(run: AgentOrchestrationRecord) {
+    return run.status === 'failed' && !!run.finalizerQuestions && run.nodes.some(n =>
+      n.nodeId === run.finalizerQuestions?.nodeId && n.failureCategory === 'needs_input');
+  }
+
   agentOrchestrationStatusLabel(status: AgentOrchestrationRecord['status']): string {
     return ({ queued: 'Eingereiht', running: 'Läuft', waiting_for_gate: 'Gate offen', cancelling: 'Wird abgebrochen', cancelled: 'Abgebrochen', succeeded: 'Erfolgreich', failed: 'Fehlgeschlagen', orphaned: 'Verwaist' } as const)[status];
   }
@@ -2161,7 +2167,17 @@ export class App implements OnInit, OnDestroy {
     return this.agentProfileRuntimeBlockedReason(this.selectedAgentOrchestrationInstallation()) || undefined;
   }
 
-  finalizerAnswerDrafts: Record<string, string> = {};
+  private readonly finalizerDraftsByRun = new Map<string,Record<string,string>>();
+  get finalizerAnswerDrafts(): Record<string,string> {
+    const round = this.applicationFinalizerRound();
+    if (!round) return {};
+    let answers = this.finalizerDraftsByRun.get(round.runId);
+    if (!answers) {
+      answers = Object.fromEntries(round.questions.flatMap(q => q.suggestion ? [[q.id,q.suggestion]] : []));
+      this.finalizerDraftsByRun.set(round.runId,answers);
+    }
+    return answers;
+  }
   applicationRetryBusy = false;
 
   /** Saves ONLY the confirmed runtime/distribution change on top of the SAVED revision. */
@@ -3263,7 +3279,7 @@ export class App implements OnInit, OnDestroy {
   }
 
   setFinalizerAnswer(questionId: string, value: string): void {
-    this.finalizerAnswerDrafts = { ...this.finalizerAnswerDrafts, [questionId]: value };
+    this.finalizerAnswerDrafts[questionId] = value;
 
   }
 
@@ -3287,11 +3303,11 @@ export class App implements OnInit, OnDestroy {
     }).subscribe({
       next: (created) => {
         this.applicationRetryBusy = false;
-        this.finalizerAnswerDrafts = {};
+        this.finalizerDraftsByRun.delete(round.runId);
 
         this.agentOrchestrations = [created, ...this.agentOrchestrations.filter((item) => item.id !== created.id)];
         this.applicationAgentOrchestrationId = created.id;
-        this.notice = 'Die Antworten sind gebunden; der Finalizer läuft mit derselben eingefrorenen Konfiguration weiter.';
+        this.notice = 'Deine Antworten sind übernommen. Das Anschreiben wird fertiggestellt.';
         this.refreshView();
       },
       error: (error) => { this.applicationRetryBusy = false; this.agentOrchestrationError = this.message(error); this.refreshView(); }
@@ -3336,7 +3352,7 @@ export class App implements OnInit, OnDestroy {
   retryOrchestrationNode(orchestration: AgentOrchestrationRecord, nodeId: string): void {
     if (this.applicationRetryBusy) return;
     const node = orchestration.nodes.find((item) => item.nodeId === nodeId);
-    if (!node || !['failed', 'policy_blocked'].includes(node.status)) return;
+    if (!node || node.failureCategory === 'needs_input' || !['failed', 'policy_blocked'].includes(node.status)) return;
     this.applicationRetryBusy = true;
     this.agentOrchestrationError = '';
     this.api.retryAgentOrchestrationNode(orchestration.id, nodeId).subscribe({

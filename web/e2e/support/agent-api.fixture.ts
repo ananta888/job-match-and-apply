@@ -431,6 +431,33 @@ export class AgentApiStub {
     await page.route('**/api/**', (route) => this.handle(route));
   }
 
+  seedFinalizerRound() {
+    const application = this.seedPipelineCase();
+    const id = '77777777-7777-4777-8777-777777777777';
+    const run = this.buildOrchestration(id, {
+      workflowId:'evidence-application-package',providerId:'fake-interactive',
+      prompt:'Fragen zum Anschreiben',runtimeTarget:'windows',applicationCaseId:application.id
+    });
+    const finalizer = run.nodes.find(n => n.nodeId === 'finalizer')!;
+    run.status = 'failed';
+    run.failureReason = 'finalizer_needs_input';
+    run.artifactRefs = [];
+    finalizer.status = 'failed';
+    finalizer.failureCategory = 'needs_input';
+    finalizer.reason = 'finalizer_needs_input';
+    finalizer.artifacts = [];
+    run.finalizerQuestions = {
+      nodeId:'finalizer',runId:finalizer.runIds[0],askedAt:run.createdAt,tone:'Kreativ',
+      questions:[
+        {id:'q1',question:'Welche Stärke soll im Vordergrund stehen?',why:'So wird der Einstieg konkret.',suggestion:'Ich würde meine Beratung hervorheben.'},
+        {id:'q2',question:'Welches Beispiel soll den Text tragen?'},
+        {id:'q3',question:'Was ist dir im Kundenkontakt wichtig?'}
+      ]
+    };
+    this.orchestrations.set(id,run);
+    return clone(run);
+  }
+
   seedReadyMcpRuntime(): void {
     this.config.mcp = {
       mode: 'stdio', executionIsolation: 'trusted-host', runtimeTarget: 'windows',

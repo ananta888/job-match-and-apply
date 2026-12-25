@@ -415,6 +415,12 @@ export class ApiService {
       expectedRevision, ...confirmations
     });
   }
+  draftFinalizerAnswers(orchestrationId: string, runId: string, tone: AnswerTone, items: {id:string; draft:string}[], traceKey:string) {
+    return this.http.post<{answers:{id:string; answer:string}[]; analysisId:string}>(
+      `/api/agent-orchestrations/${encodeURIComponent(orchestrationId)}/answer-drafts`,
+      {runId,tone,items},{headers:{'X-Analysis-Id':traceKey}});
+  }
+
   retryAgentOrchestrationNode(orchestrationId: string, nodeId: string, refinement?: AgentNodeRetryRefinement, reasoning?: CareerReasoning): Observable<AgentOrchestrationRecord> {
     return this.http.post<AgentOrchestrationRecord>(
       `/api/agent-orchestrations/${encodeURIComponent(orchestrationId)}/nodes/${encodeURIComponent(nodeId)}/retry`,

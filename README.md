@@ -322,6 +322,12 @@ beschränkt Teiltreffer auf den belegten Umfang und lässt offene Themen aus. Du
 ein Thema hervorheben, kurz erwähnen oder weglassen. In Anschreiben und E-Mails kannst
 du ein offenes Thema als Frage an die Firma formulieren lassen. Beim Anschreiben sind
 Rückfragen zu Ton und Schwerpunkt optional und standardmäßig aus.
+Bei aktivierten Rückfragen zeigt der Abschluss **Wartet auf Antworten**.
+Die KI schlägt im gewählten Antwortstil Formulierungen vor. Ältere Fragerunden
+füllst du mit **Offene Antworten vorschlagen** aus. Du kannst jede Antwort
+einzeln umformulieren, bearbeiten, zurücksetzen oder löschen. Mit
+**Anschreiben fertigstellen** übernimmt der Abschluss die ausgefüllten
+Antworten als Hinweise für dieses Schreiben. Die vorherigen Prüfungen bleiben erhalten.
 
 Die Auswahl gilt in der aktuellen Sitzung je Stelle, Identität und Dokumentart.
 **Alles auf Standard** setzt sie zurück. Um einen fehlenden Beleg zu ergänzen, öffne

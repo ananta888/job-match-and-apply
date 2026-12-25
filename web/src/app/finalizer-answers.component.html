@@ -1,0 +1,32 @@
+<p class="finalizer-intro">Bearbeite die Vorschläge oder wähle für jede Antwort einen Stil. Leere Felder überspringen wir. Die Antworten steuern Ton und Schwerpunkt und ändern dein Profil nicht.</p>
+@if (empty.length) {
+  <button type="button" class="secondary compact" (click)="propose(tone)" [disabled]="pending || busy">
+    Offene Antworten vorschlagen ({{ empty.length }}) · {{ tone }}
+  </button>
+}
+<small>{{ provider }} erhält beim Umformulieren die ausgewählte Frage, ihre Begründung und deine bisherige Antwort.</small>
+@for (question of round.questions; track question.id; let i = $index) {
+  <div class="finalizer-question">
+    <label [for]="'finalizer-answer-' + question.id"><span class="finalizer-number">{{ i + 1 }}</span>{{ question.question }}</label>
+    @if (question.why) { <p class="finalizer-why">{{ question.why }}</p> }
+    <textarea [id]="'finalizer-answer-' + question.id" [attr.data-testid]="'finalizer-answer-' + question.id"
+      [ngModel]="answers[question.id] ?? ''" (ngModelChange)="update(question.id,$event)"
+      [disabled]="busy" rows="3" maxlength="1500" placeholder="Deine Antwort (optional)"></textarea>
+    <div class="tones" role="group" [attr.aria-label]="'Antwort ' + (i + 1) + ' umformulieren'">
+      @for (option of tones; track option) {
+        <button type="button" [disabled]="pending || busy" [attr.aria-pressed]="style(question.id) === option"
+          (click)="propose(option,question.id)">{{ option }}</button>
+      }
+    </div>
+    @if (previous[question.id]) {
+      <button type="button" class="text-button" [disabled]="pending || busy" (click)="undo(question.id)">Vorherige Formulierung</button>
+    }
+  </div>
+}
+@if (progress; as step) {
+  <app-agent-progress [roleName]="'Antwort · ' + step.tone" [traceKey]="step.key" [state]="step.state" [timeoutMs]="90000" />
+  @if (step.error) {
+    <p role="status">{{ step.error }} <button type="button" class="text-button" (click)="diagnostics.emit()">Technik &amp; Tests öffnen</button></p>
+  }
+}
+<button class="primary" data-testid="finalizer-answers-send" type="button" (click)="send.emit()" [disabled]="pending || busy">Anschreiben fertigstellen</button>

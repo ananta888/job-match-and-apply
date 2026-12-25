@@ -6,6 +6,7 @@ button { font:inherit; border:1px solid var(--color-border); background:white; b
 .time { font-size:12px; color:#495468; font-variant-numeric:tabular-nums; }
 .active { --tone:#5035ad; background:#f4f1ff; border-color:#a89cde; }
 .done { --tone:#136745; background:#ebf9f0; border-color:#a2d4b8; }
+.step[data-state=needs_input] { --tone:#735216; background:#fffaf0; border-color:#eed6a7; }
 .failed { --tone:#a52236; background:#fff3f4; border-color:#efb9c3; }
 .step:hover,button:focus-visible { outline:2px solid var(--color-primary); outline-offset:1px; }
 .step progress { width:100%; height:7px; border:0; border-radius:8px; overflow:hidden; background:#dce1ea; accent-color:var(--tone); }

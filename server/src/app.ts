@@ -1,6 +1,7 @@
 import { RunAnalysis } from './services/run-analysis.js';
 import { testJobSearch } from './services/technical-diagnostics.js';
-import { answerRequest, answerRewriteSchema, runPrivateAnalysis, topicRequest, topicErrorCode, topicContextSchema } from './services/application-topic-groups.js';
+import { answerToneSchema } from './agents/finalizer-questions.js';
+import { clarificationDraftRequest, clarificationDraftSchema, answerRequest, answerRewriteSchema, runPrivateAnalysis, topicRequest, topicErrorCode, topicContextSchema } from './services/application-topic-groups.js';
 import { maskPrompt } from './agents/prompt-privacy.js';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
@@ -454,6 +455,12 @@ function localRuntimeTarget(): Exclude<RuntimeTarget, 'container' | 'wsl'> {
   if (process.platform === 'win32') return 'windows';
   if (process.platform === 'darwin') return 'darwin';
   return 'linux';
+}
+
+function profilePrivacyFacts(profile: {full_name?: unknown; location?: unknown; contact?: unknown}) {
+  const contact = z.record(z.string(), z.unknown()).safeParse(profile.contact);
+  return Object.entries({full_name:profile.full_name, location:profile.location, ...(contact.success ? contact.data : {})})
+    .flatMap(([field,value]) => typeof value === 'string' ? [{field,value}] : []);
 }
 
 async function prepareCvAiWorkspace(workRoot: string, allowedWorkspaceRoot: string): Promise<string> {
@@ -1686,6 +1693,7 @@ export function createApp(
     wslDistribution: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/).optional(),
     installation: installationPinSchema.optional(),
     clarifications: z.boolean().optional(),
+    answerTone: answerToneSchema.optional(),
     variants: z.array(z.object({
       slot: z.enum(['A', 'B']), id: z.string().uuid(), sha256: z.string().regex(/^[a-f0-9]{64}$/),
     }).strict()).min(1).max(2).optional(),
@@ -1929,7 +1937,7 @@ export function createApp(
       approvalMode: orchestrationProvider.providerProfile?.approvalMode,
       ownerId: 'local-user', prompt: payload.prompt,
       correlationId: response.locals.correlationId,
-      ...(payload.clarifications === true ? { clarifications: true } : {}),
+      ...(payload.clarifications === true ? { clarifications: true, answerTone: payload.answerTone ?? 'Sachlich' } : {}),
       scope, claimIds, confirmations: [], documentPrivacy,
     });
     response.setHeader('cache-control', 'no-store');
@@ -4294,6 +4302,47 @@ export function createApp(
     }
   }));
 
+  app.post('/api/agent-orchestrations/:orchestrationId/answer-drafts', asyncRoute(async (request, response) => {
+    response.setHeader('cache-control', 'no-store');
+    const payload = clarificationDraftSchema.parse(request.body);
+    const source = await orchestrationService.get(z.string().uuid().parse(request.params.orchestrationId));
+    const round = source?.finalizerQuestions;
+    const pin = source?.providerInstallation;
+    if (!source || source.workflowId !== 'evidence-application-package' || source.status !== 'failed'
+      || !round || round.runId !== payload.runId || !pin || !source.runConfig
+      || !source.nodes.some(node => node.nodeId === round.nodeId && node.failureCategory === 'needs_input' && node.runIds.includes(round.runId))) {
+      throw Object.assign(new Error('Die Rückfragen passen nicht zum ausgewählten Lauf.'), {statusCode:409});
+    }
+    const prepared = clarificationDraftRequest(round.questions, payload);
+    const cancelled = new AbortController();
+    response.once('close', () => cancelled.abort());
+    const runtimeTarget = orchestrationCreateSchema.shape.runtimeTarget.parse(pin.runtimeTarget);
+    const provider = await resolveAnalysisProvider('topics',source.providerId,runtimeTarget,pin.wslDistribution,pin);
+    const config = await store.load();
+    const rules = provider.profile?.privacy ?? {name:true,address:true,contact:true,extra:''};
+    const summary = await new LocalCandidateProfileAdapter(config.assistant).summary();
+    const task = maskPrompt(prepared.task, rules, config.identities, profilePrivacyFacts(summary.profile));
+    let analysisId: string | undefined;
+    try {
+      const result = await runPrivateAnalysis(agentApi, {
+        provider:source.providerId, runtimeTarget, wslDistribution:pin.wslDistribution,
+        workspaceRoot:await prepareCvAiWorkspace(applicationPipeline.workRoot,agentApi.workspaceRoot),
+        model:source.runConfig.roleSettings?.finalizer?.model ?? source.runConfig.model,
+        sandbox:'read-only', network:'disabled', approvalMode:'deny', task,
+        limits:{wallTimeMs:Math.min(90000,provider.profile?.budgets.maxRunDurationMs ?? 90000)},
+        metadata:{workflowId:'finalizer-answers', nodeRole:'answer_draft', traceKey:request.get('X-Analysis-Id'),
+          ownerId:'local-user', providerToolMode:'none', requiredRootMcpTools:[], expectedProviderVersion:pin.version,
+          expectedProviderExecutable:pin.executable, reasoning:'off', maxOutputTokens:1024 * payload.items.length}
+      }, cancelled.signal);
+      analysisId = result.id;
+      response.json({...prepared.decode(result.text),analysisId});
+    } catch (error) {
+      const code = topicErrorCode(error);
+      if (analysisId) runAnalysis.finish(analysisId,'failed',code);
+      response.status(502).json({code,error:'Die bisherigen Antworten bleiben erhalten.'});
+    }
+  }));
+
   app.post('/api/applications/topic-groups', asyncRoute(async (request, response) => {
     response.setHeader('cache-control', 'no-store');
     const payload = orchestrationCreateSchema.pick({
@@ -4318,9 +4367,7 @@ export function createApp(
       candidate.evidence(payload.documentType), candidate.summary()
     ]);
     const rules = provider.profile?.privacy ?? { name: true, address: true, contact: true, extra: '' };
-    const contact = z.record(z.string(), z.unknown()).safeParse(summary.profile.contact);
-    const facts = Object.entries({ full_name: summary.profile.full_name, location: summary.profile.location,
-      ...(contact.success ? contact.data : {}) }).flatMap(([field, value]) => typeof value === 'string' ? [{ field, value }] : []);
+    const facts = profilePrivacyFacts(summary.profile);
     try {
       const prepared = payload.rewrite
         ? answerRequest(analysis.matchMatrix.matches, evidence, payload.job.title, payload.rewrite)

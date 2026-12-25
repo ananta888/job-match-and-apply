@@ -1177,7 +1177,8 @@ export interface AgentOrchestrationRecord {
   clarifications?: true;
   finalizerQuestions?: {
     nodeId: string; runId: string;
-    questions: Array<{ id: string; question: string; why?: string }>;
+    tone?: AnswerTone;
+    questions: Array<{ id: string; question: string; why?: string; suggestion?: string }>;
     askedAt: string;
   };
 }
@@ -1213,6 +1214,7 @@ export interface AgentOrchestrationCreateRequest {
   installation?: { version: string; executable: string };
   /** Enables the bounded finalizer clarification round (guided for cover letters). */
   clarifications?: boolean;
+  answerTone?: AnswerTone;
   applicationCaseId?: string; mailId?: string; documentRevisionId?: string;
 }
 

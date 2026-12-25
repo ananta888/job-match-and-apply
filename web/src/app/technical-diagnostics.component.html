@@ -1,8 +1,11 @@
 <div class="views" role="group" aria-label="Technische Ansicht">
-  <button type="button" class="outline" [attr.aria-pressed]="!showRuns" (click)="showRuns=false">Techniktests</button>
-  <button type="button" class="outline" [attr.aria-pressed]="showRuns" (click)="showRuns=true">Laufanalyse</button>
+  <button type="button" class="outline" [attr.aria-pressed]="!showRuns && !showProfile" (click)="showRuns=false; showProfile=false">Techniktests</button>
+  <button type="button" class="outline" [attr.aria-pressed]="showRuns" (click)="showRuns=true; showProfile=false">Laufanalyse</button>
+  <button type="button" class="outline" [attr.aria-pressed]="showProfile" (click)="showProfile=true; showRuns=false">Profilanalyse</button>
 </div>
-@if (showRuns) {
+@if (showProfile) {
+  <app-profile-analysis />
+} @else if (showRuns) {
   <app-run-analysis [runId]="runId" />
 } @else {
 <section class="intro">

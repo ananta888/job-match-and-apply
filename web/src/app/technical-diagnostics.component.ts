@@ -1,3 +1,4 @@
+import { ProfileAnalysisComponent } from './profile-analysis.component';
 import { AgentProgressComponent } from './agent-progress.component';
 import { RunAnalysisComponent } from './run-analysis.component';
 import { Component, Input, OnChanges, OnDestroy, inject, output, signal } from '@angular/core';
@@ -41,7 +42,7 @@ interface Target { provider: AgentProvider; installation: AgentProviderInstallat
 
 @Component({
   selector: 'app-technical-diagnostics',
-  imports: [FormsModule, RunAnalysisComponent, AgentProgressComponent],
+  imports: [ProfileAnalysisComponent, FormsModule, RunAnalysisComponent, AgentProgressComponent],
   templateUrl: './technical-diagnostics.component.html',
   styleUrl: './technical-diagnostics.component.scss'
 })
@@ -57,6 +58,8 @@ export class TechnicalDiagnosticsComponent implements OnChanges, OnDestroy {
   @Input() focusArea: Area = 'search';
   @Input() loading = false;
   @Input() runId?: string;
+  @Input() openLearning = false;
+  showProfile = false;
   showRuns = false;
   readonly open = output<'sources' | 'agents' | 'ai' | 'refresh'>();
   private readonly api = inject(ApiService);
@@ -70,7 +73,11 @@ export class TechnicalDiagnosticsComponent implements OnChanges, OnDestroy {
   portal = 'arbeitsagentur';
 
   ngOnChanges(changes: Record<string, unknown>) {
-    if (changes['runId']) this.showRuns = !!this.runId;
+    if (changes['openLearning']) this.showProfile = this.openLearning;
+    if (changes['runId']) {
+      this.showRuns = !!this.runId;
+      if (this.showRuns) this.showProfile = false;
+    }
     if (changes['profile'] || changes['providers'] || changes['selectedProvider']) {
       this.targets = this.providers.flatMap(provider => (provider.installations ?? []).map(installation => ({
         provider, installation, key: JSON.stringify([provider.id, installation.runtimeTarget,

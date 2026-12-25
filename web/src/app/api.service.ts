@@ -1,3 +1,4 @@
+import type { LearningData } from './profile-learning';
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import type { AnswerTone, RunSummary, CareerReasoning, DiagnosticResult, AgentProviderInstallation } from './models';
@@ -7,6 +8,11 @@ import type { ApplicationTopic, TopicContext, ApplicationTopicGroups, AtsCheckRe
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private readonly http = inject(HttpClient);
+
+  learning(identity:string,details:boolean,change?:unknown) {
+    const path = '/api/profile-learning/' + encodeURIComponent(identity) + (details ? '?texts=true' : '');
+    return change ? this.http.post<LearningData>(path,change) : this.http.get<LearningData>(path);
+  }
 
   config(): Observable<AppConfig> { return this.http.get<AppConfig>('/api/config'); }
   setWorkspaceMode(expectedRevision: number, change: { identityId: string } | { demo: boolean }): Observable<AppConfig> {

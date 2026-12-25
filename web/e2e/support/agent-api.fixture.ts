@@ -440,6 +440,8 @@ export class AgentApiStub {
     });
     const finalizer = run.nodes.find(n => n.nodeId === 'finalizer')!;
     run.status = 'failed';
+    run.nodes[0]!.budget = {wallTimeMs:9200};
+    run.nodes[0]!.timeoutMs = 14000;
     run.failureReason = 'finalizer_needs_input';
     run.artifactRefs = [];
     finalizer.status = 'failed';
@@ -812,6 +814,10 @@ export class AgentApiStub {
     const path = url.pathname;
     const method = request.method();
 
+    if (path === '/api/profile-learning/' + this.config.activeIdentityId) return this.json(route, {
+      settings:{mode:'auto',threshold:3,limit:200,saveTexts:true,timing:true,margin:40,questions:'auto',tone:'auto',document:'auto'},
+      entries:[],timings:[]
+    });
     if (method === 'GET' && path === '/api/config') return this.json(route, this.config);
     if (method === 'PUT' && path === '/api/config/mode') {
       const body = request.postDataJSON() as { expectedRevision: number; identityId?: string; demo?: boolean };

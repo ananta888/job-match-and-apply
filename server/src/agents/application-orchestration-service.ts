@@ -143,6 +143,7 @@ export interface ApplicationOrchestrationServiceOptions {
    * Production wiring uses `encrypted`; tests may use a process-local store.
    */
   runPersistenceProtection: 'encrypted' | 'ephemeral';
+  timeouts?: (input:CreateApplicationOrchestrationInput) => Promise<Record<string,number>>;
   /**
    * Reports whether the discovered provider installation can actually serve
    * root domain tools. Without it the service would demand tools from a
@@ -373,6 +374,7 @@ export class ApplicationAgentOrchestrationService {
   private readonly maxResolvedInputBytes: number;
   private readonly maxNodeTaskBytes: number;
   private readonly rootDomainToolsAvailable?: (providerId: string, runtimeTarget: RuntimeTarget) => Promise<boolean>;
+  private readonly timeouts?: ApplicationOrchestrationServiceOptions['timeouts'];
   private readonly rootToolsProbe = new Map<string, Promise<boolean>>();
   private initialization?: Promise<string[]>;
 
@@ -402,11 +404,24 @@ export class ApplicationAgentOrchestrationService {
     this.id = options.id ?? newApplicationOrchestrationId;
     this.delay = options.delay ?? defaultDelay;
     this.rootDomainToolsAvailable = options.rootDomainToolsAvailable;
+    this.timeouts = options.timeouts;
   }
 
   /** Marks unfinished records orphaned once per service lifetime; no PID/session adoption exists. */
   initialize(): Promise<string[]> {
     return this.initialization ??= this.store.recoverOrphaned(this.now());
+  }
+
+  private async adaptTimeouts(plan:OrchestrationPlan,input:CreateApplicationOrchestrationInput,source?:ApplicationOrchestrationRecord) {
+    if (!this.timeouts || input.workflowId !== 'evidence-application-package') return;
+    const values = await this.timeouts(input);
+    for (const node of plan.nodes) {
+      const previous = source?.nodes.find(n=>n.nodeId === node.id);
+      if (previous?.failureCategory === 'timeout' || previous?.reason?.includes('timed_out')
+        || previous?.reason === 'budget_exceeded:wallTimeMs' || previous?.reason === 'orchestration_node_wall_time_exceeded') continue;
+      const ms = values[node.id];
+      if (ms && Number.isSafeInteger(ms) && ms >= 1000) node.budget.wallTimeMs = Math.min(ms,node.budget.wallTimeMs);
+    }
   }
 
   async create(input: CreateApplicationOrchestrationInput): Promise<ApplicationOrchestrationRecord> {
@@ -417,6 +432,7 @@ export class ApplicationAgentOrchestrationService {
     if (!workflow) throw Object.assign(new Error('application_orchestration_workflow_unknown'), { statusCode: 404 });
     this.validateScope(workflow, input.scope);
     const plan = workflow.plan(input.providerId);
+    await this.adaptTimeouts(plan,input);
     const gateResolution = await this.resolveGates(workflow, plan, input);
     const createdAt = nowIso(this.now);
     const id = this.id();
@@ -1609,6 +1625,7 @@ export class ApplicationAgentOrchestrationService {
         input.roleSettings = freezeCareerRoles(input);
         input.roleSettings.finalizer = {...input.roleSettings.finalizer, reasoning: reasoningOverride};
       }
+      await this.adaptTimeouts(plan,input,source);
       const affected = new Set<string>([nodeId]);
       for (let grew = true; grew;) {
         grew = false;
@@ -1641,6 +1658,7 @@ export class ApplicationAgentOrchestrationService {
         if (previous && !affected.has(candidate.id) && previous.status === 'succeeded') return structuredClone(previous);
         return {
           nodeId: candidate.id,
+          timeoutMs: candidate.budget.wallTimeMs,
           role: candidate.role,
           dependsOn: [...candidate.dependsOn],
           status: 'pending' as const,

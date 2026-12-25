@@ -44,6 +44,7 @@ export class AgentProgressComponent implements OnChanges, OnDestroy {
   @Input() runId?: string;
   @Input() traceKey?: string;
   @Input() timeoutMs?: number;
+  @Input() recordedMs?: number;
   @Input() started?: string;
   @Input() attempts?: number;
   readonly summary = signal<RunSummary | undefined>(undefined);
@@ -65,6 +66,7 @@ export class AgentProgressComponent implements OnChanges, OnDestroy {
   get elapsed() {
     const row = this.summary();
     if (row?.elapsedMs != null) return row.elapsedMs;
+    if (!this.running && this.recordedMs) return this.recordedMs;
     const start = Date.parse(row?.started ?? this.started ?? '');
     return this.running && Number.isFinite(start) ? Math.max(0, this.now() - start) : undefined;
   }

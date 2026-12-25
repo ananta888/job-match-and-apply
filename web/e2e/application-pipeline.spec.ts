@@ -76,6 +76,7 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
       await expect(form).toBeVisible();
       await expect(page.getByTestId('node-retry-finalizer')).toHaveCount(0);
       await expect(page.getByRole('button',{name:/Abschluss · Wartet auf Antworten/})).toBeVisible();
+      await expect(page.getByRole('button',{name:/Belege · Fertig/})).toContainText('0:09 verstrichen · Zeitlimit 0:14');
       const first = form.getByTestId('finalizer-answer-q1');
       await expect(first).toHaveValue('Ich würde meine Beratung hervorheben.');
       await expect(form.getByRole('button',{name:'Kreativ'}).first()).toHaveAttribute('aria-pressed','true');

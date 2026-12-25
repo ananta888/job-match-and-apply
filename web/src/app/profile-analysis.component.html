@@ -1,0 +1,135 @@
+<section aria-labelledby="learning-title">
+  <header>
+    <div><h2 id="learning-title">Deine Profilanalyse</h2>
+      <p>Was du häufig auswählst, können wir beim nächsten Mal vorwählen. Du entscheidest bei jeder Bewerbung neu.</p>
+    </div>
+    @if (profile.identity()?.mode === 'real') { <span class="badge">{{ profile.identity()?.label }} · lokal</span> }
+  </header>
+  @if (profile.error()) {
+    <p role="alert">{{ profile.error() }} <button (click)="profile.inspect(true)">Erneut laden</button></p>
+  }
+  @if (profile.identity()?.mode !== 'real') {
+    <article><h3>Inkognito</h3><p>Die Profilanalyse ist pausiert. Wechsle zu deinem persönlichen Profil, um deine Auswahlen und Texte zu sehen.</p></article>
+  } @else if (profile.data(); as data) {
+    <article>
+      <label>Wie soll die App lernen?
+        <select [ngModel]="data.settings.mode" (ngModelChange)="set('mode',$event)">
+          <option value="auto">Automatisch vorwählen (Standard)</option>
+          <option value="suggest">Nur Vorschläge anzeigen</option>
+          <option value="off">Lernen pausieren</option>
+        </select>
+      </label>
+      <p>{{ data.entries.length }} von {{ data.settings.limit }} Einträgen · {{ texts().length }} eigene Texte · lokal verschlüsselt</p>
+      <p>Ab {{ data.settings.threshold }} gleichen Auswahlen und mehr als der Hälfte der Stimmen je Feld gilt die häufigste Wahl. Feste Werte haben Vorrang.</p>
+      <div class="cards">
+        @for (card of cards(); track card.key) {
+          <section>
+            <h3>{{ name(card.key) }}</h3>
+            <strong>{{ name(card.selected || card.fallback) }}</strong>
+            <p>{{ card.fixed ? 'Fest gewählt' : card.selected ? 'Automatisch gelernt' : 'Standard' }}</p>
+            @if (card.total) {
+              @for (pair of card.ranking; track pair[0]) {
+                <div class="row"><span>{{ name(pair[0]) }}</span><b>{{ pair[1] }} von {{ card.total }}</b></div>
+                <progress [value]="pair[1]" [max]="card.total" [attr.aria-label]="name(pair[0])"></progress>
+              }
+              @if (card.winner && card.winner !== card.selected) {
+                <button (click)="set(card.key,card.winner)">„{{ name(card.winner) }}“ festlegen</button>
+              }
+            } @else { <p>Noch keine eigene Auswahl.</p> }
+          </section>
+        }
+      </div>
+    </article>
+    <details>
+      <summary>Erweiterte Einstellungen</summary>
+      <div class="settings">
+        @for (card of cards(); track card.key) {
+          <label>{{ name(card.key) }}
+            <select [ngModel]="data.settings[card.key]" (ngModelChange)="set(card.key,$event)">
+              <option value="auto">Aus Nutzung lernen (Standard)</option>
+              @for (v of card.values; track v) { <option [value]="v">{{ name(v) }}</option> }
+            </select>
+          </label>
+        }
+        <label>Mindestanzahl gleicher Auswahlen
+          <select [ngModel]="data.settings.threshold" (ngModelChange)="set('threshold',$event)">
+            @for (n of [2,3,5]; track n) { <option [ngValue]="n">{{ n }}{{ n === 3 ? ' (Standard)' : '' }}</option> }
+          </select>
+        </label>
+        <label>Neueste Einträge behalten
+          <select [ngModel]="data.settings.limit" (ngModelChange)="set('limit',$event)">
+            @for (n of [50,200,500]; track n) { <option [ngValue]="n">{{ n }}{{ n === 200 ? ' (Standard)' : '' }}</option> }
+          </select>
+        </label>
+        <label>Eigene Texte
+          <select [ngModel]="data.settings.saveTexts" (ngModelChange)="set('saveTexts',$event)">
+            <option [ngValue]="true">Lokal speichern (Standard)</option><option [ngValue]="false">Nur Änderungen zählen</option>
+          </select>
+        </label>
+      </div>
+      <p>Ein kleinerer Verlauf entfernt ältere Einträge sofort. Die Textauswahl gilt für neue Eingaben. Unbearbeitete KI-Vorschläge und Zugangsdaten zählen nicht dazu.</p>
+      <button (click)="profile.clear('settings')">Standards wiederherstellen</button>
+    </details>
+    <details>
+      <summary>Zeitlimits der Agenten · {{ data.settings.margin }} % Reserve</summary>
+      <p>Pro Anbieter, Modell, Laufzeit, Dokumentart und Schritt zählt der mittlere Wert der letzten fünf erfolgreichen Ausführungen. Wir addieren die Reserve und runden auf volle Sekunden auf. Wiederverwendete Schritte zählen nur einmal.</p>
+      <div class="settings">
+        <label>Zeitlimits
+          <select [ngModel]="data.settings.timing" (ngModelChange)="set('timing',$event)">
+            <option [ngValue]="true">Automatisch (Standard)</option><option [ngValue]="false">Feste Workflow-Limits</option>
+          </select>
+        </label>
+        <label>Reserve
+          <select [ngModel]="data.settings.margin" (ngModelChange)="set('margin',$event)">
+            @for (n of [30,35,40,45,50]; track n) { <option [ngValue]="n">{{ n }} %{{ n === 40 ? ' (Standard)' : '' }}</option> }
+          </select>
+        </label>
+      </div>
+      <p>Ohne Messwerte, bei pausierter Automatik und beim Wiederholen nach einer Zeitüberschreitung gilt das ursprüngliche Limit. Die Daten stammen aus den Bewerbungsfällen und bleiben vom Löschen des Lernverlaufs unberührt.</p>
+      @for (group of timings(); track group[0]) {
+        <h3>{{ group[0] }}</h3>
+        @for (row of group[1]; track $index) {
+          <div class="sample">
+            <b>{{ name(row.node) }}</b>
+            <span>@for (ms of row.samples; track $index) { {{ seconds(ms) }}{{ $last ? '' : ' · ' }} }</span>
+            <span>Median {{ seconds(row.median) }}</span>
+            <b>Limit {{ seconds(data.settings.mode === 'auto' && data.settings.timing ? row.limit : row.maximum) }}</b>
+          </div>
+        }
+      } @empty { <p>Noch keine abgeschlossenen Schritte für dieses Profil.</p> }
+    </details>
+    <details>
+      <summary>Eigene Texte ({{ texts().length }})</summary>
+      <p>Hier findest du eigene Antworten, Suchbegriffe und Korrekturen, auch zu beruflichen Angaben im Lebenslauf. Sie werden weder als Qualifikation noch ungefragt in späteren Bewerbungen verwendet.</p>
+      @for (entry of texts(); track entry.id) {
+        <div class="entry"><b>{{ name(entry.value) }} · {{ entry.at | date:'dd.MM.yyyy HH:mm' }}</b>
+          <p class="saved">{{ entry.text }}</p>
+          <button (click)="copy(entry.text!,entry.id)">{{ copied === entry.id ? 'Kopiert' : 'Text kopieren' }}</button>
+          <button (click)="profile.remove(entry.id)">Eintrag löschen</button>
+        </div>
+      }
+      @if (copied === 'failed') { <p role="status">Bitte den Text markieren und kopieren.</p> }
+    </details>
+    <details><summary>Häufigkeiten &amp; Verlauf ({{ data.entries.length }})</summary>
+      @for (pair of counts(); track pair[0]) { <div class="row"><span>{{ pair[0] }}</span><b>{{ pair[1] }} ×</b></div> }
+      <h3>Zuletzt geändert</h3>
+      @for (entry of data.entries.slice(0,shown); track entry.id) {
+        <div class="row"><span>{{ entry.at | date:'dd.MM. HH:mm' }} · {{ name(entry.kind) }} · {{ name(entry.value) }}</span>
+          <button (click)="profile.remove(entry.id)">Entfernen</button></div>
+      }
+      @if (data.entries.length > shown) { <button (click)="shown=shown+20">Mehr anzeigen</button> }
+    </details>
+    @if (data.entries.length) {
+      <div class="row">
+        @if (clearing) {
+          <span>{{ clearing === 'texts' ? 'Alle gespeicherten Texte' : 'Den gesamten Lernverlauf' }} für dieses Profil löschen?</span>
+          <button (click)="clearing=''">Abbrechen</button>
+          <button (click)="profile.clear(clearing === 'texts' ? 'texts' : 'history'); clearing=''">Jetzt löschen</button>
+        } @else {
+          @if (texts().length) { <button (click)="clearing='texts'">Nur Texte löschen</button> }
+          <button (click)="clearing='history'">Lernverlauf löschen</button>
+        }
+      </div>
+    }
+  } @else if (!profile.error()) { <p role="status">Profilanalyse wird geladen …</p> }
+</section>

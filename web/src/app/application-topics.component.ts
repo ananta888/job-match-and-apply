@@ -1,3 +1,4 @@
+import { ProfileLearning } from './profile-learning';
 import { AgentProgressComponent } from './agent-progress.component';
 import { ChangeDetectorRef, Component, ElementRef, inject, Input, OnChanges, OnDestroy, output } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
@@ -42,6 +43,9 @@ export class ApplicationTopicsComponent implements OnChanges, OnDestroy {
   @Input({ required: true }) plan!: TopicPlan;
   @Input() claims: CandidateClaim[] = [];
   @Input() providerId = '';
+  @Input() identityId?:string;
+  private readonly profile = inject(ProfileLearning);
+  get learning() { return !this.identityId || this.identityId === this.profile.identity()?.id ? this.profile : undefined; }
   @Input() autoStart = true;
   @Input() tone: AnswerTone = 'Sachlich';
   readonly tones = answerTones;
@@ -55,6 +59,7 @@ export class ApplicationTopicsComponent implements OnChanges, OnDestroy {
 
   acceptAll() {
     if (this.grouping || this.rewriting) return;
+    this.learning?.record('topic','all');
     this.plan.acceptAllDrafts(this.groups);
     if (this.rewrite && !this.plan.drafts.has(this.rewrite.id)) this.cancelRewrite();
   }
@@ -68,6 +73,7 @@ export class ApplicationTopicsComponent implements OnChanges, OnDestroy {
     if (!this.ready || !this.installation || this.grouping || this.rewriting) return;
     const id = topic.requirement_id;
     const answer = this.plan.answers.get(id);
+    this.learning?.record('tone',tone);
     const prior = this.plan.drafts.get(id);
     const draft = prior?.text ?? (answer && answer.mode !== 'link' ? answer.statement : '');
     const {runtimeTarget,distribution,version,executable} = this.installation;
@@ -100,6 +106,7 @@ export class ApplicationTopicsComponent implements OnChanges, OnDestroy {
   }
 
   accept(topic: ApplicationTopic) {
+    this.learning?.record('topic','accept');
     this.plan.acceptDraft(topic);
     if (this.rewrite?.id === topic.requirement_id) this.cancelRewrite();
   }
@@ -138,6 +145,7 @@ export class ApplicationTopicsComponent implements OnChanges, OnDestroy {
   get questions() { return openQuestions(this.topics, this.plan); }
 
   answer(topic: ApplicationTopic) {
+    this.learning?.record('topic','add');
     this.plan.choose(topic, 'add');
     this.view.detectChanges();
     const field = this.host.nativeElement.querySelector<HTMLTextAreaElement>('[data-answer="' + topic.requirement_id + '"]');
@@ -206,6 +214,7 @@ export class ApplicationTopicsComponent implements OnChanges, OnDestroy {
 
   groupWithAi(manual = true) {
     if (!this.ready || !this.installation || this.grouping || this.rewriting) return;
+    if (manual) this.learning?.record('action','match');
     this.cancelRewrite();
     const tone = this.tone;
     clearTimeout(this.startTimer);

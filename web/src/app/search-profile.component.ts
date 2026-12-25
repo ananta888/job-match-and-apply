@@ -30,6 +30,7 @@ export class SearchProfileComponent {
   @Input() saved?: SearchProfile;
   @Input() hints?: SearchSuggestions;
   readonly choose = output<SearchProfile>();
+  readonly typedQuery = output<string>();
   readonly models: { key: WorkModel; label: string }[] = [
     { key: 'remote', label: 'Remote' }, { key: 'hybrid', label: 'Hybrid' }, { key: 'onsite', label: 'Vor Ort' }
   ];

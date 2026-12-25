@@ -1,3 +1,4 @@
+import { ProfileLearning } from './profile-learning';
 import { ChangeDetectorRef, Component, inject, Input, OnDestroy, output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { Subscription } from 'rxjs';
@@ -18,6 +19,9 @@ export class FinalizerAnswersComponent implements OnDestroy {
   @Input({required:true}) provider!: string;
   @Input() tone: AnswerTone = 'Sachlich';
   @Input() busy = false;
+  @Input() identityId?:string;
+  private readonly profile = inject(ProfileLearning);
+  get learning() { return this.identityId === this.profile.identity()?.id ? this.profile : undefined; }
   readonly edit = output<{id:string; text:string}>();
   readonly send = output<void>();
   readonly diagnostics = output<void>();
@@ -42,6 +46,7 @@ export class FinalizerAnswersComponent implements OnDestroy {
   }
 
   undo(id:string) {
+    this.learning?.record('action','undo');
     const old = this.previous[id];
     if (old) this.update(id,old.text,old.tone);
     delete this.previous[id];
@@ -51,6 +56,7 @@ export class FinalizerAnswersComponent implements OnDestroy {
     if (this.busy || this.pending) return;
     const items = (id ? [id] : this.empty.map(q => q.id)).map(id => ({id,draft:this.answers[id] ?? ''}));
     if (!items.length) return;
+    if (id) this.learning?.record('tone',tone);
     const key = crypto.randomUUID();
     this.progress = {key,tone,state:'running'};
     this.request = this.api.draftFinalizerAnswers(this.orchestrationId,this.round.runId,tone,items,key).subscribe({

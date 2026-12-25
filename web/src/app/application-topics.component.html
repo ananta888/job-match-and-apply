@@ -5,7 +5,7 @@
       <p>{{ job.title }} · {{ job.company }}. Ohne Änderungen verwenden wir nur belegte Angaben.</p>
     </div>
     @if (plan.choices.size || plan.clarifications) {
-      <button type="button" class="link" (click)="plan.reset()" [disabled]="rewriting">Alles auf Standard</button>
+      <button type="button" class="link" (click)="learning?.record('topic','reset'); plan.reset()" [disabled]="rewriting">Alles auf Standard</button>
     }
   </header>
   @if (traceKey || plan.analysisId) {
@@ -25,7 +25,7 @@
         <button type="button" class="link" (click)="setup.emit()">KI einrichten</button>
       }
       @if (groupError) { <p role="status">{{ groupError }} <button type="button" class="link" (click)="diagnostics.emit()">Technik &amp; Tests öffnen</button></p> }
-      <button type="button" class="link" (click)="setAutomatic(false); load(true)">Nur lokal prüfen</button>
+      <button type="button" class="link" (click)="learning?.record('action','local'); setAutomatic(false); load(true)">Nur lokal prüfen</button>
     </div>
   } @else if (loading) {
     <p role="status">Die Anforderungen werden mit deinem Profil abgeglichen …</p>
@@ -52,7 +52,7 @@
           <small>{{ providerName }} erhält Anzeige, freigegebene Profilangaben und deine Korrekturen. Bei einem neuen Lauf kommt der letzte Abgleich dazu.</small>
           @if (plan.grouping) {
             <label class="feedback">Was soll die KI noch einmal prüfen?
-              <textarea rows="2" maxlength="1000" [(ngModel)]="plan.feedback" placeholder="Optional, etwa „Beachte auch meine Projekte und die Lehrtätigkeit.“"></textarea>
+              <textarea rows="2" maxlength="1000" [(ngModel)]="plan.feedback" (change)="learning?.text('feedback',plan.feedback)" placeholder="Optional, etwa „Beachte auch meine Projekte und die Lehrtätigkeit.“"></textarea>
             </label>
           }
           <label class="automatic"><input type="checkbox" [ngModel]="automatic" (ngModelChange)="setAutomatic($event)"> Anzeigen mit diesem Anbieter automatisch abgleichen</label>
@@ -122,7 +122,7 @@
       <div class="draft-box">
         @if (draft) {
           <label>KI-Vorschlag · {{ draft.tone }}
-            <textarea rows="3" maxlength="500" [ngModel]="draft.text" [disabled]="!!progress && rewriting"
+            <textarea rows="3" maxlength="500" [ngModel]="draft.text" (change)="learning?.text('topic',draft.text)" [disabled]="!!progress && rewriting"
               (ngModelChange)="draft.text = $event; draft.edited = true"></textarea>
           </label>
           <div class="tone-buttons" role="group" aria-label="Antwort umformulieren">
@@ -180,7 +180,7 @@
             </div>
           </div>
           <select [attr.aria-label]="'Wie behandeln wir ' + topic.competency + '?'"
-              [ngModel]="plan.choices.get(topic.requirement_id) ?? 'auto'" (ngModelChange)="plan.choose(topic, $event)">
+              [ngModel]="plan.choices.get(topic.requirement_id) ?? 'auto'" (ngModelChange)="learning?.record('topic',$event); plan.choose(topic, $event)">
               @if (suggestion(topic)) {
                 <option value="auto">Profilbeleg verwenden (Standard)</option>
                 <option value="omit">Weglassen</option>
@@ -224,7 +224,7 @@
               } @else {
                 @if (answer.statement || !plan.drafts.has(topic.requirement_id)) {
                 <label>{{ plan.personal ? question(topic, answer.mode === 'partial') : 'Welche eigene Erfahrung möchtest du ergänzen?' }}
-                  <textarea [attr.data-answer]="topic.requirement_id" rows="2" maxlength="500" [(ngModel)]="answer.statement" placeholder="Ein kurzer Satz genügt."></textarea>
+                  <textarea [attr.data-answer]="topic.requirement_id" rows="2" maxlength="500" [(ngModel)]="answer.statement" (change)="learning?.text('topic',answer.statement)" placeholder="Ein kurzer Satz genügt."></textarea>
                 </label>
                 } @else { <strong>{{ questionText(topic) }}</strong> }
                 <ng-container *ngTemplateOutlet="draftEditor; context: { $implicit: topic }" />
@@ -246,7 +246,7 @@
   }
   <footer>
     @if (documentType === 'cover_letter') {
-      <label><input type="checkbox" [(ngModel)]="plan.clarifications"> Rückfragen zu Ton und Schwerpunkt zulassen</label>
+      <label><input type="checkbox" [(ngModel)]="plan.clarifications" (ngModelChange)="learning?.record('questions',$event ? 'on' : 'off')"> Rückfragen zu Ton und Schwerpunkt zulassen</label>
     }
     @if (plan.analysisId; as runId) { <button type="button" class="link" (click)="inspect.emit(runId)">Laufanalyse öffnen</button> }
     <button class="link" type="button" (click)="openProfile.emit()">Profil ergänzen</button>

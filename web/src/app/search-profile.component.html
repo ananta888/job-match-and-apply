@@ -4,7 +4,7 @@
   <button type="button" (click)="template('blank')">Allgemein</button>
 </div>
 <small>{{ saved?.pinned ? 'Dein Standard bleibt bei weiteren Suchen erhalten.' : 'Ohne festen Standard merken wir die letzte Suche.' }}</small>
-<label>Beruf oder Bereich<input maxlength="120" [(ngModel)]="profile.query" placeholder="Bis zu 5 Begriffe, mit Komma trennen"></label>
+<label>Beruf oder Bereich<input maxlength="120" [(ngModel)]="profile.query" (change)="typedQuery.emit(profile.query)" placeholder="Bis zu 5 Begriffe, mit Komma trennen"></label>
 @if (personal && hints) {
   <div class="pills">
     <small>Aus dem Lebenslauf</small>

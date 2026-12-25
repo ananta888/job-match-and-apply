@@ -151,11 +151,37 @@ Wähle **A verwenden**, **B verwenden** oder beides und beschreibe deine Änderu
 Texte dienen als Vorlagen. Für die Fakten gelten weiterhin die aktuellen
 Profilbelege. Die bisherige Auswahl bleibt als eigenständige Version erhalten.
 
+## Profilanalyse und Zeitlimits
+
+Öffne **Technik & Tests → Profilanalyse** oder **Mein Profil → Profilanalyse**.
+Für jedes persönliche Profil speichert die App die letzten 200 Entscheidungen und
+Änderungen lokal verschlüsselt. Dazu gehören eigene Suchbegriffe, Antworten,
+Korrekturen und Überarbeitungswünsche. Unveränderte KI-Vorschläge und Eingaben in
+Zugangsdatenfeldern landen nicht im Lernverlauf. Im Inkognitomodus pausiert die
+Profilanalyse. Der Verlauf liefert keine Qualifikationsbelege.
+
+Bei Antwortstil, Dokumentart und Rückfragen wählt die App eine Einstellung vor,
+sobald du sie mindestens dreimal und in mehr als der Hälfte der Fälle für dieses
+Feld gewählt hast. Unter **Erweiterte Einstellungen** kannst du feste Werte setzen,
+die Schwelle und die Länge des Verlaufs ändern oder Texteingaben nur zählen lassen.
+Die Analyse zeigt die Häufigkeiten und erlaubt dir, einzelne Einträge, alle Texte
+oder den gesamten Verlauf zu löschen.
+
+Unter **Zeitlimits der Agenten** siehst du die Messwerte für die fünf Schritte
+der Bewerbung. Die App trennt Profil, Anbieteranbindung, Modell, Denkmodus,
+Laufzeitumgebung und Dokumentart. Für jeden Schritt gilt der Median der bis zu
+fünf letzten erfolgreichen Ausführungen plus 40 % Reserve, auf die nächste
+volle Sekunde aufgerundet. Bei einem Median von 10 Sekunden sind das 14 Sekunden.
+Du kannst zwischen 30 und 50 % wählen. Die bisherigen Höchstwerte bleiben die
+Obergrenze. Ohne Messwerte, bei abgeschalteter Automatik und beim Wiederholen
+eines abgelaufenen Schritts gelten die ursprünglichen Limits. Die Messwerte stammen
+aus den gespeicherten Bewerbungsfällen und bleiben beim Löschen des Lernverlaufs erhalten.
+
 ## Eigene Angaben zur Bewerbung
 
 Den **KI-Antwortstil** wählst du vor dem Abgleich in der Jobsuche, in **Meine Jobs**
-oder in der Bewerbungswerkstatt aus. **Als Standard** merkt sich die Auswahl in
-diesem Browser. Du kannst sie auch unter **KI einrichten** festlegen. Ohne Auswahl
+oder in der Bewerbungswerkstatt aus. **Als Standard** speichert die Auswahl im
+persönlichen Profil oder bei Inkognito in diesem Browser. Du kannst sie auch unter **KI einrichten** festlegen. Ohne Auswahl
 ist der Ton sachlich. Beim ersten Abgleich liefert die KI Vorschläge für die
 offenen Fragen im gewählten Stil. Über die Tasten an der Antwort kannst du
 einzelne Texte umformulieren. Dabei erhält der Anbieter die Frage, die Anforderung,

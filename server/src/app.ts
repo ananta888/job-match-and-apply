@@ -1,5 +1,7 @@
 import { RunAnalysis } from './services/run-analysis.js';
 import { testJobSearch } from './services/technical-diagnostics.js';
+import { profileTimings } from './services/profile-timing.js';
+import { ProfileLearningStore, learningChange } from './services/profile-learning.js';
 import { answerToneSchema } from './agents/finalizer-questions.js';
 import { clarificationDraftRequest, clarificationDraftSchema, answerRequest, answerRewriteSchema, runPrivateAnalysis, topicRequest, topicErrorCode, topicContextSchema } from './services/application-topic-groups.js';
 import { maskPrompt } from './agents/prompt-privacy.js';
@@ -1000,10 +1002,23 @@ export function createApp(
   const orchestrationStore = store instanceof MemoryConfigStore
     ? new MemoryApplicationOrchestrationStore()
     : new JsonApplicationOrchestrationStore(resolve(process.cwd(), '..', '.local-data', 'agent-orchestrations'));
+  const learning = new ProfileLearningStore(store instanceof MemoryConfigStore
+    ? undefined : resolve(agentApi.workspaceRoot,'.local-data','profile-learning'));
+  const timings = async (id:string,margin:number) => profileTimings(await orchestrationStore.list(),
+    (await workspace.listApplicationCases()).filter(c => c.identityMode === 'real' && c.identityId === id),margin);
   const orchestrationService = new ApplicationAgentOrchestrationService(
     agentApi.center, agentApi.artifacts, orchestrationStore, orchestrationDomain, orchestrationDomain,
     {
       runPersistenceProtection: store instanceof MemoryConfigStore ? 'ephemeral' : 'encrypted', maxParallelNodes: 2,
+      timeouts:async input => {
+        if (input.scope.identityMode !== 'real' || !input.scope.applicationCaseId) return {};
+        const config = await store.load();
+        const identity = config.identities.find(item => item.id === config.activeIdentityId);
+        if (!identity || identity.mode !== 'real') return {};
+        const {settings} = await learning.access(identity.id);
+        if (!settings.timing || settings.mode !== 'auto') return {};
+        return (await timings(identity.id,settings.margin)).forRun(input);
+      },
       // Same source and same condition the single-run path uses, so a provider
       // that cannot serve root domain tools falls back to prompt context here
       // too instead of failing the node.
@@ -2917,6 +2932,22 @@ export function createApp(
     response.json(bundle);
   }));
 
+  const learningRoute = asyncRoute(async (request,response) => {
+    response.setHeader('cache-control','no-store');
+    const config = await store.load();
+    const identity = config.identities.find(item => item.id === config.activeIdentityId);
+    if (!identity || identity.id !== request.params.identityId || identity.mode !== 'real') {
+      throw Object.assign(new Error('Die Analyse ist nur für das aktive persönliche Profil verfügbar.'),{statusCode:409});
+    }
+    const change = request.method === 'POST' ? learningChange.parse(request.body) : undefined;
+    const data = await learning.access(identity.id,change);
+    response.json(request.query.texts === 'true' ? {...data,timings:(await timings(identity.id,data.settings.margin)).summary} : {
+      settings:data.settings,entries:data.entries.map(({text,...row}) => ({...row,hasText:!!text}))
+    });
+  });
+  app.get('/api/profile-learning/:identityId',learningRoute);
+  app.post('/api/profile-learning/:identityId',learningRoute);
+
   app.get('/api/config', asyncRoute(async (_request, response) => {
     const snapshot = await store.loadSnapshot();
     response.setHeader('cache-control', 'no-store');
@@ -2925,13 +2956,17 @@ export function createApp(
 
   app.put('/api/config', asyncRoute(async (request, response) => {
     const { revision, ...submitted } = configSchema.parse(request.body);
+    let removed: string[] = [];
     const saved = await store.compareAndSave(
       revision,
       (current) => {
         const merged = withServerOwnedIntegrationSettings(submitted, current);
+        removed = current.identities.filter(old => old.mode === 'real' &&
+          !merged.identities.some(next => next.id === old.id && next.mode === 'real')).map(old => old.id);
         return { ...merged, identities: merged.identities.map(withRealIdentityPlaceholders) };
       }
     );
+    for (const id of removed) await learning.delete(id);
     response.setHeader('cache-control', 'no-store');
     response.json(publicConfigView(saved.config, saved.revision));
   }));
@@ -3073,6 +3108,7 @@ export function createApp(
       if (config.activeIdentityId === identityId) config.activeIdentityId = config.identities[0]!.id;
       return config;
     });
+    await learning.delete(identityId);
     response.json({ scope: `identity:${identityId}`, removed: 1, remainingActiveIdentityId: saved.config.activeIdentityId });
   }));
 

@@ -13,6 +13,7 @@ import type { SearchProfile } from './models';
 import { ApplicationTopicsComponent } from './application-topics.component';
 import { TopicPlan } from './application-topics';
 import { OverviewHomeComponent, type OverviewAction, type OverviewState } from './overview-home.component';
+import { ProfileLearning } from './profile-learning';
 import { ApiService } from './api.service';
 import { CvFactsEditorComponent } from './cv-facts-editor.component.js';
 import { cvFactGroupIsRaw, cvFactIsSensitive, groupCvFactRecords, type CvFactRecordView } from './cv-facts-view.js';
@@ -98,6 +99,29 @@ function emptyMailAccount() {
 })
 export class App implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
+  readonly learning = inject(ProfileLearning);
+  openLearning = false;
+
+  showProfileAnalysis() {
+    this.select('diagnostics');
+    this.openLearning = true;
+  }
+
+  private applyProfileDefaults(preserveChoice = false) {
+    const keepTone = preserveChoice && this.answerTone !== this.defaultAnswerTone;
+    const tone = this.learning.value('tone') as AnswerTone | undefined;
+    this.setupAnswerTone = this.defaultAnswerTone = tone ?? (this.learning.identity()?.mode === 'real'
+      ? 'Sachlich' : this.preference('answerTone', answerTones.map(id=>({id}))) as AnswerTone);
+    if (!keepTone) this.answerTone = this.defaultAnswerTone;
+    this.documentType = this.learning.value('document') as ApplicationCase['documentType'] ?? 'cover_letter';
+    this.refreshView();
+  }
+
+  chooseDocument(kind:ApplicationCase['documentType']) {
+    this.documentType = kind;
+    this.learning.record('document',kind);
+    this.prepareApplication();
+  }
   private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly sanitizer = inject(DomSanitizer);
   section: Section = 'overview';
@@ -391,6 +415,11 @@ export class App implements OnInit, OnDestroy {
 
   saveAnswerTone(tone: AnswerTone) {
     this.answerTone = this.setupAnswerTone = tone;
+    if (this.activeIdentity()?.mode === 'real') {
+      this.learning.change({tone});
+      this.defaultAnswerTone = tone;
+      return;
+    }
     try {
       globalThis.localStorage.setItem('jobmatch.answerTone', tone);
       this.defaultAnswerTone = tone;
@@ -414,6 +443,7 @@ export class App implements OnInit, OnDestroy {
     const choices = key === 'design' ? this.designs : this.workflows;
     if (!choices.some(item => item.id === value)) return;
     this[key] = value;
+    this.learning.record(key,value);
     try { globalThis.localStorage?.setItem('jobmatch.' + key, value); } catch { this.notice = 'Die Auswahl gilt nur für diese Sitzung.'; }
   }
 
@@ -435,6 +465,7 @@ export class App implements OnInit, OnDestroy {
         this.busy = false;
         if ('identityId' in change) {
           current.activeIdentityId = saved.activeIdentityId;
+          this.learning.activate(this.activeIdentity());
           this.revealSensitiveIdentity = false;
         } else {
           current.mcp = this.normalizeConfigForUi(saved).mcp;
@@ -563,12 +594,14 @@ export class App implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.learning.onDefaults = () => this.applyProfileDefaults();
     this.configureAgentMotionPreference();
     this.load();
     this.loadOverview();
   }
 
   ngOnDestroy(): void {
+    this.learning.onDefaults = undefined;
     this.stopAgentPolling(); this.stopAgentStream(); this.stopCvAiPolling();
     if (this.agentPreflightTimer) clearTimeout(this.agentPreflightTimer);
     this.agentMotionMedia?.removeEventListener?.('change', this.agentMotionListener);
@@ -693,6 +726,8 @@ export class App implements OnInit, OnDestroy {
   }
 
   select(section: Section): void {
+    this.openLearning = false;
+    if (section === 'applications' && this.section !== section && this.learning.data()) this.applyProfileDefaults(true);
     if (section === 'diagnostics') {
       this.analysisRunId = undefined;
       this.diagnosticArea = ['agents', 'applications', 'cv'].includes(this.section) || this.aiSetupOpen ? 'agent' : 'search';
@@ -1432,6 +1467,10 @@ export class App implements OnInit, OnDestroy {
       ...(form.mailId ? { mailId: form.mailId } : {})
     };
     this.agentOrchestrationBusy = true; this.agentOrchestrationError = '';
+    if (revision && boundCase?.identityId === this.config?.activeIdentityId) {
+      this.learning.record('action',revision.variants.length > 1 ? 'compare' : 'revise');
+      this.learning.text('revision',revision.instruction);
+    }
     this.api.createAgentOrchestration(request).subscribe({
       next: (created) => {
         this.agentOrchestrationBusy = false;
@@ -1609,6 +1648,10 @@ export class App implements OnInit, OnDestroy {
       const step = failed ? 'Schritt „' + agentStepName(failed.role) + '“' : 'Der Lauf';
       return step + ' hat das Antwortbudget aufgebraucht. Die Antwort ist unvollständig.';
     }
+    const timedOut = run.nodes.find(node => node.failureCategory === 'timeout' ||
+      (node.status !== 'skipped' && (node.reason === 'budget_exceeded:wallTimeMs' ||
+        node.reason === 'orchestration_node_wall_time_exceeded' || node.reason?.includes('timed_out'))));
+    if (timedOut) return '„' + agentStepName(timedOut.role) + '“ hat das Zeitlimit erreicht. Beim Wiederholen gilt für diesen Schritt das ursprüngliche Zeitlimit.';
     if (reasons.includes('budget_exceeded:tokens')) return 'Das Tokenbudget des Laufs wurde überschritten. Es liegt kein fertiges Dokument vor.';
     if (run.failureReason === 'orchestration_failed') return 'Der Lauf ist nicht durchgelaufen. Öffne den fehlgeschlagenen Schritt für Details.';
     return run.failureReason || 'Ohne neuen Lauf entsteht kein Ergebnis.';
@@ -2725,6 +2768,7 @@ export class App implements OnInit, OnDestroy {
   }
 
   private normalizeConfigForUi(config: AppConfig): AppConfig {
+    this.learning.activate(config.identities.find(item => item.id === config.activeIdentityId));
     const normalized = structuredClone(config);
     const keys = [...new Set(config.mcp.configuredEnvironmentKeys ?? Object.keys(config.mcp.env))].sort();
     normalized.mcp.configuredEnvironmentKeys = keys;
@@ -2819,6 +2863,7 @@ export class App implements OnInit, OnDestroy {
         this.savingCompanies = false;
         config.revision = saved.revision;
         config.excludedCompanies = saved.excludedCompanies;
+        this.learning.record('job',exclude ? 'excluded' : 'neutral');
         if (this.companyInput.trim() === name) this.companyInput = '';
         this.matches = this.previewMatches.filter(match => !this.companyExcluded(match.job.company));
         if (!this.selectedMatch || !this.matches.includes(this.selectedMatch)) this.selectedMatch = this.matches[0];
@@ -2876,6 +2921,8 @@ export class App implements OnInit, OnDestroy {
     }
     // Preview only (fold=false): results are adopted into "Meine Jobs" via the
     // explicit deduplicated button below, not silently on every search.
+    this.learning.record('action','search');
+    this.learning.record('radius',String(profile.radiusKm));
     this.api.search({ ...profile, sourceIds }, false).subscribe({
       next: ({ runId, matches, partialFailures, duplicateCount, excludedCount }) => {
         this.duplicateCount = duplicateCount ?? 0;
@@ -2964,6 +3011,7 @@ export class App implements OnInit, OnDestroy {
 
   toggleJobApplied(entry: JobInventoryView): void {
     const applied = !entry.status.manualApplied;
+    this.learning.record('job',applied ? 'applied' : 'neutral');
     this.api.markJobInventoryApplied(entry.key, applied).subscribe({
       next: (updated) => {
         this.jobInventory = this.jobInventory.map((item) => item.key === updated.key ? updated : item);
@@ -3082,6 +3130,7 @@ export class App implements OnInit, OnDestroy {
     return this.matches.filter((item) => item.queryMatched === false && this.jobDecision(item.job.id) !== 'hidden');
   }
   setJobDecision(jobId: string, state: JobDecision['state']): void {
+    this.learning.record('job',state);
     const runId = state === 'saved' ? this.lastSearchRunId : undefined;
     this.api.setJobDecision(jobId, state, runId ?? undefined).subscribe({ next: ({ watchlistKey, ...decision }) => {
       this.jobDecisions = [decision, ...this.jobDecisions.filter((item) => item.jobId !== jobId)];
@@ -3116,6 +3165,7 @@ export class App implements OnInit, OnDestroy {
     let plan = this.topicPlans.get(key);
     if (!plan) {
       plan = new TopicPlan();
+      plan.clarifications = documentType === 'cover_letter' && this.learning.value('questions') === 'on';
       this.topicPlans.set(key, plan);
     }
     return plan;
@@ -3125,6 +3175,8 @@ export class App implements OnInit, OnDestroy {
     let plan = this.topicPlans.get(application.id);
     if (!plan) {
       plan = new TopicPlan();
+      plan.clarifications = application.documentType === 'cover_letter' && application.identityId === this.config?.activeIdentityId
+        && this.learning.value('questions') === 'on';
       plan.restore(application.topicAnswers ?? []);
       this.topicPlans.set(application.id, plan);
     }
@@ -3139,6 +3191,7 @@ export class App implements OnInit, OnDestroy {
 
   createApplicationCase(): void {
     if (!this.selectedMatch || !this.config) return;
+    this.learning.record('action','create');
     const sourceCv = this.sourceCvBindingForCreation();
     this.busy = true;
     this.api.createApplicationCase(this.selectedMatch, this.config.activeIdentityId, this.documentType, {
@@ -3298,6 +3351,7 @@ export class App implements OnInit, OnDestroy {
     }
     this.applicationRetryBusy = true;
     this.agentOrchestrationError = '';
+    if (this.selectedApplicationCase()?.identityId === this.config?.activeIdentityId) this.learning.record('action','finish');
     this.api.retryAgentOrchestrationNode(orchestration.id, round.nodeId, {
       instructions: '', includePreviousVersion: false, answers,
     }).subscribe({
@@ -3355,6 +3409,7 @@ export class App implements OnInit, OnDestroy {
     if (!node || node.failureCategory === 'needs_input' || !['failed', 'policy_blocked'].includes(node.status)) return;
     this.applicationRetryBusy = true;
     this.agentOrchestrationError = '';
+    this.learning.record('action','retry');
     this.api.retryAgentOrchestrationNode(orchestration.id, nodeId).subscribe({
       next: (created) => {
         this.applicationRetryBusy = false;
@@ -3377,6 +3432,7 @@ export class App implements OnInit, OnDestroy {
     if (!orchestration || !node || this.applicationRetryBusy) return;
     this.applicationRetryBusy = true;
     this.agentOrchestrationError = '';
+    this.learning.record('action','retry');
     this.api.retryAgentOrchestrationNode(orchestration.id, node.nodeId).subscribe({
       next: (created) => {
         this.applicationRetryBusy = false;
@@ -5002,6 +5058,7 @@ export class App implements OnInit, OnDestroy {
       this.api.importCv({ fileName: file.name, mimeType, base64 }).subscribe({
         next: (record) => {
           this.applyCvImport(record);
+          this.learning.record('action','import');
           this.cvBusy = false; this.cvStep = 2;
           this.cvNotice = `${record.facts.length} atomare Fakten wurden importiert. Sie sind noch nicht als Kandidatenfakten übernommen.`;
           this.focusCvStep(); this.refreshView();
@@ -5607,10 +5664,22 @@ export class App implements OnInit, OnDestroy {
     const preservedDrafts = Object.fromEntries(
       Object.entries(this.cvFactDrafts).filter(([factId]) => !savedIds.has(factId)),
     );
+    const identityId = this.learning.identity()?.id;
     this.api.reviewCvFacts(current, operations).subscribe({
       next: (record) => {
         // A late answer must never overwrite a different, newly selected import.
         if (this.cvImport?.id !== current.id) { this.cvBusy = false; this.refreshView(); return; }
+        if (identityId === this.learning.identity()?.id) {
+          for (const action of new Set(operations.map(op => op.action))) {
+            if (action === 'confirm' || action === 'reject') this.learning.record('action',action);
+          }
+          for (const op of operations) {
+            if (op.action !== 'add' && op.action !== 'edit') continue;
+            if (op.category === 'contact' || op.category === 'profile') continue;
+            if (op.action === 'edit' && current.facts.find(f => f.id === op.factId)?.value === op.value) continue;
+            this.learning.text('cv_change',op.value);
+          }
+        }
         this.applyCvImport(record, true);
         this.cvFactDrafts = { ...this.cvFactDrafts, ...preservedDrafts };
         this.cvBusy = false; this.cvNotice = notice; afterSuccess?.(); this.refreshView();

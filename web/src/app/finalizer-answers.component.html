@@ -10,7 +10,7 @@
     <label [for]="'finalizer-answer-' + question.id"><span class="finalizer-number">{{ i + 1 }}</span>{{ question.question }}</label>
     @if (question.why) { <p class="finalizer-why">{{ question.why }}</p> }
     <textarea [id]="'finalizer-answer-' + question.id" [attr.data-testid]="'finalizer-answer-' + question.id"
-      [ngModel]="answers[question.id] ?? ''" (ngModelChange)="update(question.id,$event)"
+      [ngModel]="answers[question.id] ?? ''" (ngModelChange)="update(question.id,$event)" (change)="learning?.text('answer',answers[question.id])"
       [disabled]="busy" rows="3" maxlength="1500" placeholder="Deine Antwort (optional)"></textarea>
     <div class="tones" role="group" [attr.aria-label]="'Antwort ' + (i + 1) + ' umformulieren'">
       @for (option of tones; track option) {

@@ -47,7 +47,7 @@ export class LocalAgentVaultKeyProvider implements AgentVaultKeyProvider {
   }
 }
 
-function seal(value: unknown, key: Buffer, context: string): string {
+export function seal(value: unknown, key: Buffer, context: string): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key, iv);
   cipher.setAAD(Buffer.from(context, 'utf8'));
@@ -55,7 +55,7 @@ function seal(value: unknown, key: Buffer, context: string): string {
   return `${ENCRYPTED_PREFIX}${iv.toString('base64url')}.${cipher.getAuthTag().toString('base64url')}.${ciphertext.toString('base64url')}`;
 }
 
-function openSealed(value: string, key: Buffer, context: string): unknown {
+export function openSealed(value: string, key: Buffer, context: string): unknown {
   if (!value.startsWith(ENCRYPTED_PREFIX)) {
     if (value.startsWith(ENCRYPTED_NAMESPACE)) throw new Error('agent_vault_version_unsupported');
     return value;

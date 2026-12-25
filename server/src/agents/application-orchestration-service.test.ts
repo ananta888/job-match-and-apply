@@ -1,3 +1,4 @@
+import { profileTimings } from '../services/profile-timing.js';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -78,6 +79,34 @@ const employerResponseProposal = JSON.stringify({
     sourceReferences: [`local:${hash('mail:mail-42')}`],
     requiredDecision: 'review_edit_or_dismiss',
   },
+});
+
+it('restores the original timeout only for the step that timed out on a manual retry',async () => {
+  const root = await temporaryRoot();
+  class SlowProvider extends RoleOutputProvider {
+    private first = true;
+    override start(context:ProviderRunContext) {
+      if (this.first) {
+        this.first = false;
+        return new FakeAgentProvider({steps:[],outcome:{state:'timed_out'}}).start(context);
+      }
+      return super.start(context);
+    }
+  }
+  const center = new AgentControlCenter(new MemoryAgentRunStore(),[new SlowProvider()],
+    {maxParallel:2,maxParallelPerProvider:2,allowedWorkspaceRoots:[root]});
+  try {
+    const service = new ApplicationAgentOrchestrationService(center,new AgentArtifactStore(join(root,'artifacts')),
+      new MemoryApplicationOrchestrationStore(),gateAuthority,inputResolver,{runPersistenceProtection:'ephemeral',
+        pollIntervalMs:2,timeouts:async()=>({evidence:14000,author:22000})});
+    const stopped = await waitForStatus(service,(await service.create(applicationInput(root))).id);
+    expect(stopped.nodes[0]).toMatchObject({failureCategory:'timeout',timeoutMs:14000});
+    const resumed = await waitForStatus(service,(await service.retryNode(stopped.id,'evidence')).id);
+    expect(resumed.status).toBe('succeeded');
+    expect(resumed.nodes[0]?.timeoutMs).toBe(600000);
+    expect(resumed.nodes[1]?.timeoutMs).toBe(22000);
+    expect((await center.get(resumed.nodes[0]!.runIds[0]!))?.request.limits?.wallTimeMs).toBe(600000);
+  } finally { await center.dispose(); }
 });
 
 it('sends masked text to all five roles and renders structured content with the local sender', async () => {
@@ -736,6 +765,31 @@ it('resumes a chain interrupted by a server restart from its unfinished step', a
   expect(resumed.status).toBe('succeeded');
   expect(resumed.nodes.find((node) => node.nodeId === 'evidence')?.runIds).toEqual(stopped.nodes.find((node) => node.nodeId === 'evidence')?.runIds);
   await center.dispose();
+});
+
+it('applies the measured time limit to the request, isolates models and excludes reused steps',async () => {
+  const root = await temporaryRoot();
+  const center = new AgentControlCenter(new MemoryAgentRunStore(),[new RoleOutputProvider()],
+    {maxParallel:2,maxParallelPerProvider:2,allowedWorkspaceRoots:[root]});
+  try {
+    const service = new ApplicationAgentOrchestrationService(center,new AgentArtifactStore(join(root,'artifacts')),
+      new MemoryApplicationOrchestrationStore(),gateAuthority,inputResolver,{runPersistenceProtection:'ephemeral',
+        pollIntervalMs:2,timeouts:async()=>({evidence:14000,author:99999999})});
+    const input = {...applicationInput(root),model:'synthetic/model'};
+    const run = await waitForStatus(service,(await service.create(input)).id);
+    const node = run.nodes[0]!;
+    expect(node.timeoutMs).toBe(14000);
+    expect(run.nodes[1]!.timeoutMs).toBe(900000);
+    expect((await center.get(node.runIds[0]!))?.request.limits?.wallTimeMs).toBe(14000);
+    const samples = [1000,7000,10000,16000,60000].map((wallTimeMs,i) => ({...run,
+      nodes:[{...node,runIds:['agent-'+i],budget:{...node.budget!,wallTimeMs}}]}));
+    const timings = profileTimings([...samples,samples[0]!],[{id:'case-42',documentType:'cover_letter'}],40);
+    expect(timings.summary[0]).toMatchObject({median:10000,limit:14000});
+    const exact = {...input,roleSettings:run.runConfig!.roleSettings};
+    expect(timings.forRun(exact)).toEqual({evidence:14000});
+    expect(timings.forRun({...exact,providerExecutable:'different'})).toEqual({});
+    expect(timings.forRun({...exact,roleSettings:{evidence:{model:'other'}}})).toEqual({});
+  } finally { await center.dispose(); }
 });
 
 it('retries truncated evidence through DeepSeek direct and applies each frozen reasoning setting on the wire', async () => {

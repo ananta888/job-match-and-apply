@@ -2,6 +2,7 @@ import { ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild,
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
+import { OverviewHomeComponent, type OverviewAction, type OverviewState } from './overview-home.component';
 import { ApiService } from './api.service';
 import { CvFactsEditorComponent } from './cv-facts-editor.component.js';
 import { cvFactGroupIsRaw, cvFactIsSensitive, groupCvFactRecords, type CvFactRecordView } from './cv-facts-view.js';
@@ -81,7 +82,7 @@ function emptyMailAccount() {
 
 @Component({
   selector: 'app-root',
-  imports: [CommonModule, FormsModule, CvFactsEditorComponent],
+  imports: [CommonModule, FormsModule, CvFactsEditorComponent, OverviewHomeComponent],
   templateUrl: './app.html',
   styleUrl: './app.scss'
 })
@@ -345,21 +346,194 @@ export class App implements OnInit, OnDestroy {
   }
 
   readonly nav: { id: Section; label: string; icon: string }[] = [
-    { id: 'overview', label: 'Übersicht', icon: 'grid' },
-    { id: 'search', label: 'Jobsuche', icon: 'search' },
-    { id: 'jobs', label: 'Meine Jobs', icon: 'grid' },
-    { id: 'identity', label: 'Mein Profil', icon: 'user' },
-    { id: 'cv', label: 'Lebenslauf', icon: 'file' },
-    { id: 'sources', label: 'Quellen & MCP', icon: 'nodes' },
-    { id: 'applications', label: 'Bewerbung', icon: 'file' },
-    { id: 'crm', label: 'Firmen & Antworten', icon: 'nodes' },
-    { id: 'agents', label: 'Agent Center', icon: 'terminal' },
-    { id: 'operations', label: 'Daten & Betrieb', icon: 'nodes' }
+    { id: 'overview', label: 'Übersicht', icon: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z' },
+    { id: 'search', label: 'Jobsuche', icon: 'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0Z M16 16l5 5' },
+    { id: 'jobs', label: 'Meine Jobs', icon: 'M3 7h18v13H3z M8 7V4h8v3 M3 12q9 4 18 0 M12 13v3' },
+    { id: 'identity', label: 'Mein Profil', icon: 'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z M4 21a8 7 0 0 1 16 0' },
+    { id: 'cv', label: 'Lebenslauf', icon: 'M5 2h9l5 5v15H5z M14 2v6h5 M9 12h6 M9 16h6' },
+    { id: 'sources', label: 'Quellen & MCP', icon: 'M3 3h6v6H3z M15 15h6v6h-6z M6 9v9h9 M15 3h6v6h-6z M18 9v6' },
+    { id: 'applications', label: 'Bewerbung', icon: 'M3 11 21 3l-8 18-3-7z M10 14 21 3' },
+    { id: 'crm', label: 'Firmen & Antworten', icon: 'M3 4h18v13H9l-6 4z M7 9h10 M7 13h6' },
+    { id: 'agents', label: 'Agent Center', icon: 'M3 4h18v16H3z M7 9l3 3-3 3 M13 15h4' },
+    { id: 'operations', label: 'Daten & Betrieb', icon: 'M20 6a8 3 0 1 1-16 0 8 3 0 1 1 16 0 M4 6v12a8 3 0 0 0 16 0V6 M4 12a8 3 0 0 0 16 0' }
   ];
+
+  readonly designs = [
+    { id: 'klar', label: 'Klar · Petrol' },
+    { id: 'alain', label: 'Alain · Violett' },
+    { id: 'classic', label: 'Klassisch · PR #7' },
+  ];
+  readonly workflows = [
+    { id: 'quick', label: 'Direkt' },
+    { id: 'guided', label: 'Schritt für Schritt' },
+  ];
+  design = this.preference('design', this.designs);
+  workflow = this.preference('workflow', this.workflows);
+  settingsOpen = false;
+  overviewReplies = 0;
+
+  private preference(key: string, choices: { id: string }[]): string {
+    try {
+      const value = globalThis.localStorage?.getItem('jobmatch.' + key);
+      if (value && choices.some(item => item.id === value)) return value;
+    } catch { return choices[0]!.id; }
+    return choices[0]!.id;
+  }
+
+  setPreference(key: 'design' | 'workflow', value: string): void {
+    const choices = key === 'design' ? this.designs : this.workflows;
+    if (!choices.some(item => item.id === value)) return;
+    this[key] = value;
+    try { globalThis.localStorage?.setItem('jobmatch.' + key, value); } catch { this.notice = 'Die Auswahl gilt nur für diese Sitzung.'; }
+  }
+
+  toggleIdentity(): void {
+    if (!this.config || this.busy) return;
+    const target = this.activeIdentity()?.mode === 'incognito' ? 'real' : 'incognito';
+    const identity = this.config.identities.find(item => item.mode === target);
+    if (identity) this.switchMode({ identityId: identity.id });
+    else if (target === 'incognito') this.createIncognito();
+    else { this.select('identity'); this.createRealIdentity(); }
+  }
+
+  switchMode(change: { identityId: string } | { demo: boolean }): void {
+    if (this.busy || !this.config) return;
+    const current = this.config;
+    this.busy = true; this.error = ''; this.notice = '';
+    this.api.setWorkspaceMode(current.revision, change).subscribe({
+      next: saved => {
+        this.busy = false;
+        if ('identityId' in change) {
+          current.activeIdentityId = saved.activeIdentityId;
+          this.revealSensitiveIdentity = false;
+        } else {
+          current.mcp = this.normalizeConfigForUi(saved).mcp;
+          this.matches = []; this.selectedMatch = undefined; this.searchFailures = [];
+          this.refreshSources();
+        }
+        current.revision = saved.revision;
+        this.refreshView();
+      },
+      error: error => {
+        if ('demo' in change && !change.demo) this.select('sources');
+        this.fail(error);
+      }
+    });
+  }
+
+  private loadOverview(): void {
+    this.loadJobs();
+    this.loadCvImportInventory();
+    this.loadCandidateProfile();
+    this.api.applicationCases().subscribe({ next: items => { this.applicationCases = items; this.refreshView(); }, error: () => undefined });
+    this.api.agentRuns().subscribe({ next: runs => { this.agentRuns = runs; this.refreshView(); }, error: () => undefined });
+    this.api.mailSummary().subscribe({ next: summary => {
+      this.overviewReplies = summary.replies;
+      this.refreshView();
+    }, error: () => undefined });
+  }
+
+  overviewState(): OverviewState {
+    const identity = this.activeIdentity();
+    const firstName = identity && identity.mode === 'real' && this.revealSensitiveIdentity ? identity.fullName.split(' ')[0] : undefined;
+    const open = this.jobInventory.filter((entry) => !entry.status.applied);
+    const candidate = open.filter((entry) => entry.category === 'apply')
+      .sort((left, right) => (right.match?.score ?? 0) - (left.match?.score ?? 0))[0];
+    const lastSearch = this.searchRunSummaries.map((run) => Date.parse(run.createdAt)).filter(Number.isFinite).sort((a, b) => b - a)[0];
+    const working: ApplicationCase['state'][] = ['selected', 'analysis', 'questions', 'draft', 'review'];
+    const approved: ApplicationCase['state'][] = ['approved', 'exported', 'dry_run', 'submitted'];
+    return {
+      greetingName: firstName,
+      cvConfirmed: this.cvImportInventory.some(item => item.hasAdoption) || Boolean(this.candidateProfile?.claims?.length),
+      hasImport: this.cvImportInventory.length > 0,
+      pendingDecisions: this.globalAgentApprovals().filter((item) => item.actionable).length,
+      topCandidate: candidate ? { title: candidate.job.title, company: candidate.job.company, score: Math.round(candidate.match?.score ?? 0) } : undefined,
+      hoursSinceLastSearch: lastSearch ? (Date.now() - lastSearch) / 3_600_000 : undefined,
+      pipeline: {
+        neu: open.filter((entry) => entry.category === 'inbox').length,
+        zuBewerben: open.filter((entry) => entry.category === 'apply').length,
+        inArbeit: this.applicationCases.filter((item) => working.includes(item.state)).length,
+        freigegeben: this.applicationCases.filter((item) => approved.includes(item.state)).length,
+        antworten: this.overviewReplies,
+      },
+      status: {
+        mcpConnected: this.mcpRuntime?.connected === true || this.sources.some((source) => source.kind === 'mcp' && source.connected),
+        demo: this.config?.mcp.mode === 'demo',
+      },
+      profile: {
+        name: this.config?.searchProfile.name ?? '',
+        query: this.config?.searchProfile.query ?? '',
+        regions: this.config?.searchProfile.regions ?? [],
+        mustHave: this.config?.searchProfile.mustHave ?? [],
+      },
+      topMatches: open.filter((entry) => entry.category === 'inbox' || entry.category === 'apply')
+        .filter((entry) => this.jobDecision(entry.job.id) !== 'hidden')
+        .sort((left, right) => (right.match?.score ?? 0) - (left.match?.score ?? 0))
+        .slice(0, 3)
+        .map((entry) => ({
+          id: entry.key,
+          title: entry.job.title,
+          company: entry.job.company,
+          location: entry.job.location,
+          workModel: entry.job.workModel,
+          source: entry.job.sourceId,
+          score: Math.round(entry.match?.score ?? 0),
+          reasons: [...(entry.match?.matchedMustHave ?? []), ...(entry.match?.matchedNiceToHave ?? [])],
+          salary: this.overviewSalary(entry.job.salaryMin, entry.job.salaryMax),
+          saved: this.jobDecision(entry.job.id) === 'saved',
+        })),
+    };
+  }
+
+  private overviewSalary(min?: number, max?: number): string | undefined {
+    const k = (value: number) => `${Math.round(value / 1000)} T€`;
+    if (min && max) return `${Math.round(min / 1000)}–${k(max)}`;
+    if (min) return `ab ${k(min)}`;
+    if (max) return `bis ${k(max)}`;
+    return undefined;
+  }
+
+  onOverviewStartMatch(key: string): void {
+    const entry = this.jobInventory.find((item) => item.key === key);
+    if (entry) this.startApplicationFromInventory(entry); else this.select('jobs');
+  }
+
+  onOverviewToggleSave(key: string): void {
+    const entry = this.jobInventory.find((item) => item.key === key);
+    if (!entry) return;
+    this.setJobDecision(entry.job.id, this.jobDecision(entry.job.id) === 'saved' ? 'neutral' : 'saved');
+  }
+
+  onOverviewAction(action: OverviewAction): void {
+    switch (action) {
+      case 'import-cv': {
+        this.select('cv');
+        const latest = this.cvImportInventory[0];
+        if (latest && this.workflow === 'quick') this.openCvImport(latest.id);
+        else this.selectCvStep(1);
+        break;
+      }
+      case 'review-decisions': this.select('agents'); break;
+      case 'start-application': {
+        const candidate = this.jobInventory.filter((entry) => entry.category === 'apply' && !entry.status.applied)
+          .sort((left, right) => (right.match?.score ?? 0) - (left.match?.score ?? 0))[0];
+        if (candidate) this.startApplicationFromInventory(candidate); else this.select('jobs');
+        break;
+      }
+      case 'search': this.select('search'); this.runSearch(); break;
+      case 'open-crm': this.select('crm'); break;
+      case 'edit-profile': this.select('search'); break;
+      case 'open-jobs': this.select('jobs'); break;
+      case 'open-applications': this.select('applications'); break;
+      case 'open-sources': this.select('sources'); break;
+      case 'open-data': this.select('operations'); break;
+    }
+  }
 
   ngOnInit(): void {
     this.configureAgentMotionPreference();
     this.load();
+    this.loadOverview();
   }
 
   ngOnDestroy(): void {
@@ -471,11 +645,17 @@ export class App implements OnInit, OnDestroy {
     if (section !== 'agents' && section !== 'cv' && section !== 'applications') this.stopAgentPolling();
     if (section !== 'agents') { this.stopAgentStream(); this.closeAgentRecoveryDialog(); }
     if (section !== 'cv') this.stopCvAiPolling();
+    this.settingsOpen = false;
+    if (section === 'overview') this.loadOverview();
     if (section === 'jobs') this.loadJobs();
     // The status from page load can be missing or outdated, e.g. when the server was still starting.
     if (section === 'sources') { if (this.mcpRuntime && this.sources.length) this.refreshMcpRuntime(); else this.refreshSources(); }
     if (section === 'identity') { this.loadProfileSetup(); this.loadCandidateProfile(); this.loadProfileCvOverview(); }
-    if (section === 'cv') this.loadCvStudio();
+    if (section === 'cv') {
+      if (this.workflow === 'guided') this.cvStep = 1;
+      else if (this.cvImport && this.cvStep === 1) this.cvStep = this.cvImport.proposal ? 6 : 2;
+      this.loadCvStudio();
+    }
     if (section === 'applications') {
       this.loadApplicationCases();
       this.loadSourceCvCandidates();
@@ -508,7 +688,7 @@ export class App implements OnInit, OnDestroy {
   loadCvStudio(): void {
     if (!this.agentConfigProfile) this.loadAgentConfigProfile();
     this.loadProfileSetup();
-    this.loadCvImportInventory();
+    this.loadCvImportInventory(true);
     this.loadApplicationCases();
     this.loadApplicationStyleProfile();
     this.refreshAgentOrchestrations();
@@ -517,7 +697,12 @@ export class App implements OnInit, OnDestroy {
       next: (items) => { this.agentWorkflows = items; this.refreshView(); },
       error: (error) => { this.cvError = this.message(error); this.refreshView(); }
     });
-    if (this.cvImport) { this.loadCvRecognitionVersions(); this.loadCvAiStructuringState(); }
+    if (this.cvImport) {
+      if (this.cvStep !== 1) this.rememberCv(this.cvImport);
+      this.loadCvRecognitionVersions();
+      this.loadCvAiStructuringState();
+      this.loadCvClaimManagement();
+    }
     this.startAgentPolling();
   }
 
@@ -2478,6 +2663,7 @@ export class App implements OnInit, OnDestroy {
         next: (config) => {
           this.config = this.normalizeConfigForUi(config);
           this.busy = false;
+          this.revealSensitiveIdentity = false;
           this.notice = 'Neue Scheinidentität mit sicheren Platzhaltern angelegt.';
           this.refreshView();
         },
@@ -3754,7 +3940,7 @@ export class App implements OnInit, OnDestroy {
     });
   }
 
-  confirmCvRecognitionVersion(): void {
+  confirmCvRecognitionVersion(adopt = false): void {
     const current = this.cvImport; const active = this.cvRecognitionActiveVersion();
     if (!current || !active || active.factCounts.pending < 1
       || this.cvRecognitionVersionBusy || this.cvBusy) return;
@@ -3764,8 +3950,10 @@ export class App implements OnInit, OnDestroy {
       next: (record) => {
         this.cvRecognitionVersionBusy = false; this.cvBusy = false;
         this.applyCvImport(record, true);
-        this.cvRecognitionVersionNotice = 'Der aktive Stand wurde revisionsgebunden bestätigt. Verworfene Fakten bleiben ausgeschlossen; die Profilübernahme erfolgt weiterhin separat.';
-        this.focusCvRecognitionVersions(); this.refreshView();
+        this.cvRecognitionVersionNotice = 'Angaben bestätigt. Verworfene Fakten bleiben ausgeschlossen.';
+        if (adopt) this.adoptCvFacts();
+        else this.focusCvRecognitionVersions();
+        this.refreshView();
       },
       error: (error) => {
         this.cvRecognitionVersionBusy = false; this.cvBusy = false;
@@ -3822,12 +4010,35 @@ export class App implements OnInit, OnDestroy {
     setTimeout(() => (document.getElementById('cv-recognition-versions-heading') as HTMLElement | null)?.focus(), 0);
   }
 
+  cvIsAdopted(record = this.cvImport): boolean {
+    return !!record?.adoption || record?.status === 'adopted' || record?.status === 'proposal_ready';
+  }
+
+  editAdoptedCv(): void {
+    const original = this.cvImport;
+    if (!original || !this.cvIsAdopted(original) || this.cvBusy) return;
+    this.cvBusy = true; this.cvError = ''; this.cvNotice = '';
+    this.api.createCvReviewDraft(original).subscribe({
+      next: draft => {
+        this.cvBusy = false;
+        if (this.cvImport !== original) { this.refreshView(); return; }
+        if (this.section === 'identity') this.select('cv');
+        this.applyCvImport(draft);
+        this.cvNotice = 'Du bearbeitest eine Kopie. Dein bisheriges Profil bleibt bis zur Übernahme unverändert.';
+        this.focusCvStep(); this.refreshView();
+      },
+      error: error => this.failCv(error)
+    });
+  }
+
   loadCvAiStructuringState(): void {
     const current = this.cvImport;
-    if (!current) { this.resetCvAiStructuringState(); return; }
+    if (!current || this.cvIsAdopted(current)) { this.resetCvAiStructuringState(); return; }
+    const relevant = () => this.cvImport === current && !this.cvIsAdopted();
     this.cvAiBusy = true; this.cvAiError = '';
     this.api.cvAiStructuringRuns(current, 20).subscribe({
       next: (runs) => {
+        if (!relevant()) return;
         if (!this.cvImport || this.cvImport.id !== current.id || this.cvImport.revision !== current.revision
           || this.cvImport.sha256 !== current.sha256) {
           this.cvAiBusy = false;
@@ -3844,6 +4055,7 @@ export class App implements OnInit, OnDestroy {
         }
         this.api.cvAiStructuringOptions(current).subscribe({
           next: (options) => {
+            if (!relevant()) return;
             if (!this.cvImport || options.cvImport.id !== this.cvImport.id
               || options.cvImport.revision !== this.cvImport.revision || options.cvImport.sha256 !== this.cvImport.sha256) {
               this.cvAiBusy = false;
@@ -3861,17 +4073,17 @@ export class App implements OnInit, OnDestroy {
             }
             this.refreshView();
           },
-          error: (error) => this.failCvAiStructuringStateLoad(error)
+          error: (error) => { if (relevant()) this.failCvAiStructuringStateLoad(error); }
         });
       },
-      error: (error) => this.failCvAiStructuringStateLoad(error)
+      error: (error) => { if (relevant()) this.failCvAiStructuringStateLoad(error); }
     });
   }
 
   private failCvAiStructuringStateLoad(error: unknown): void {
     this.cvAiBusy = false;
     this.cvAiOptions = undefined;
-    this.cvAiError = `Optionale AI-Strukturierung ist derzeit nicht verfügbar: ${this.message(error)}`;
+    this.cvAiError = this.message(error);
     this.stopCvAiPolling(); this.refreshView();
   }
 
@@ -3970,7 +4182,7 @@ export class App implements OnInit, OnDestroy {
   startCvAiStructuring(): void {
     const current = this.cvImport; const provider = this.cvAiProviderSelection();
     const unavailable = this.cvAiStartUnavailableReason();
-    if (!current || !provider || unavailable || this.cvAiBusy) {
+    if (!current || this.cvIsAdopted(current) || !provider || unavailable || this.cvAiBusy) {
       if (unavailable) this.cvAiError = unavailable;
       this.refreshView(); return;
     }
@@ -4578,11 +4790,28 @@ export class App implements OnInit, OnDestroy {
     reader.readAsDataURL(file);
   }
 
-  loadCvImportInventory(): void {
+  loadCvImportInventory(resume = false): void {
     this.api.cvImports(20).subscribe({
-      next: (records) => { this.cvImportInventory = records; this.refreshView(); },
+      next: (records) => {
+        this.cvImportInventory = records;
+        if (resume && this.workflow === 'quick' && this.section === 'cv' && !this.cvImport && !this.cvBusy) {
+          const last = this.lastCvId;
+          if (last && records.some(record => record.id === last)) this.openCvImport(last);
+        }
+        this.refreshView();
+      },
       error: (error) => { this.cvError = `Gespeicherte Lebenslaufimporte konnten nicht geladen werden: ${this.message(error)}`; this.refreshView(); }
     });
+  }
+
+  private rememberCv(record: CvImportRecord): void {
+    try { globalThis.localStorage?.setItem('jobmatch.lastCv', record.id); }
+    catch { this.cvNotice = 'Der letzte Lebenslauf kann auf diesem Gerät nicht vorgemerkt werden.'; }
+  }
+
+  private get lastCvId(): string | null {
+    try { return globalThis.localStorage?.getItem('jobmatch.lastCv') ?? null; }
+    catch { return null; }
   }
 
   openCvImport(importId: string): void {
@@ -4591,7 +4820,7 @@ export class App implements OnInit, OnDestroy {
     this.api.cvImport(importId).subscribe({
       next: (record) => {
         this.applyCvImport(record); this.cvBusy = false;
-        this.cvNotice = `Import ${record.source.fileName} wurde in Revision ${record.revision} geöffnet.`;
+        this.cvNotice = '';
         if (record.proposal) this.loadCvProposalHtml();
         this.focusCvStep(); this.refreshView();
       },
@@ -4763,7 +4992,7 @@ export class App implements OnInit, OnDestroy {
     this.api.adoptCvFacts(current).subscribe({
       next: (record) => {
         this.applyCvImport(record, true); this.cvBusy = false;
-        this.cvNotice = `${record.adoption?.adoptedClaimIds.length ?? 0} bestätigte Claims wurden revisionsgebunden in das Kandidatenprofil übernommen.`;
+        this.cvNotice = 'Deine bestätigten Angaben sind im Profil gespeichert.';
         this.cvStep = 3; this.loadCandidateProfile(); this.focusCvStep(); this.refreshView();
       },
       error: (error) => this.failCv(error)
@@ -5179,6 +5408,8 @@ export class App implements OnInit, OnDestroy {
       this.cvSelectedSnapshotId = ''; this.cvClaimManagementError = ''; this.cvClaimManagementNotice = '';
     }
     this.cvImport = record;
+    if (this.cvIsAdopted(record)) this.resetCvAiStructuringState();
+    if (this.section === 'cv') this.rememberCv(record);
     this.cvFactDrafts = Object.fromEntries(record.facts.map((fact) => [fact.id, {
       category: fact.category, recordId: fact.recordId, field: fact.field, value: fact.value
     }]));
@@ -5187,12 +5418,13 @@ export class App implements OnInit, OnDestroy {
     this.revokeThemePreview(); this.cvThemePreviewUrl = undefined; this.cvThemePreviewVariant = undefined;
     this.cvAtsReport = undefined; this.cvAtsError = '';
     if (record.proposal?.applicationCaseId) this.cvSelectedApplicationCaseId = record.proposal.applicationCaseId;
-    if (!preserveStep) this.cvStep = record.proposal ? 6 : record.adoption ? 3 : 2;
+    if (!preserveStep) this.cvStep = record.proposal ? 6 : record.adoption && this.workflow === 'guided' ? 3 : 2;
     this.cvDeleteConfirmation = '';
 
     this.cvRevokeConfirmed = false; this.cvSnapshotConfirmed = false;
     this.loadCvImportInventory();
     if (this.section === 'cv') setTimeout(() => {
+      if (this.cvImport !== record || this.section !== 'cv') return;
       this.loadCvRecognitionVersions();
       this.loadCvAiStructuringState();
       this.loadCvClaimManagement();

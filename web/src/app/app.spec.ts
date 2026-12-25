@@ -372,6 +372,7 @@ describe('App', () => {
       candidateProfile: vi.fn().mockReturnValue(of({ contractVersion: '1.0', valid: true, errors: [], profile: {}, claims: [] })),
       importCv: vi.fn(),
       cvImports: vi.fn().mockReturnValue(of([])),
+      mailSummary: vi.fn().mockReturnValue(of({ replies: 0 })),
       cvImport: vi.fn(),
       cvRecognitionVersions: vi.fn().mockImplementation((current: CvImportRecord) => of(cvRecognitionVersionsFixture(current))),
       activateCvRecognitionVersion: vi.fn(),
@@ -492,7 +493,7 @@ describe('App', () => {
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
     expect(fixture.componentInstance).toBeTruthy();
-    expect(compiled.querySelector('h1')?.textContent).toContain('Guten Tag');
+    expect(compiled.querySelector('h1')?.textContent).toMatch(/Guten (Morgen|Tag|Abend)/);
     expect(compiled.textContent).toContain('Testprofil');
   });
 

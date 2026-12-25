@@ -9,6 +9,9 @@ export class ApiService {
   private readonly http = inject(HttpClient);
 
   config(): Observable<AppConfig> { return this.http.get<AppConfig>('/api/config'); }
+  setWorkspaceMode(expectedRevision: number, change: { identityId: string } | { demo: boolean }): Observable<AppConfig> {
+    return this.http.put<AppConfig>('/api/config/mode', { expectedRevision, ...change });
+  }
   saveConfig(config: AppConfig): Observable<AppConfig> { return this.http.put<AppConfig>('/api/config', config); }
   deleteIdentity(identityId: string): Observable<{ removed: number; remainingActiveIdentityId: string }> {
     return this.http.delete<{ removed: number; remainingActiveIdentityId: string }>(
@@ -124,6 +127,12 @@ export class ApiService {
   }): Observable<CvImportRecord> {
     return this.http.post<CvImportRecord>('/api/cv-imports', { ...input, confirmed: true });
   }
+  createCvReviewDraft(current: CvImportRecord): Observable<CvImportRecord> {
+    return this.http.post<CvImportRecord>(`/api/cv-imports/${encodeURIComponent(current.id)}/review-draft`, {
+      expectedRevision: current.revision, expectedSha256: current.sha256
+    });
+  }
+
   cvImport(importId: string): Observable<CvImportRecord> {
     return this.http.get<CvImportRecord>(`/api/cv-imports/${encodeURIComponent(importId)}`);
   }
@@ -461,6 +470,7 @@ export class ApiService {
   }
   crmCompanies(): Observable<CompanyCrm[]> { return this.http.get<CompanyCrm[]>('/api/crm/companies'); }
   mailAccounts(): Observable<MailAccount[]> { return this.http.get<MailAccount[]>('/api/mail/accounts'); }
+  mailSummary(): Observable<{ replies: number }> { return this.http.get<{ replies: number }>('/api/mail/summary'); }
   mailMessages(): Observable<CorrelatedMail[]> { return this.http.get<CorrelatedMail[]>('/api/mail/messages'); }
   saveMailAccount(input: { label: string; email: string; host: string; port: number; secure: boolean; username: string; secret: string; authType: 'password' | 'access_token'; enabled: boolean; mailbox: string }): Observable<MailAccount> {
     return this.http.post<MailAccount>('/api/mail/accounts', input);

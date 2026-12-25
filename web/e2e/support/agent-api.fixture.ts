@@ -786,6 +786,14 @@ export class AgentApiStub {
     const method = request.method();
 
     if (method === 'GET' && path === '/api/config') return this.json(route, this.config);
+    if (method === 'PUT' && path === '/api/config/mode') {
+      const body = request.postDataJSON() as { expectedRevision: number; identityId?: string; demo?: boolean };
+      if (body.expectedRevision !== this.config.revision) return this.json(route, { error: 'Veraltete Version' }, 409);
+      if (body.identityId) this.config.activeIdentityId = body.identityId;
+      if (typeof body.demo === 'boolean') this.config.mcp.mode = body.demo ? 'demo' : 'stdio';
+      this.config.revision++;
+      return this.json(route, this.config);
+    }
     if (method === 'PUT' && path === '/api/config') {
       const body = request.postDataJSON() as AppConfig;
       this.configSaveRequests.push(clone(body));
@@ -923,6 +931,15 @@ export class AgentApiStub {
       this.cvImport = cvImportRecord();
       this.initializeCvRecognitionVersions(this.cvImport);
       return this.json(route, this.cvImport, 201);
+    }
+    if (method === 'POST' && this.cvImport && path === `/api/cv-imports/${this.cvImport.id}/review-draft`) {
+      const body = request.postDataJSON() as { expectedRevision: number; expectedSha256: string };
+      if (!this.cvImport.adoption || body.expectedRevision !== this.cvImport.revision || body.expectedSha256 !== this.cvImport.sha256) {
+        return this.json(route, { error: 'Veraltete Übernahme' }, 409);
+      }
+      this.useCvImport({ ...this.cvImport, id: '77777777-7777-4777-8777-777777777777', revision: 1,
+        sha256: '7'.repeat(64), status: 'facts_reviewed', adoption: undefined, proposal: undefined });
+      return this.json(route, this.cvImport);
     }
     const cvRecognitionVersionsMatch = path.match(/^\/api\/cv-imports\/([^/]+)\/recognition-versions$/);
     if (method === 'GET' && cvRecognitionVersionsMatch) {
@@ -1284,6 +1301,9 @@ export class AgentApiStub {
       return this.json(route, applications.length ? [{ key: 'beispiel', name: 'Beispiel GmbH', unassignedMessages: [], applications }] : []);
     }
     if (method === 'GET' && path === '/api/mail/accounts') return this.json(route, []);
+    if (method === 'GET' && path === '/api/mail/summary') {
+      return this.json(route, { replies: this.mailMessages.filter(item => item.correlation.applicationCaseId).length });
+    }
     if (method === 'GET' && path === '/api/mail/messages') return this.json(route, this.mailMessages);
     if (method === 'GET' && path === '/api/agents/workflows') return this.json(route, WORKFLOWS);
     if (method === 'GET' && path === '/api/agents/queue') return this.json(route, this.queueSnapshot);

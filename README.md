@@ -46,6 +46,17 @@ npm --prefix web ci
 **Für echte Stellen** brauchst du Python 3.12. Wähle einen der beiden Wege.
 Für die Offline-Demo kannst du direkt mit `npm run dev` starten.
 
+**Demo** und **Inkognito** lassen sich links unten unabhängig umschalten. Demo wählt
+Beispielstellen. Inkognito verwendet Platzhalter für die Vorschau und sperrt die endgültige
+Ausgabe und den Versand. Fehlt noch ein echtes Profil oder die lokale Jobsuche, führt die App
+zur Einrichtung. Auf kleinen Bildschirmen stehen die Schalter unter der oberen Navigation.
+
+Unter **Ansicht & Ablauf** wählst du das aktive Profil und unabhängig davon das Design
+(Klar, Alain oder Klassisch aus PR #7) und die Arbeitsweise. **Direkt** öffnet den zuletzt
+benutzten Lebenslauf, sofern er noch in der Liste steht. **Schritt für Schritt** beginnt
+beim Import. Design und Ablauf merkt sich der Browser. Mit **Erneut bearbeiten** kannst du
+einen übernommenen Lebenslauf ohne erneuten Upload korrigieren oder mit KI strukturieren.
+
 | Jobsuche | Einmal im Projektordner ausführen |
 | --- | --- |
 | Öffentliche Quellen wie Arbeitsagentur, Arbeitnow und Remotive ohne Browser | `npm run setup:integrations` |

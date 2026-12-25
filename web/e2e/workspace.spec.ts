@@ -1,0 +1,72 @@
+import { expect, test } from './support/agent-api.fixture';
+
+for (const width of [320, 1440]) {
+  test(`switches profiles, demo, design and workflow independently at ${width}px`, async ({ page, agentApi }) => {
+    agentApi.seedCvImport();
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    await expect(page.locator('app-overview-home h1')).toBeVisible();
+    const sidebar = page.locator('.sidebar');
+    const demo = sidebar.getByRole('button', { name: 'Demo-Stellen' });
+    const identity = sidebar.getByRole('button', { name: 'Inkognito' });
+    await expect(demo).toHaveAttribute('aria-pressed', 'true');
+    await identity.click();
+    await expect(identity).toHaveAttribute('aria-pressed', 'false');
+    await demo.click();
+    await expect(demo).toHaveAttribute('aria-pressed', 'false');
+    await expect(identity).toHaveAttribute('aria-pressed', 'false');
+    await identity.click();
+    await expect(identity).toHaveAttribute('aria-pressed', 'true');
+    expect(agentApi.configSaveRequests).toHaveLength(0);
+    await sidebar.getByRole('button', { name: 'Ansicht & Ablauf' }).click();
+    const settings = page.locator('#view-settings');
+    const design = settings.getByLabel('Design');
+    const hero = page.locator('app-overview-home section[aria-labelledby="next-title"]');
+    const original = await hero.evaluate(element => getComputedStyle(element).backgroundColor);
+    await design.selectOption('alain');
+    await expect.poll(() => hero.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(original);
+    await design.selectOption('classic');
+    await expect(page.locator('.hero')).toBeVisible();
+    await settings.getByLabel('Ablauf', { exact: true }).selectOption('guided');
+    await settings.getByRole('button', { name: 'Schließen' }).click();
+    await page.reload();
+    await expect(page.locator('.shell')).toHaveAttribute('data-design', 'classic');
+    await expect(page.locator('.shell')).toHaveAttribute('data-workflow', 'guided');
+    await expect(demo).toHaveAttribute('aria-pressed', 'false');
+    await expect(identity).toHaveAttribute('aria-pressed', 'true');
+    await sidebar.getByRole('button', { name: 'Lebenslauf' }).click();
+    await expect(page.getByTestId('cv-import-step')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await page.locator('.cv-import-inventory').getByRole('button', { name: 'Öffnen' }).click();
+    await expect(page.getByTestId('cv-facts-step')).toBeVisible();
+    await sidebar.getByRole('button', { name: 'Übersicht' }).click();
+    await sidebar.getByRole('button', { name: 'Lebenslauf' }).click();
+    await expect(page.getByTestId('cv-import-step')).toBeVisible();
+  });
+}
+
+test('reopens an adopted CV for AI without a second upload or a request against the locked import', async ({ page, agentApi }) => {
+  agentApi.seedCvImport();
+  await page.goto('/');
+  const cv = page.locator('.sidebar').getByRole('button', { name: 'Lebenslauf' });
+  await cv.click();
+  await page.locator('.cv-import-inventory').getByRole('button', { name: 'Öffnen' }).click();
+  await page.getByTestId('cv-confirm-adopt').click();
+  await expect(page.getByTestId('cv-writing-style-step')).toBeVisible();
+  expect(agentApi.cvAdoptionRequests).toHaveLength(1);
+  await page.reload();
+  agentApi.cvAiOptionsRequests.length = 0;
+  agentApi.cvAiRunListRequests.length = 0;
+  await cv.click();
+  await expect(page.getByTestId('cv-adoption-proof')).toBeVisible();
+  await expect(page.getByTestId('cv-ai-assist')).toHaveCount(0);
+  expect(agentApi.cvAiOptionsRequests).toHaveLength(0);
+  expect(agentApi.cvAiRunListRequests).toHaveLength(0);
+  await page.getByTestId('cv-edit-again').click();
+  await expect(page.getByTestId('cv-ai-start')).toBeEnabled();
+  expect(agentApi.cvAiOptionsRequests[0]).toContain('/77777777-7777-4777-8777-777777777777/');
+  await page.getByTestId('cv-ai-start').click();
+  await expect.poll(() => agentApi.cvAiStartRequests.length).toBe(1);
+  expect(agentApi.cvImportRequests).toHaveLength(0);
+  expect(agentApi.cvAdoptionRequests).toHaveLength(1);
+});

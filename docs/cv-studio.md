@@ -68,11 +68,11 @@ abgewiesen; unbekannte Werte müssen als offene Frage zurückkommen.
 
 Auch der automatisch aktivierte KI-Stand enthält ausschließlich `pending`/`unverified` Fakten. Die
 Oberfläche gruppiert sie als verständliche Stationen wie Zeitraum, Arbeitgeber und Rolle, statt
-eine KI-Vorschlagsliste zum einzelnen Durchklicken zu verlangen. Der Nutzer kann Fehler korrigieren
-oder Fakten verwerfen und bestätigt anschließend den gesamten aktiven Stand mit einer einzigen,
-ausdrücklichen Aktion. Diese Bestätigung ist noch keine Übernahme in das CandidateProfile und keine
-Freigabe für eine Bewerbung. Die separate Profilübernahme übernimmt nur bestätigte Fakten; offene
-oder verworfene Fakten bleiben ausgeschlossen. Eine automatische Adoption findet nicht statt.
+eine KI-Vorschlagsliste zum einzelnen Durchklicken zu verlangen. Korrigiere oder verwirf
+falsche Angaben vor der Übernahme. Im Ablauf **Direkt** erledigt **Alle offenen Angaben
+bestätigen und übernehmen** beide Schritte. Alternativ kannst du zunächst nur bestätigen
+und anschließend übernehmen. Verworfene Fakten bleiben ausgeschlossen. Eine Freigabe
+für eine Bewerbung ist damit nicht verbunden.
 Ältere Imports ohne das private Zeilenmanifest besitzen nicht die erforderliche Quellbindung und
 müssen deshalb neu importiert werden, bevor die KI-Strukturierung gestartet werden kann.
 
@@ -93,11 +93,8 @@ Zielstelle und Agentenlauf & HTML. Die Fachschritte darunter:
 
 1. **Import:** PDF, DOCX, ODT oder HTML auswählen; Extraktion und deterministischen Fallback lokal
    erzeugen.
-2. **Fakten (Erkennung und Freigabe):** den deterministischen Fallback verwenden oder mit einer
-   Gesamtzustimmung einen vollständigen KI-Erkennungsstand aus der ursprünglichen Extraktion
-   erzeugen; den gewünschten Stand auswählen; Stationen prüfen, nötige Werte korrigieren oder
-   verwerfen und den aktiven Stand einmal insgesamt bestätigen. Die getrennte Profilübernahme
-   bleibt in diesem Schritt; ohne sie sind Schreibstil und die folgenden Schritte gesperrt.
+2. **Fakten** lokal erkannte Angaben prüfen oder mit dem gewählten KI-Anbieter
+   strukturieren lassen. Stand wählen, Fehler korrigieren und Angaben übernehmen.
 3. **Schreibstil:** das versionierte private Stilprofil lesen. Ohne lesbares Profil ist die
    Formatvorlage nicht wählbar.
 4. **Formatvorlage:** eine Formatvorlage wählen. Zwei Varianten
@@ -123,16 +120,22 @@ Zielstelle und Agentenlauf & HTML. Die Fachschritte darunter:
 
 Importierte, KI-strukturierte oder bearbeitete Inhalte sind zunächst `pending`. Die
 Gesamtbestätigung setzt nur die noch offenen Fakten des aktiven Erkennungsstands auf `confirmed`;
-sie adoptiert nichts. Erst die getrennte Profilübernahme kann diese bestätigten Fakten über den
+die kombinierte Schaltfläche ruft danach die Profilübernahme auf. Nur diese kann die Fakten über den
 versionierten Vertrag des Bewerbungs-Schreib-Assistenten als `user_confirmed` in das
 CandidateProfile übernehmen. Verworfenes und noch offenes Material gelangt weder in das Profil noch
 in einen Agentenlauf. Bearbeiten ersetzt einen importierten Fakt durch einen neuen, erneut zu
 bestätigenden Nutzerfakt; die ursprüngliche Provenienz bleibt verworfen nachvollziehbar.
 
 Ein vom Extraktor festgestellter Widerspruch blockiert die Übernahme in Version 1 bewusst. Die
-Quelle muss korrigiert und als neuer Import eingelesen werden. Nach erfolgreicher Profilübernahme
-ist ein Import unveränderlich; spätere Profilkorrekturen erfolgen als neuer Import oder als eigene,
-versionierte CandidateProfile-Änderung.
+Quelle muss korrigiert und als neuer Import eingelesen werden.
+
+**Erneut bearbeiten** öffnet nach der Übernahme eine Kopie mit den zuletzt geprüften
+Angaben und der ursprünglichen Texterkennung. Das bisherige Profil und frühere Entwürfe
+bleiben beim Öffnen unverändert. **Mit KI strukturieren** erzeugt auf Basis der ursprünglichen
+Extraktion einen neuen Vorschlag. Prüfe ihn vor der Übernahme. Die Kopie ersetzt keine
+frühere Übernahme automatisch. Falls frühere Angaben entfernt werden sollen, nutze den
+Widerruf der betreffenden Übernahme. Bei Altimporten ohne Zeilenmanifest braucht die KI die
+Originaldatei noch einmal.
 
 ## Agenten- und Freigabegrenzen
 

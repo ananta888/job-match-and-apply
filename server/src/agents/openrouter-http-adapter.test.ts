@@ -252,6 +252,31 @@ describe('OpenRouterHttpAgentAdapter', () => {
   });
 });
 
+it('binds keys to a single endpoint and sends a plain CV request without router extensions', async () => {
+  const {context, events} = harness([]);
+  let endpoint = 'https://api.deepseek.com';
+  const bodies: string[] = [];
+  const adapter = new OpenRouterHttpAgentAdapter({
+    endpointProvider: async () => endpoint,
+    bindCredentials: true,
+    credentialEnv: () => ({ OPENROUTER_API_KEY:'synthetic', JMA_ENDPOINT:'https://api.deepseek.com/chat/completions' }),
+    fetchImpl: async (url, init) => {
+      expect(url).toBe('https://api.deepseek.com/chat/completions');
+      expect(init?.redirect).toBe('error');
+      bodies.push(String(init?.body));
+      return jsonResponse({ choices: [{message:{content:'{"records":[]}'}}] });
+    },
+  });
+  const request = context({ task: 'CV', model: 'deepseek-flash', metadata: { workflowId: 'cv-ai-structuring' } });
+  expect(await (await adapter.start(request)).completion).toMatchObject({state:'succeeded'});
+  expect(JSON.parse(bodies[0]!)).toMatchObject({model:'deepseek-flash',messages:[{role:'user',content:'CV'}]});
+  expect(bodies[0]).not.toMatch(/provider|usage|reasoning|synthetic/);
+  expect(events).toContainEqual(expect.objectContaining({kind:'process_started',data:expect.objectContaining({sandboxEnforcement:'direct-https-no-agent-tools'})}));
+  endpoint = 'https://other.invalid';
+  expect(await (await adapter.start(request)).completion).toMatchObject({state:'failed',failure:{code:'provider_auth_failed'}});
+  expect(bodies).toHaveLength(1);
+});
+
 it('bounds generated tokens across correction calls and does not retry truncated answers', async () => {
   const h = harness([jsonResponse({choices: [{finish_reason: 'length', message: {content: 'partial'}}], usage: {prompt_tokens: 40, completion_tokens: 80}})]);
   const handle = await h.adapter.start(h.context({metadata: {outputRefs: ['final_html'], maxOutputTokens: 80}}));

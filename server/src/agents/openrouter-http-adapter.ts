@@ -105,7 +105,16 @@ export function openrouterEvidenceProblem(
   return null;
 }
 
+export function completionEndpoint(baseUrl?: string): string {
+  const base = baseUrl?.trim().replace(/\/+$/, '');
+  const endpoint = !base ? OPENROUTER_DEFAULT_ENDPOINT
+    : /\/chat\/completions$/i.test(base) ? base : `${base}/chat/completions`;
+  if (!isSafeEndpoint(endpoint)) throw new Error('openrouter_endpoint_invalid');
+  return endpoint;
+}
+
 export interface OpenRouterHttpAdapterOptions {
+  bindCredentials?: boolean;
   fetchImpl?: typeof fetch;
   /** Fixed override (tests); a runtime resolver takes precedence when set. */
   endpoint?: string;
@@ -139,25 +148,21 @@ export class OpenRouterHttpAgentAdapter implements AgentRunnerPort {
   /** Base URL from the local profile wins; a trailing /chat/completions is accepted as-is. */
   private async effectiveEndpoint(): Promise<string> {
     const configured = this.options.endpointProvider ? await this.options.endpointProvider() : undefined;
-    const raw = (configured ?? '').trim();
-    if (!raw) return this.endpoint;
-    const base = raw.replace(/\/+$/, '');
-    const endpoint = /\/chat\/completions$/i.test(base) ? base : `${base}/chat/completions`;
-    if (!isSafeEndpoint(endpoint)) throw new Error('openrouter_endpoint_invalid');
-    return endpoint;
+    return completionEndpoint(configured || this.endpoint);
   }
 
-  private key(): string | undefined {
+  private key(endpoint: string): string | undefined {
     const env = (this.options.credentialEnv ?? providerCredentialEnv)(this.provider);
+    if (this.options.bindCredentials && (env.JMA_ENDPOINT ?? OPENROUTER_DEFAULT_ENDPOINT) !== endpoint) return undefined;
     const value = env.OPENROUTER_API_KEY;
     return typeof value === 'string' && value.trim() ? value : undefined;
   }
 
   async discover(): Promise<AgentProviderInstallation[]> {
-    const key = this.key();
     let endpoint = this.endpoint;
     try { endpoint = await this.effectiveEndpoint(); }
     catch { endpoint = this.endpoint; }
+    const key = this.key(endpoint);
     const runtimeTarget: AgentProviderInstallation['runtimeTarget'] = process.platform === 'win32'
       ? 'windows' : process.platform === 'darwin' ? 'darwin' : 'linux';
     return [{
@@ -184,6 +189,7 @@ export class OpenRouterHttpAgentAdapter implements AgentRunnerPort {
       usage: true,
       supportedRuntimeTargets: ['windows', 'linux', 'darwin'],
       extensions: {
+        externalSandbox: 'direct-https-no-agent-tools',
         networkEnforcement: 'server-side-control-plane',
         networkMechanism: 'direct-https-no-agent-tools',
         networkAccessClaim: 'provider-control-plane-only',
@@ -259,7 +265,12 @@ export class OpenRouterHttpAgentAdapter implements AgentRunnerPort {
     const allowedEvidenceIds = Array.isArray((request.metadata as Record<string, unknown> | undefined)?.allowedEvidenceIds)
       ? ((request.metadata as Record<string, unknown>).allowedEvidenceIds as unknown[]).filter((item): item is string => typeof item === 'string')
       : undefined;
-    const key = this.key();
+    let endpoint: string;
+    try { endpoint = await this.effectiveEndpoint(); }
+    catch {
+      return {state:'failed', failure:{code:'provider_unavailable', message:'Ungültige Basis-URL.', retryable:false}};
+    }
+    const key = this.key(endpoint);
     if (!key) {
       const failure: AgentRunFailure = {
         code: 'provider_auth_failed',
@@ -286,12 +297,14 @@ export class OpenRouterHttpAgentAdapter implements AgentRunnerPort {
     let reasoningTokens = 0, reasoningKnown = true;
     const totals = { inputTokens: 0, outputTokens: 0, costMicros: undefined as number | undefined };
     let messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
-      { role: 'user', content: `${request.task}\n\n${OPENROUTER_RESULT_INSTRUCTION}` },
+      { role: 'user', content: request.metadata?.workflowId === 'cv-ai-structuring' ? request.task : `${request.task}\n\n${OPENROUTER_RESULT_INSTRUCTION}` },
     ];
-    await emit({ kind: 'process_started', data: { transport: 'openrouter-chat-completions-v1', model, reasoning: effectiveReasoning } }).catch(() => undefined);
+    await emit({ kind: 'process_started', data: { runtimeTarget: context.installation.runtimeTarget,
+      sandboxEnforcement: 'direct-https-no-agent-tools', networkAccessClaim: 'provider-control-plane-only',
+      transport: 'openrouter-chat-completions-v1', model, reasoning: effectiveReasoning } }).catch(() => undefined);
     try {
       for (let round = 1; round <= MAX_CORRECTION_ROUNDS; round += 1) {
-        const result = await this.complete(messages, key, model, effectiveReasoning, controller, Math.max(1, deadline - Date.now()), Math.max(1, remainingOutputTokens));
+        const result = await this.complete(endpoint, messages, key, model, effectiveReasoning, controller, Math.max(1, deadline - Date.now()), Math.max(1, remainingOutputTokens));
         effectiveReasoning = result.effectiveReasoning;
         // Missing usage cannot create a fresh allowance for a second paid call.
         remainingOutputTokens = result.outputTokens === undefined ? 0 : Math.max(0, remainingOutputTokens - result.outputTokens);
@@ -393,6 +406,7 @@ export class OpenRouterHttpAgentAdapter implements AgentRunnerPort {
   }
 
   private async complete(
+    endpoint: string,
     messages: ReadonlyArray<{ role: 'system' | 'user' | 'assistant'; content: string }>,
     key: string,
     model: string,
@@ -409,7 +423,8 @@ export class OpenRouterHttpAgentAdapter implements AgentRunnerPort {
     if (runController.signal.aborted) onAbort();
     const send = async (effective: OpenRouterReasoning): Promise<Response> => {
       try {
-        return await fetchImpl(await this.effectiveEndpoint(), {
+        return await fetchImpl(endpoint, {
+          redirect: 'error',
           method: 'POST',
           signal: controller.signal,
           headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
@@ -418,9 +433,11 @@ export class OpenRouterHttpAgentAdapter implements AgentRunnerPort {
             messages,
             temperature: 0.2,
             max_tokens: maxOutputTokens,
-            provider: { sort: 'throughput' },
-            ...reasoningParameter(effective),
-            usage: { include: true },
+            ...(new URL(endpoint).hostname === 'openrouter.ai' ? {
+              provider: { sort: 'throughput' },
+              ...reasoningParameter(effective),
+              usage: { include: true },
+            } : {}),
           }),
         });
       } catch (error) {

@@ -31,6 +31,26 @@ async function waitForState(center: AgentControlCenter, runId: string, expected:
 }
 
 describe('AgentControlCenter', () => {
+  it('filters the provider request while retaining the original local task', async () => {
+    const root = await workspace();
+    let received = '';
+    class RecordingProvider extends FakeAgentProvider {
+      override async start(context: ProviderRunContext): Promise<AgentRunHandle> {
+        received = context.request.task;
+        return super.start(context);
+      }
+    }
+    const center = new AgentControlCenter(new MemoryAgentRunStore(), [new RecordingProvider()], {
+      maxParallel: 1, maxParallelPerProvider: 1, allowedWorkspaceRoots: [root],
+    });
+    center.configurePromptFilter(async text => text.replace('Anna Test', '[Name]'));
+    const run = await center.enqueue({ ...request(root), task: 'CV Anna Test' });
+    expect(await waitForTerminal(center, run.id)).toBe('succeeded');
+    expect(received).toBe('CV [Name]');
+    expect((await center.get(run.id))?.request.task).toBe('CV Anna Test');
+    await center.dispose();
+  });
+
   it('runs the fake provider and persists a canonical timeline', async () => {
     const root = await workspace(); const store = new MemoryAgentRunStore();
     const center = new AgentControlCenter(store, [new FakeAgentProvider()], { maxParallel: 1, maxParallelPerProvider: 1, allowedWorkspaceRoots: [root] });

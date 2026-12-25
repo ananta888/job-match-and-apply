@@ -23,6 +23,7 @@ export interface AgentProviderProfile {
 }
 
 export interface AgentConfigProfile {
+  privacy?: { name: boolean; address: boolean; contact: boolean; extra: string };
   schemaVersion: typeof VERSION;
   profileId: string;
   updatedAt: string;
@@ -157,7 +158,7 @@ export function validateAgentConfigProfile(value: unknown): AgentConfigProfile {
   assertNoSecretFields(value);
   if (!value || typeof value !== 'object') throw new Error('agent_config_invalid');
   const input = value as Record<string, unknown>;
-  assertExactKeys(input, ['schemaVersion', 'profileId', 'updatedAt', 'providers', 'budgets', 'features'], 'agent_config_unknown_field');
+  assertExactKeys(input, ['schemaVersion', 'profileId', 'updatedAt', 'providers', 'budgets', 'features', 'privacy'], 'agent_config_unknown_field');
   if (input.schemaVersion !== VERSION || typeof input.profileId !== 'string' || !SAFE_ID.test(input.profileId)
     || typeof input.updatedAt !== 'string' || !Number.isFinite(Date.parse(input.updatedAt))
     || !Array.isArray(input.providers) || !input.budgets || typeof input.budgets !== 'object'
@@ -169,6 +170,12 @@ export function validateAgentConfigProfile(value: unknown): AgentConfigProfile {
   if (!Number.isSafeInteger(budgets.warningAtPercent) || (budgets.warningAtPercent as number) < 1 || (budgets.warningAtPercent as number) > 100) {
     throw new Error('agent_config_budget_invalid');
   }
+  const privacy = input.privacy as Record<string, unknown> | undefined;
+  if (privacy !== undefined) {
+    if (!privacy || typeof privacy !== 'object' || typeof privacy.extra !== 'string' || privacy.extra.length > 2000
+      || ['name','address','contact'].some(key => typeof privacy[key] !== 'boolean')) throw new Error('agent_config_privacy_invalid');
+    assertExactKeys(privacy, ['name','address','contact','extra'], 'agent_config_privacy_unknown_field');
+  }
   const features = input.features as Record<string, unknown>;
   const featureNames = ['multiAgentExperimental', 'realtimeWebSocketExperimental', 'rawProviderLogs'] as const;
   assertExactKeys(features, featureNames, 'agent_config_feature_unknown');
@@ -176,6 +183,7 @@ export function validateAgentConfigProfile(value: unknown): AgentConfigProfile {
   return {
     schemaVersion: VERSION, profileId: input.profileId, updatedAt: input.updatedAt,
     providers,
+    ...(privacy ? { privacy: privacy as AgentConfigProfile['privacy'] } : {}),
     budgets: {
       warningAtPercent: budgets.warningAtPercent as number,
       maxTotalTokens: optionalLimit(budgets.maxTotalTokens), maxToolCalls: optionalLimit(budgets.maxToolCalls),

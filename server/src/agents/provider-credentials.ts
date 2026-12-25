@@ -105,7 +105,7 @@ function summarize(providerId: string, record: CredentialRecord | undefined): Pr
   const summary: ProviderCredentialSummary = {
     providerId,
     hasSecret: Boolean(record && Object.keys(record.env).length),
-    envKeys: record ? Object.keys(record.env).sort() : [],
+    envKeys: record ? Object.keys(record.env).filter(key => key !== 'JMA_ENDPOINT').sort() : [],
   };
   if (record) summary.updatedAt = record.updatedAt;
   return summary;

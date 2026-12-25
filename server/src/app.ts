@@ -1,3 +1,4 @@
+import { maskPrompt } from './agents/prompt-privacy.js';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -68,7 +69,7 @@ import { EncryptedAgentRunStore } from './agents/encrypted-run-store.js';
 import { FakeAgentProvider } from './agents/fake-agent-provider.js';
 import { ClaudeCliAgentAdapter, CodexExecAgentAdapter, OpenCodeAgentAdapter } from './agents/provider-adapters.js';
 import { AcpAgentAdapter } from './agents/acp-adapter.js';
-import { OpenRouterHttpAgentAdapter } from './agents/openrouter-http-adapter.js';
+import { completionEndpoint, OpenRouterHttpAgentAdapter } from './agents/openrouter-http-adapter.js';
 import { AgentRuntimeDiscovery } from './agents/runtime-discovery.js';
 import {
   JsonVersionApprovalStore, MemoryVersionApprovalStore, VersionApprovalConflictError, VersionApprovalNotFoundError,
@@ -514,6 +515,7 @@ export function createDefaultAgentApiDependencies(memory = false): AgentApiDepen
     new ClaudeCliAgentAdapter(undefined, sharedDiscovery),
     new AcpAgentAdapter(undefined, sharedDiscovery),
     new OpenRouterHttpAgentAdapter({
+      bindCredentials: true,
       endpointProvider: async () => (await loadPersistentAgentProfile()).providers
         .find((provider) => provider.provider === 'openrouter')?.baseUrl,
     }),
@@ -998,6 +1000,14 @@ export function createApp(
   };
   const domainCapabilityAuthority = new RunCapabilityAuthority(randomBytes(32));
   const domainPorts = createRunBoundAgentDomainPorts({ workspace, config: store, mailVault });
+  agentApi.center.configurePromptFilter(async (text, request) => {
+    const rules = (await agentApi.configProfiles?.load())?.profile.privacy;
+    if (!rules) return text;
+    const id = request.metadata?.cvImportId;
+    const cv = typeof id === 'string' && request.metadata?.workflowId === 'cv-ai-structuring'
+      ? await (await cvImports()).get(id) : undefined;
+    return maskPrompt(text, rules, (await store.load()).identities, cv?.facts ?? []);
+  });
   agentApi.center.configureDomainToolFactory(({ run, installation, capabilities }) => {
     if (!providerSupportsRootDomainTools(run.provider, installation.runtimeTarget)
       || capabilities.extensions?.dynamicTools !== true) return undefined;
@@ -1408,6 +1418,7 @@ export function createApp(
     const payload = z.object({
       confirmed: z.literal(true),
       env: z.record(z.string(), z.string()),
+      expectedBaseUrl: z.string().max(512).optional(),
     }).strict().parse(request.body);
     if (providerId === 'openrouter' && !payload.env.OPENROUTER_API_KEY?.trim()) {
       throw Object.assign(new Error('Für OpenRouter muss der Schlüssel unter OPENROUTER_API_KEY gespeichert werden.'), { statusCode: 400 });
@@ -1415,6 +1426,14 @@ export function createApp(
     providerDiscoveryCache = undefined;
     let summary;
     try {
+      if (providerId === 'openrouter') {
+        const profile = agentApi.configProfiles ? (await loadAgentConfigProfile()).profile : safeDefaultAgentConfigProfile();
+        const base = profile.providers.find(item => item.provider === providerId)?.baseUrl;
+        if (payload.expectedBaseUrl !== undefined && payload.expectedBaseUrl !== (base ?? '')) {
+          throw Object.assign(new Error('Basis-URL wurde geändert. Bitte neu laden.'), { statusCode: 409 });
+        }
+        payload.env.JMA_ENDPOINT = completionEndpoint(base);
+      }
       summary = await requireProviderCredentials().put(providerId, payload.env);
     } catch (error) { rethrowCredentialError(error); }
     await audit!.write({

@@ -165,6 +165,12 @@ export class AgentControlCenter {
   private ordinal = 0;
   private scheduling = false;
   private disposed = false;
+  private filterText?: (text: string, request: AgentRunRequest) => Promise<string>;
+
+  configurePromptFilter(filter: NonNullable<AgentControlCenter['filterText']>): void {
+    this.filterText = filter;
+  }
+
   private domainToolFactory: AgentControlCenterOptions['domainToolFactory'];
 
   constructor(private readonly store: AgentRunStore, providers: readonly AgentRunnerPort[], private readonly options: AgentControlCenterOptions) {
@@ -390,7 +396,7 @@ export class AgentControlCenter {
     if (request.sensitive) redactor.add(input);
     this.inputInFlight.add(runId);
     try {
-      await provider.sendInput(runId, input);
+      await provider.sendInput(runId, this.filterText ? await this.filterText(input, run.request) : input);
       await this.emit(runId, { kind: 'user_input_received', data: {
         received: true,
         byteLength: Buffer.byteLength(input, 'utf8'),
@@ -623,7 +629,9 @@ export class AgentControlCenter {
       if (requiredTools.length && !domainTools) throw new Error('required_root_domain_tools_unavailable');
       if (domainTools) this.activeDomainTools.set(runId, domainTools);
       const handle = await provider.start({
-        runId, request: run.request, installation,
+        runId, request: this.filterText
+          ? { ...run.request, task: await this.filterText(run.request.task, run.request) }
+          : run.request, installation,
         emit: (draft) => this.emit(runId, draft, 'provider'),
         ...(domainTools ? { domainTools } : {}),
       });

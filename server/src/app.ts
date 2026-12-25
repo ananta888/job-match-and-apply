@@ -147,7 +147,7 @@ const identitySchema = z.object({
 
 const mcpConfigSchema = z.object({
   mode: z.enum(['demo', 'stdio']), executionIsolation: z.literal('trusted-host'),
-  runtimeTarget: z.enum(['windows', 'wsl']).optional(), distribution: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/).optional(),
+  runtimeTarget: z.enum(['windows', 'wsl', 'linux']).optional(), distribution: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/).optional(),
   command: z.string().max(4_096), args: z.array(z.string().max(4_096)).max(128),
   env: z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/), z.string().max(16_384)),
   configuredEnvironmentKeys: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/)).max(128).optional()
@@ -2786,6 +2786,19 @@ export function createApp(
     response.json(publicConfigView(saved.config, saved.revision));
   }));
 
+  app.put('/api/config/search-profile', asyncRoute(async (request, response) => {
+    // Only the search form: other unsaved edits in the UI are never written along with a search.
+    const input = z.object({
+      searchProfile: searchProfileSchema, expectedRevision: z.number().int().nonnegative()
+    }).strict().parse(request.body);
+    const saved = await store.compareAndSave(input.expectedRevision, async (config) => {
+      config.searchProfile = input.searchProfile;
+      return config;
+    });
+    response.setHeader('cache-control', 'no-store');
+    response.json(publicConfigView(saved.config, saved.revision));
+  }));
+
   app.put('/api/config/mcp/portal-access', asyncRoute(async (request, response) => {
     const input = z.object({
       enabled: z.boolean(), confirmed: z.literal(true), expectedRevision: z.number().int().nonnegative()
@@ -2856,7 +2869,7 @@ export function createApp(
 
   app.post('/api/sources/runtime/select', asyncRoute(async (request, response) => {
     const input = z.object({
-      runtimeTarget: z.enum(['windows', 'wsl']), confirmed: z.literal(true), expectedRevision: z.number().int().nonnegative(),
+      runtimeTarget: z.enum(['windows', 'wsl', 'linux']), confirmed: z.literal(true), expectedRevision: z.number().int().nonnegative(),
     }).strict().parse(request.body);
     const projectRoot = resolve(process.cwd(), '..');
     const saved = await store.compareAndSave(input.expectedRevision, async (config) => {

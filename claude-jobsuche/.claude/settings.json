@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "deny": [
+      "mcp__jobsuche__anmeldedaten_hinterlegen",
+      "mcp__jobsuche__anmeldedaten_entfernen",
+      "mcp__jobsuche__portal_login",
+      "mcp__jobsuche__portal_sitzung_loeschen",
+      "mcp__jobsuche__analysiere_echtes_portal"
+    ]
+  }
+}

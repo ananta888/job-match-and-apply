@@ -79,7 +79,7 @@ export interface SourceStatus {
 export interface AppConfig {
   revision: number;
   searchProfile: SearchProfile; identities: IdentityProfile[]; activeIdentityId: string;
-  mcp: { mode: 'demo' | 'stdio'; executionIsolation: 'trusted-host'; runtimeTarget?: 'windows' | 'wsl'; distribution?: string; command: string; args: string[]; env: Record<string, string>; configuredEnvironmentKeys?: string[] };
+  mcp: { mode: 'demo' | 'stdio'; executionIsolation: 'trusted-host'; runtimeTarget?: 'windows' | 'wsl' | 'linux'; distribution?: string; command: string; args: string[]; env: Record<string, string>; configuredEnvironmentKeys?: string[] };
   assistant: { skillPath: string; candidateProfilePath: string; styleProfilePath: string };
 }
 
@@ -177,7 +177,7 @@ export interface McpRuntimeStatus {
   contractVersion: '1.0';
   mode: 'demo' | 'stdio';
   state: 'demo' | 'ready_to_connect' | 'invalid';
-  runtimeTarget?: 'windows' | 'wsl';
+  runtimeTarget?: 'windows' | 'wsl' | 'linux';
   distribution?: string;
   launchValidated: boolean;
   connected: boolean;
@@ -185,7 +185,7 @@ export interface McpRuntimeStatus {
 }
 
 export interface JobSearchMcpRuntimeCandidate {
-  runtimeTarget: 'windows' | 'wsl';
+  runtimeTarget: 'windows' | 'wsl' | 'linux';
   available: boolean;
   active: boolean;
   distribution?: string;

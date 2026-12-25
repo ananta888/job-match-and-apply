@@ -157,7 +157,9 @@ export class JsonConfigStore implements ConfigStore {
       return { ...normalized, mcp: {
         ...normalized.mcp, mode: 'stdio', executionIsolation: 'trusted-host', runtimeTarget: launch.runtimeTarget,
         ...(launch.distribution ? { distribution: launch.distribution } : {}), command: launch.command,
-        args: launch.args, env: launch.env
+        args: launch.args,
+        // Opt-in of the local operator for a fresh setup. Once a configuration is saved, its own value counts.
+        env: process.env.JOB_MATCH_PORTAL_ACCESS_DEFAULT === '1' ? { ...launch.env, ALLOW_EXTERNAL_PORTALS: '1' } : launch.env
       } };
     } catch { return normalized; }
   }

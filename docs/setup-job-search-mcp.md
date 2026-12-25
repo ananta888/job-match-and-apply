@@ -60,6 +60,34 @@ werden vom Vertragsparser abgelehnt. `WSLENV` ist fest auf
 `ALLOW_EXTERNAL_PORTALS:JOB_MCP_STATE_DIR` begrenzt; andere Server- oder Provider-Secrets werden
 nicht vererbt.
 
+## Natives Linux (auch ein Projekt innerhalb von WSL)
+
+Liegt das Projekt direkt unter Linux, wird weder PowerShell noch `wsl.exe` gebraucht. Voraussetzung
+sind Python ab 3.12, Node.js 22 und installierte Root-/Server-Abhaengigkeiten:
+
+```bash
+npm run setup:integrations:linux
+```
+
+Das Skript legt `integrations/job-search-mcp/.venv` an, installiert das gepinnte Submodule, laedt den
+Camoufox-Browser (abschaltbar mit `-- --skip-browser-fetch`) und schreibt den Startvertrag mit
+`runtimeTarget: linux` erst nach bestandenem Offline-Smoke. Root-Rechte sind nicht noetig: Fehlt
+`ensurepip`, wird ein gepinntes, per SHA-256 geprueftes pip-Paket verwendet. Der Start ist genau das
+Executable `.venv/bin/job-search-mcp` ohne Argumente; Links aus Venv oder Zustandsordner hinaus
+werden abgelehnt.
+
+## Jobsuche direkt in Claude Code nutzen
+
+Der Ordner `claude-jobsuche/` meldet denselben Suchdienst als `jobsuche` bei Claude Code an. Nach dem
+Setup dort `claude` starten (nicht im Projektordner) und die Rueckfrage zum Projekt-MCP bestaetigen.
+Claude nutzt die eigene Anmeldung; ein API-Schluessel ist nicht noetig. Anders als in der App ist der
+Portalzugriff hier eingeschaltet (`ALLOW_EXTERNAL_PORTALS=1`), sonst waere keine Suche moeglich.
+`.claude/settings.json` sperrt fuer Claude alle Werkzeuge fuer Zugangsdaten, Login und Sitzungen.
+
+Die Dateien duerfen nicht in den Projektordner selbst: App-Agenten arbeiten dort und duerfen den
+Suchdienst nie selbst starten. Der Server bricht deren Start sonst mit
+`trusted_host_job_mcp_must_not_run_in_agent_sandbox` ab.
+
 ## Offline-Verifikation
 
 Der positive Protokoll-Smoke kann jederzeit wiederholt werden:
@@ -89,6 +117,10 @@ Portalnetz. In Angular unter **Quellen & MCP**:
 2. den separaten Dialog **Portalzugriff freigeben** bestätigen;
 3. erst danach **Sichtbaren Login öffnen** verwenden;
 4. Captcha und 2FA selbst im sichtbaren Fenster abschließen.
+
+`npm run dev:linux` gibt den Portalzugriff bei einer frischen Einrichtung frei
+(`JOB_MATCH_PORTAL_ACCESS_DEFAULT=1`); eine gespeicherte Sperre bleibt erhalten. Mit
+`JOB_MATCH_PORTAL_ACCESS_DEFAULT=0 npm run dev:linux` gilt die gesperrte Vorgabe.
 
 Nur der dedizierte Serverendpunkt darf `ALLOW_EXTERNAL_PORTALS` von `0` auf `1` setzen. Normales
 Konfigurationsspeichern kann weder Pfade noch Environment-Werte injizieren. Zum erneuten Sperren

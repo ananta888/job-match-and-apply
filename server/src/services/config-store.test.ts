@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defaultConfig } from '../config/defaults.js';
 import { JsonConfigStore, MemoryConfigStore } from './config-store.js';
 
@@ -39,6 +39,22 @@ describe('JsonConfigStore', () => {
       mode: 'stdio', executionIsolation: 'trusted-host', runtimeTarget: 'wsl', distribution: 'Ubuntu',
       command: executable, env: { ALLOW_EXTERNAL_PORTALS: '0' }
     });
+  });
+
+  it('grants portal access on a fresh setup only by opt-in and keeps a later saved lock', async () => {
+    directory = await mkdtemp(resolve(tmpdir(), 'config-store-'));
+    await writeFile(resolve(directory, 'job-search-mcp-launch.json'), JSON.stringify({
+      contractVersion: '1.0', executionIsolation: 'trusted-host', runtimeTarget: 'linux', command: '/repo/.venv/bin/job-search-mcp',
+      args: [], env: { ALLOW_EXTERNAL_PORTALS: '0', JOB_MCP_STATE_DIR: '/repo/.local-data/mcp-state' }
+    }), 'utf8');
+    const store = new JsonConfigStore(resolve(directory, 'config.json'), resolve(directory, 'identity.key'));
+    expect((await store.load()).mcp.env.ALLOW_EXTERNAL_PORTALS).toBe('0');
+    vi.stubEnv('JOB_MATCH_PORTAL_ACCESS_DEFAULT', '1');
+    try {
+      expect((await store.load()).mcp.env.ALLOW_EXTERNAL_PORTALS).toBe('1');
+      await store.update((config) => ({ ...config, mcp: { ...config.mcp, env: { ...config.mcp.env, ALLOW_EXTERNAL_PORTALS: '0' } } }));
+      expect((await store.load()).mcp.env.ALLOW_EXTERNAL_PORTALS).toBe('0');
+    } finally { vi.unstubAllEnvs(); }
   });
 
   it('ignores an unsafe MCP launch contract', async () => {

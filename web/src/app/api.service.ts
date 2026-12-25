@@ -15,6 +15,9 @@ export class ApiService {
       `/api/identities/${encodeURIComponent(identityId)}`, { body: { confirmation: `DELETE identity ${identityId}` } }
     );
   }
+  saveSearchProfile(searchProfile: AppConfig['searchProfile'], expectedRevision: number): Observable<AppConfig> {
+    return this.http.put<AppConfig>('/api/config/search-profile', { searchProfile, expectedRevision });
+  }
   setMcpPortalAccess(enabled: boolean, expectedRevision: number): Observable<AppConfig> {
     return this.http.put<AppConfig>('/api/config/mcp/portal-access', { enabled, confirmed: true, expectedRevision });
   }
@@ -23,7 +26,7 @@ export class ApiService {
   mcpRuntimeCandidates(): Observable<{ candidates: JobSearchMcpRuntimeCandidate[] }> {
     return this.http.get<{ candidates: JobSearchMcpRuntimeCandidate[] }>('/api/sources/runtime/candidates');
   }
-  selectMcpRuntime(runtimeTarget: 'windows' | 'wsl', expectedRevision: number): Observable<AppConfig> {
+  selectMcpRuntime(runtimeTarget: 'windows' | 'wsl' | 'linux', expectedRevision: number): Observable<AppConfig> {
     return this.http.post<AppConfig>('/api/sources/runtime/select', { runtimeTarget, confirmed: true, expectedRevision });
   }
   capabilities(): Observable<JobSourceCapabilities> { return this.http.get<JobSourceCapabilities>('/api/capabilities'); }

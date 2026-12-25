@@ -138,6 +138,9 @@ export function applyServerOwnedProviderToolMode(
   if (provider === 'claude-cli') {
     replaceValue('--tools', 'Read', '');
     replaceValue('--disallowedTools', 'mcp__*', '*');
+    // Sorting given lines needs no long reasoning. At the default effort a real two-page CV was
+    // still thinking when the ten-minute limit ended the run, without one line of the answer.
+    result.push('--effort', 'low');
     return result;
   }
   if (provider === 'codex-exec') {

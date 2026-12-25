@@ -421,6 +421,7 @@ describe('App', () => {
       dataInventory: vi.fn().mockReturnValue(of({ generatedAt: '2026-01-01T00:00:00Z', stores: [] })),
       schedules: vi.fn().mockReturnValue(of([])),
       saveConfig: vi.fn().mockImplementation((value) => of(structuredClone(value))),
+      saveSearchProfile: vi.fn().mockImplementation(() => of({ ...structuredClone(config), revision: 7 })),
       setMcpPortalAccess: vi.fn().mockImplementation(() => of(structuredClone(config))),
       assistantStatus: vi.fn().mockReturnValue(of({ available: false, note: 'Test' })),
       agentProviders: vi.fn().mockReturnValue(of([{
@@ -2312,6 +2313,40 @@ describe('App', () => {
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('Der Lauf ist nicht durchgelaufen');
     expect(text).not.toContain('Die Agenten arbeiten');
+    fixture.destroy();
+  });
+
+  it('checks the job search status again when the sources section is opened', async () => {
+    const fixture = TestBed.createComponent(App); fixture.detectChanges(); await fixture.whenStable();
+    const component = fixture.componentInstance;
+    component.mcpRuntime = undefined;
+    expect(component.portalPermissionUnavailableReason('enable')).toContain('wird noch geprüft');
+    apiMock['sourceRuntime'].mockReturnValue(of({ state: 'ready_to_connect', connected: false }));
+    component.select('sources');
+    expect(component.portalPermissionUnavailableReason('enable')).toBeUndefined();
+    fixture.destroy();
+  });
+
+  it('shows elapsed time for a running AI run and explains failures in plain words', () => {
+    const component = TestBed.createComponent(App).componentInstance;
+    const run = { createdAt: '2026-01-01T10:00:00.000Z' } as Parameters<typeof component.cvAiElapsedLabel>[0];
+    expect(component.cvAiElapsedLabel(run, Date.parse('2026-01-01T10:02:05.000Z'))).toContain('Läuft seit 2:05 Minuten');
+    expect(component.cvAiFailureLabel('agent_run_timed_out')).toContain('nicht rechtzeitig');
+    expect(component.cvAiFailureLabel('etwas_neues')).toBe('Der KI-Lauf ist fehlgeschlagen.');
+  });
+
+  it('remembers the last search and explains the portal lock once instead of per portal', async () => {
+    const policy = (sourceId: string) => ({ sourceId, category: 'policy', retryable: false, detail: 'gesperrt' });
+    apiMock['search'] = vi.fn().mockReturnValue(of({ runId: 'run-1', matches: [], partialFailures: [policy('arbeitnow'), policy('remotive')] }));
+    const fixture = TestBed.createComponent(App); fixture.detectChanges(); await fixture.whenStable();
+    const component = fixture.componentInstance;
+    component.config!.searchProfile.query = 'Treasury';
+    component.runSearch(); fixture.detectChanges();
+    expect(apiMock['saveSearchProfile'].mock.calls[0]![0].query).toBe('Treasury');
+    expect(component.config!.revision).toBe(7);
+    expect(component.portalAccessLocked()).toBe(true);
+    expect(component.visibleSearchFailures()).toEqual([]);
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('[data-testid="portal-access-locked"]')).toHaveLength(1);
     fixture.destroy();
   });
 

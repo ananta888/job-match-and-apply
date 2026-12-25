@@ -4,6 +4,7 @@ import type {
 } from '../ports/agent-runner.js';
 import type { CvFact, CvNormalizationConflict } from '../ports/cv-normalization.js';
 import type { AgentConfigLoadResult, AgentProviderProfile } from '../agents/config-profile-store.js';
+import { expandCompactAiStructure } from './cv-ai-compact.js';
 import { buildCvAiStructuringPrompt } from './cv-ai-structuring-prompt.js';
 import {
   sealCvAiStructuringRun, type CvAiStructuringRunRecord, type CvAiStructuringRunStore,
@@ -99,7 +100,7 @@ export interface CvAiStructuringImportPort {
     };
     provider?: {
       id: string;
-      runtimeTarget: 'windows' | 'wsl';
+      runtimeTarget: 'windows' | 'wsl' | 'linux';
       version: string;
       adapterVersion: string;
       witnessSha256?: string;
@@ -360,6 +361,10 @@ function error(code: string, statusCode: number, stage: CvAiStructuringError['st
 /** The observability sink rejects anything outside `[a-z0-9_.:-]`, uppercase included. */
 function observabilityClass(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9_.:-]/g, '-').slice(0, 100);
+}
+
+function manifestLines(lineManifestJson: string): string[] {
+  return (JSON.parse(lineManifestJson) as { lines: Array<{ text: string }> }).lines.map((line) => line.text);
 }
 
 function hash(value: string): string { return createHash('sha256').update(value, 'utf8').digest('hex'); }
@@ -794,12 +799,16 @@ export class CvAiStructuringService {
       // step_start after 3.8 s and then stayed silent for 311 s before the
       // answer. A two-minute idle ceiling killed every one of those runs as if
       // the process had wedged. The idle timer now sits above that measured
-      // silence with margin; the ten-minute wall clock remains the real bound.
-      wallTimeMs: 10 * 60_000, idleTimeMs: 8 * 60_000,
+      // silence with margin; the twenty-minute wall clock remains the real bound.
+      wallTimeMs: 20 * 60_000, idleTimeMs: 8 * 60_000,
       stdoutBytes: 768 * 1024, stderrBytes: 256 * 1024, totalOutputBytes: 1024 * 1024,
       // The schema-bound CV manifest is the provider stdin payload. Interactive
       // follow-up remains impossible because approval/input capabilities are denied.
-      maxInputBytes: 768 * 1024, maxResidentMemoryBytes: 1024 * 1024 * 1024, maxChildProcesses: 4,
+      maxInputBytes: 768 * 1024, maxResidentMemoryBytes: 1024 * 1024 * 1024,
+      // From Windows only the wsl.exe host process is visible. On native Linux the whole tree
+      // counts: two bwrap/CLI processes plus short-lived startup helpers (git, rg); Claude Code
+      // 2.1.234 peaked at 10. 16 matches the limit of the application workflows.
+      maxChildProcesses: input.provider.runtimeTarget === 'linux' ? 16 : 4,
     };
     if (provider.profile && typeof provider.profile === 'object') {
       // The fixed CV ceiling may only be tightened by the active profile.
@@ -1037,7 +1046,7 @@ export class CvAiStructuringService {
       const validated = await this.dependencies.validation.validateProposal({
         baseProposalArtifact: source.baseProposalArtifact,
         expectedBaseProposalSha256: current.binding.baseProposalSha256,
-        aiProposal,
+        aiProposal: expandCompactAiStructure(aiProposal, manifestLines(source.lineManifestJson)),
       });
       if (validated.contract !== 'validated-ai-cv-structure-proposal' || validated.contractVersion !== '1.0'
         || validated.status !== 'unverified' || validated.binding.sourceId !== current.binding.sourceId
@@ -1108,7 +1117,7 @@ export class CvAiStructuringService {
         || aiFacts.some((fact) => !expectedIds.has(fact.provenance.recognition?.suggestionId ?? ''))) {
         error('cv_ai_materialized_fact_binding_mismatch', 502, 'apply');
       }
-      if (!['windows', 'wsl'].includes(record.provider.runtimeTarget)) {
+      if (!['windows', 'wsl', 'linux'].includes(record.provider.runtimeTarget)) {
         error('cv_ai_materialized_provider_witness_invalid', 502, 'apply');
       }
       created = await this.dependencies.imports.createAiRecognitionVersion({
@@ -1132,7 +1141,7 @@ export class CvAiStructuringService {
         },
         provider: {
           id: record.provider.id,
-          runtimeTarget: record.provider.runtimeTarget as 'windows' | 'wsl',
+          runtimeTarget: record.provider.runtimeTarget as 'windows' | 'wsl' | 'linux',
           version: record.provider.version,
           adapterVersion: record.provider.adapterVersion,
         },
@@ -1342,9 +1351,9 @@ export class CvAiStructuringService {
     if (started.length !== 1) return false;
     const data = started[0]!.data as Record<string, unknown>;
     const declaredSandbox = capabilities.extensions?.externalSandbox;
-    const expectedSandbox = record.provider.runtimeTarget === 'wsl'
-      && ['opencode', 'claude-cli'].includes(record.provider.id)
-      ? 'wsl-bubblewrap-v1'
+    const expectedSandbox = ['opencode', 'claude-cli'].includes(record.provider.id)
+      && ['wsl', 'linux'].includes(record.provider.runtimeTarget)
+      ? `${record.provider.runtimeTarget}-bubblewrap-v1`
       : declaredSandbox;
     const processMatches = typeof expectedSandbox === 'string' && expectedSandbox.length > 0
       && capabilities.extensions?.networkAccessClaim === 'provider-control-plane-only'

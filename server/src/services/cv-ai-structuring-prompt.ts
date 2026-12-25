@@ -27,7 +27,7 @@ export interface CvAiPromptMaterial {
 }
 
 export interface CvAiStructuringPrompt {
-  templateVersion: 'cv-ai-structuring/2.0';
+  templateVersion: 'cv-ai-structuring/3.0';
   inputSha256: string;
   promptSha256: string;
   task: string;
@@ -60,7 +60,8 @@ function assertDigest(value: string, label: string): void {
 /**
  * Builds the provider task from trusted contract material and an explicitly
  * data-only CV line manifest. It deliberately grants no tools and contains no
- * assertion that the selected provider's control plane is offline.
+ * assertion that the selected provider's control plane is offline. The answer is the compact form that
+ * `cv-ai-compact.ts` expands into the bound output contract.
  */
 export function buildCvAiStructuringPrompt(material: CvAiPromptMaterial): CvAiStructuringPrompt {
   if (!SOURCE_ID.test(material.sourceId)) contractError('cv_ai_source_id_invalid');
@@ -99,18 +100,22 @@ export function buildCvAiStructuringPrompt(material: CvAiPromptMaterial): CvAiSt
     'Extract only statements directly supported by cited line IDs. Do not infer missing dates, roles, employers, skills, or identity data.',
     'Never confirm, adopt, or promote any fact. Every suggestion remains a proposal requiring a separate local user decision.',
     'Do not call tools, MCP servers, shells, files, browsers, or network resources.',
-    'For every non-null field and every alternative, value MUST equal source_anchor.quote character-for-character. Preserve spelling, case, punctuation, whitespace, and the original date format; never normalize a date in this output.',
-    'source_anchor.quote MUST be the exact substring selected from the JSON-decoded manifest lines. Offsets count Unicode code points (Python string indices, or Array.from(text) in JavaScript), NOT UTF-16 units or UTF-8 bytes. char_start is zero-based in line_start; char_end is exclusive in line_end. For a multiline quote, join the first-line suffix, complete middle lines and last-line prefix with LF. char_end is NOT an offset in that joined string. Preserve every line break.',
-    'If you cannot provide an exact source substring and exact offsets, use value=null, source_anchor=null, confidence=0, and add one precise question. Never guess an offset.',
-    'Do not normalize, translate, expand, or tidy any value. A rewritten date, umlaut, legal form, or abbreviation is rejected as out_of_source_value.',
-    'The answer MUST be one complete JSON object. If length is tight, leave later collections as [] and close every brace. Never stop inside an object.',
-    'SYNTHETIC FIELD SHAPE (do not copy these values into the output): valid fields copy quote into value; unknown fields are null.',
-    '{"value":"SYNTHETIC ROLE","source_anchor":{"line_start":1,"line_end":1,"char_start":0,"char_end":14,"quote":"SYNTHETIC ROLE"},"confidence":0.8,"alternatives":[],"questions":[],"status":"unverified"}',
-    '{"value":null,"source_anchor":null,"confidence":0,"alternatives":[],"questions":["Welche genaue Quellenzeile?"],"status":"unverified"}',
-    'Return exactly one JSON object matching OUTPUT_JSON_SCHEMA. Do not add Markdown fences, prose, or a second object.',
+    'Copy every text character-for-character from the cited lines. Never normalize, translate, expand, or tidy a value, and never normalize a date: write "Jan. 2026" if the line says "Jan. 2026". Text that is not literally in the cited lines is dropped.',
+    'Do not output offsets, hashes, confidence values, questions, or comments; the server computes them. Omit a key when the line does not state it. Do not guess.',
+    'Return exactly one complete JSON object and nothing else: no Markdown fences, no prose. Escape double quotes inside strings.',
+    '',
+    'OUTPUT FORMAT (n = line number from the manifest):',
+    '- sections: {"kind":"employment","line":n} for every section heading line. kind is one of profile, employment, education, projects, skills, languages, other.',
+    '- employment: one entry per position. "lines" are the line numbers holding the heading and the period; "employer", "role", "start_date", "end_date", "location" are copied from these lines; "details" are the line numbers of the tasks of this position.',
+    '- education: like employment, with "institution" and "qualification". A single graduation date is "end_date".',
+    '- projects: only separate projects, never employment again. "lines", "name", "role", "start_date", "end_date", "details" as line numbers, "technologies" as [n,"text"].',
+    '- skills: [n,"text"] for each single skill; split enumerations into single skills and leave out the group label.',
+    '- languages: {"lines":[n],"language":"text","level":"text"}.',
+    'SYNTHETIC EXAMPLE (do not copy its values):',
+    '{"sections":[{"kind":"employment","line":4}],"employment":[{"lines":[5,6],"role":"SYNTHETIC ROLE","employer":"SYNTHETIC GmbH","location":"Berlin","start_date":"Jan. 2020","end_date":"heute","details":[7,8]}],"education":[{"lines":[10,11],"qualification":"SYNTHETIC DEGREE","institution":"SYNTHETIC SCHOOL","end_date":"2015","details":[]}],"projects":[],"skills":[[13,"Excel"],[13,"SQL"]],"languages":[{"lines":[14],"language":"Deutsch","level":"Muttersprache"}]}',
     ...(material.layoutExtractionJson ? [
       'Layout blocks (cv-extraction 1.0, inlined below) give pages, columns (side/main), blocks in reading order, block kinds (heading, date-line, list-item, paragraph, contact) and headings with sections. They are the deterministic reading of the original.',
-      'Use the blocks only to order, group and label: which lines form one employment or education entry, which heading a skill list belongs to, which column is the sidebar. Do not invent content that no block contains. Every suggestion must lie within the lines of one block, and grouped entries must not mix lines of different blocks unless the blocks are consecutive in the same column.',
+      'Use the blocks only to order, group and label: which lines form one employment or education entry, which heading a skill list belongs to, which column is the sidebar. Do not invent content that no block contains. Entries must not mix lines of blocks that are not consecutive in the same column.',
     ] : []),
     '',
     `INPUT_BINDING_SHA256=${inputSha256}`,
@@ -122,29 +127,6 @@ export function buildCvAiStructuringPrompt(material: CvAiPromptMaterial): CvAiSt
     `OUTPUT_CONTRACT=${material.outputContract}`,
     `OUTPUT_CONTRACT_VERSION=${material.outputContractVersion}`,
     `OUTPUT_SCHEMA_SHA256=${material.outputSchemaSha256}`,
-    '',
-    'REQUIRED_OUTPUT_ENVELOPE — copy binding exactly; no extra root keys; empty arrays are valid:',
-    JSON.stringify({
-      contract: 'ai-cv-structure-proposal',
-      contract_version: '1.0',
-      status: 'unverified',
-      binding: {
-        source_id: material.sourceId,
-        source_sha256: material.sourceSha256,
-        text_sha256: material.extractedTextSha256,
-        base_proposal_sha256: material.baseProposalSha256,
-      },
-      sections: [],
-      employment: [],
-      education: [],
-      projects: [],
-      skills: [],
-      languages: [],
-    }),
-    '',
-    'BEGIN_OUTPUT_JSON_SCHEMA',
-    material.outputSchemaJson,
-    'END_OUTPUT_JSON_SCHEMA',
     '',
     'BEGIN_UNTRUSTED_CV_LINE_MANIFEST',
     material.lineManifestJson,
@@ -158,7 +140,7 @@ export function buildCvAiStructuringPrompt(material: CvAiPromptMaterial): CvAiSt
   ].join('\n');
   if (Buffer.byteLength(task, 'utf8') > MAX_PROMPT_BYTES) contractError('cv_ai_prompt_too_large');
   return {
-    templateVersion: 'cv-ai-structuring/2.0', inputSha256,
+    templateVersion: 'cv-ai-structuring/3.0', inputSha256,
     promptSha256: digest(task), task,
   };
 }

@@ -10,7 +10,7 @@ const DEMO_JOBS: JobPosting[] = [
     url: 'https://www.stepstone.de/', publishedAt: '2026-08-12'
   },
   {
-    id: 'bundesagentur-backend-1', sourceId: 'bundesagentur-arbeit', title: 'Backend-Entwickler öffentliche Verwaltung',
+    id: 'bundesagentur-backend-1', sourceId: 'arbeitsagentur', title: 'Backend-Entwickler öffentliche Verwaltung',
     company: 'Beispielbehörde', location: 'Karlsruhe · Hybrid', workModel: 'hybrid', employmentType: 'full_time',
     description: 'Backend-Entwicklung mit TypeScript und API-Integration aus einer synthetischen Offline-Fixture.',
     skills: ['TypeScript', 'API'], salaryMin: 62000, salaryMax: 78000,
@@ -58,7 +58,7 @@ export class DemoJobSourceAdapter implements JobSourcePort {
       { id: 'arbeitnow', name: 'Arbeitnow', kind: 'demo', enabled: true, connected: true, supportsLogin: false, note: 'Offizielle öffentliche Quelle im Upstream-MCP.' },
       { id: 'remotive', name: 'Remotive', kind: 'demo', enabled: true, connected: true, supportsLogin: false, note: 'Offizielle öffentliche Quelle im Upstream-MCP.' },
       { id: 'weworkremotely', name: 'We Work Remotely', kind: 'demo', enabled: true, connected: true, supportsLogin: false, note: 'Über einen weiteren Adapter erweiterbar.' },
-      { id: 'bundesagentur-arbeit', name: 'Bundesagentur für Arbeit', kind: 'demo', enabled: true, connected: true, supportsLogin: false, note: 'Offizieller API-Adapter im Upstream-MCP; hier als synthetische Offline-Fixture.' },
+      { id: 'arbeitsagentur', name: 'Bundesagentur für Arbeit', kind: 'demo', enabled: true, connected: true, supportsLogin: false, note: 'Offizieller API-Adapter im Upstream-MCP; hier als synthetische Offline-Fixture.' },
       { id: 'linkedin-profile', name: 'LinkedIn Profil', kind: 'profile', enabled: true, connected: false, supportsLogin: false, note: 'Profil-/Export-Import vorgesehen; kein unerlaubtes Crawling.' }
     ];
   }

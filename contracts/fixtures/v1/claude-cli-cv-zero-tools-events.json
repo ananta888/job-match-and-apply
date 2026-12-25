@@ -23,7 +23,9 @@
       "--mcp-config",
       "{\"mcpServers\":{}}",
       "--disable-slash-commands",
-      "--no-session-persistence"
+      "--no-session-persistence",
+      "--effort",
+      "low"
     ],
     "promptTransport": "stdin",
     "sandboxBackend": "wsl-bubblewrap-v1",

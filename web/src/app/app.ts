@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
 import { ApiService } from './api.service';
 import { CvFactsEditorComponent } from './cv-facts-editor.component.js';
-import { cvFactGroupIsRaw, groupCvFactRecords, type CvFactRecordView } from './cv-facts-view.js';
+import { cvFactGroupIsRaw, cvFactIsSensitive, groupCvFactRecords, type CvFactRecordView } from './cv-facts-view.js';
 import { forkJoin, type Subscription } from 'rxjs';
 import type { AgentApproval, AgentArtifactContent, AgentArtifactRecord, AgentConfigProfile, AgentConfigProfileView, AgentOrchestrationConfirmationInput, AgentOrchestrationConflict, AgentOrchestrationConflictStrategy, AgentOrchestrationCreateRequest, AgentOrchestrationGate, AgentOrchestrationRecord, AgentProvider, AgentProviderConfigProfile, AgentProviderInstallation, AgentQueueBlockReason, AgentQueueSnapshot, AgentRecoveryDecision, AgentRecoveryLease, AgentRecoveryRun, AgentRun, AgentRunEvent, AgentRunPreflight, AgentRunRequest, AgentRunStatus, AgentRuntimeTarget, AgentWorkflow, AgentWorkspaceMode, AppConfig, ApplicationCase, ApplicationSourceCvCandidate, ApplicationDraft, ApplicationExportResult, ApplicationNextActionsProposalProjection, ApplicationProfileSetupStatus, ApplicationStyleDocumentType, ApplicationStyleExampleDocumentType, ApplicationStyleProfileView, ArtifactRevision, CandidateMatchAnalysis, CandidateProfileSummary, CompanyCrm, CorrelatedMail, CvAiProviderSelection, CvAiStructuringOptions, CvAiStructuringPublicRun, CvAiStructuringSelection, CvAiStructuringSuggestion, CvAdoptionLedgerEntry, CvFact, CvFactCategory, CvFactDecision, CvFactOperation, CvImportRecord, CvImportSummary, CvIncognitoPreview, CvProfileSnapshotSummary, CvRecognitionVersionList, CvRecognitionVersionSummary, CvTheme, CvLayoutFingerprint, CvLayoutSection, CvThemeOriginalLayout, CvLayoutPalette, JobInventoryView, JobInventoryCategory, SearchRunSummary, AtsCheckReport, JobSearchMcpRuntimeCandidate, DataInventory, EditableApplicationStyleProfile, EmployerResponseTriageProposalProjection, IdentityProfile, JobDecision, JobMatch, JobSourceCapabilities, LanguageCheckResult, MailAccount, McpRuntimeStatus, ProfileImportPreview, ProviderModelCatalog, ProviderCredentialSummary, AgentWslDistribution, AgentWslDistributionsView, SearchSchedule, Section, SourceCapability, SourceStatus, VersionApproval, VersionApprovalSnapshot } from './models';
 
@@ -311,6 +311,7 @@ export class App implements OnInit, OnDestroy {
   private agentPollHandle?: ReturnType<typeof setInterval>;
   private cvAiPollHandle?: ReturnType<typeof setInterval>;
   private cvAiPollInFlight = false;
+  private cvAiPollFailures = 0;
   private agentPollInFlight = false;
   private agentOrchestrationPollInFlight = false;
   private agentOperationsPollInFlight = false;
@@ -392,6 +393,14 @@ export class App implements OnInit, OnDestroy {
       next: (capabilities) => { this.capabilities = capabilities; this.refreshView(); },
       error: (error) => { this.error = this.message(error); this.refreshView(); }
     });
+    this.refreshMcpRuntime();
+    this.api.mcpRuntimeCandidates().subscribe({
+      next: (result) => { this.mcpRuntimeCandidates = result.candidates; this.refreshView(); },
+      error: () => { this.mcpRuntimeCandidates = []; this.refreshView(); }
+    });
+  }
+
+  private refreshMcpRuntime(): void {
     this.api.sourceRuntime().subscribe({
       next: (runtime) => { this.mcpRuntime = runtime; this.refreshView(); },
       error: (error) => {
@@ -401,25 +410,21 @@ export class App implements OnInit, OnDestroy {
         this.refreshView();
       }
     });
-    this.api.mcpRuntimeCandidates().subscribe({
-      next: (result) => { this.mcpRuntimeCandidates = result.candidates; this.refreshView(); },
-      error: () => { this.mcpRuntimeCandidates = []; this.refreshView(); }
-    });
   }
 
-  selectMcpRuntime(runtimeTarget: 'windows' | 'wsl'): void {
+  selectMcpRuntime(runtimeTarget: 'windows' | 'wsl' | 'linux'): void {
     if (!this.config || this.mcpRuntimeBusy) return;
     this.mcpRuntimeBusy = true; this.error = ''; this.notice = '';
     this.api.selectMcpRuntime(runtimeTarget, this.config.revision).subscribe({
       next: (config) => {
         this.config = config; this.mcpRuntimeBusy = false;
-        this.notice = `Job-Suche-MCP läuft jetzt über die ${runtimeTarget === 'windows' ? 'native Windows' : 'WSL'}-Runtime.`;
+        this.notice = `Job-Suche-MCP läuft jetzt über die ${{ windows: 'native Windows', wsl: 'WSL', linux: 'Linux' }[runtimeTarget]}-Runtime.`;
         this.refreshSources(); this.refreshView();
       },
       error: (error) => { this.mcpRuntimeBusy = false; this.error = this.message(error); this.refreshView(); }
     });
   }
-  mcpRuntimeLabelFor(target: 'windows' | 'wsl'): string { return target === 'windows' ? 'Nativ (Windows)' : 'WSL (Ubuntu)'; }
+  mcpRuntimeLabelFor(target: 'windows' | 'wsl' | 'linux'): string { return { windows: 'Nativ (Windows)', wsl: 'WSL (Ubuntu)', linux: 'Nativ (Linux)' }[target]; }
 
   select(section: Section): void {
     this.section = section; this.notice = ''; this.error = '';
@@ -427,6 +432,8 @@ export class App implements OnInit, OnDestroy {
     if (section !== 'agents') { this.stopAgentStream(); this.closeAgentRecoveryDialog(); }
     if (section !== 'cv') this.stopCvAiPolling();
     if (section === 'jobs') this.loadJobs();
+    // The status from page load can be missing or outdated, e.g. when the server was still starting.
+    if (section === 'sources') { if (this.mcpRuntime && this.sources.length) this.refreshMcpRuntime(); else this.refreshSources(); }
     if (section === 'identity') { this.loadProfileSetup(); this.loadCandidateProfile(); this.loadProfileCvOverview(); }
     if (section === 'cv') this.loadCvStudio();
     if (section === 'applications') {
@@ -2263,6 +2270,7 @@ export class App implements OnInit, OnDestroy {
   }
   portalPermissionUnavailableReason(intent: 'enable' | 'disable'): string | undefined {
     if (!this.config) return 'Konfiguration ist noch nicht geladen.';
+    if (intent === 'enable' && !this.mcpRuntime) return 'Der Status der Jobsuche wird noch geprüft. Das dauert einen Moment; lade die Seite neu, falls sich nichts ändert.';
     if (intent === 'enable' && !this.mcpRuntime?.connected && this.mcpRuntime?.state !== 'ready_to_connect') {
       return 'Portalzugriff kann erst freigegeben werden, wenn GET /api/sources/runtime einen validierten oder verbundenen trusted-host-Startpfad meldet.';
     }
@@ -2375,12 +2383,31 @@ export class App implements OnInit, OnDestroy {
     this.api.search(this.config.searchProfile, false).subscribe({
       next: ({ runId, matches, partialFailures }) => {
         this.matches = matches; this.selectedMatch = matches[0]; this.busy = false; this.section = 'search';
+        this.rememberSearchProfile();
         this.searchFailures = partialFailures; this.lastSearchRunId = runId; this.lastSearchAdopted = false;
         this.notice = `${matches.length} Stellen bewertet${partialFailures.length ? `; ${partialFailures.length} Quelle(n) mit Teilausfall` : ''}. Mit „In ‚Meine Jobs' übernehmen" dubletten-frei speichern.`;
         this.refreshView();
       },
       error: (error) => this.fail(error)
     });
+  }
+
+  /** Keeps the last search as the starting point of the next visit. */
+  private rememberSearchProfile(): void {
+    if (!this.config) return;
+    this.api.saveSearchProfile(this.config.searchProfile, this.config.revision).subscribe({
+      next: ({ revision }) => { if (this.config) this.config.revision = revision; },
+      error: () => { this.notice += ' Die Sucheinstellungen konnten nicht gemerkt werden; lade die Seite neu.'; this.refreshView(); }
+    });
+  }
+
+  /** No result and refused by policy: the one switch under "Quellen & MCP" is still off. */
+  portalAccessLocked(): boolean {
+    return !this.matches.length && this.searchFailures.some((failure) => failure.category === 'policy');
+  }
+
+  visibleSearchFailures(): typeof this.searchFailures {
+    return this.portalAccessLocked() ? this.searchFailures.filter((failure) => failure.category !== 'policy') : this.searchFailures;
   }
 
   adoptSearchResults(): void {
@@ -3704,14 +3731,19 @@ export class App implements OnInit, OnDestroy {
     this.cvAiPollInFlight = true;
     this.api.cvAiStructuringRun(current.id, run.id).subscribe({
       next: (fresh) => {
-        this.cvAiPollInFlight = false;
+        this.cvAiPollInFlight = false; this.cvAiPollFailures = 0;
         if (fresh.status === 'applied' && fresh.result) {
           this.reloadCvImportAfterAiApplied(current, fresh);
           return;
         }
         this.setCvAiRun(fresh); this.refreshView();
       },
-      error: (error) => { this.cvAiPollInFlight = false; this.stopCvAiPolling(); this.failCvAi(error); }
+      error: (error) => {
+        this.cvAiPollInFlight = false;
+        // A short server hiccup must not freeze the display of a run that is still working.
+        if (this.cvAiPollHandle && ++this.cvAiPollFailures < 20) return;
+        this.cvAiPollFailures = 0; this.stopCvAiPolling(); this.failCvAi(error);
+      }
     });
   }
 
@@ -3810,11 +3842,27 @@ export class App implements OnInit, OnDestroy {
 
   cvAiRunStatusLabel(status: CvAiStructuringPublicRun['status'], run?: CvAiStructuringPublicRun): string {
     return ({
-      queued: 'Wartet', running: 'Provider verarbeitet', validating: 'Server prüft Vertrag', suggestions_ready: 'Vorschläge bereit',
+      queued: 'Wartet', running: 'KI verarbeitet den Lebenslauf', validating: 'Ergebnis wird geprüft', suggestions_ready: 'Vorschläge bereit',
       cancel_requested: 'Abbruch läuft', cancelled: 'Abgebrochen', applying: 'KI-Erkennungsstand wird aktiviert',
       applied: this.cvAiRecognitionVersionActive(run) ? 'KI-Erkennungsstand aktiv' : 'KI-Erkennungsstand angelegt',
       failed: 'Fehlgeschlagen', expired: 'Abgelaufen'
     } as const)[status];
+  }
+
+  /** The provider reports no percentage, so elapsed time is the only honest progress. */
+  cvAiElapsedLabel(run: CvAiStructuringPublicRun, now = Date.now()): string {
+    const seconds = Math.max(0, Math.floor((now - Date.parse(run.createdAt)) / 1000));
+    return `Läuft seit ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} Minuten. Meist dauert es ein bis zwei Minuten; nach 20 Minuten bricht die App ab.`;
+  }
+
+  cvAiFailureLabel(code: string): string {
+    return ({
+      agent_run_timed_out: 'Die KI wurde nicht rechtzeitig fertig.',
+      crash: 'Die KI ist abgebrochen. Häufigste Ursache: Die Anmeldung bei Claude fehlt oder ist abgelaufen.',
+      provider_rate_limit: 'Das Nutzungslimit deines KI-Kontos ist erreicht. Versuche es später noch einmal.',
+      invalid_ai_structure: 'Die Antwort der KI hatte nicht das erwartete Format.',
+      out_of_source_value: 'Die KI hat Text geliefert, der so nicht im Lebenslauf steht. Er wurde verworfen.',
+    } as Record<string, string>)[code] ?? 'Der KI-Lauf ist fehlgeschlagen.';
   }
 
   cvAiProgressValue(run = this.cvAiRun): number {
@@ -4406,6 +4454,31 @@ export class App implements OnInit, OnDestroy {
     this.mutateCvFacts([{ factId: fact.id, action: decision }], decision === 'confirm'
       ? 'Der einzelne Fakt wurde ausdrücklich bestätigt, ist aber noch nicht in das Kandidatenprofil übernommen.'
       : 'Der einzelne Fakt wurde verworfen und wird nicht übernommen.');
+  }
+
+  decideCvFacts(facts: CvFact[], decision: 'confirm' | 'reject'): void {
+    const operations = facts
+      .filter((fact) => !this.cvFactDraftDirty(fact))
+      .map((fact) => ({ factId: fact.id, action: decision }));
+    if (!operations.length) return;
+    this.mutateCvFacts(operations, decision === 'confirm'
+      ? `${operations.length} Angaben wurden bestätigt, sind aber noch nicht in das Kandidatenprofil übernommen.`
+      : `${operations.length} Angaben wurden verworfen und werden nicht übernommen.`);
+  }
+
+  /** Says in plain words why the adoption is still locked. */
+  cvAdoptionBlocker(): string {
+    const pending = (this.cvImport?.facts ?? []).filter((fact) => fact.decision === 'pending');
+    if (!pending.length) return this.cvFactCount('confirmed') ? '' : 'Bestätige mindestens eine Angabe, um fortzufahren.';
+    const counts = new Map<string, number>();
+    for (const fact of pending) {
+      const label = this.cvFactCategoryLabel(fact.category);
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+    const parts = [...counts].map(([label, count]) => `${label}: ${count}`).join(', ');
+    const hidden = !this.revealSensitiveIdentity && pending.some((fact) => cvFactIsSensitive(fact));
+    return `Noch gesperrt: ${pending.length} Angaben sind offen (${parts}). Entscheide sie oben mit „Bestätigen“, „Alles richtig“ oder „Nicht verwenden“.`
+      + (hidden ? ' Name und Kontaktdaten sind verdeckt; blende sie dafür zuerst ein.' : '');
   }
 
   adoptCvFacts(): void {

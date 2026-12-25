@@ -1,5 +1,8 @@
+import { readdir, readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
+import { defaultConfig } from '../config/defaults.js';
 import type { AppConfig } from '../domain/models.js';
+import { parseJobSearchMcpLaunch } from '../services/job-search-mcp-launch.mjs';
 import { assertTrustedHostMcpLaunch, buildTrustedHostMcpEnvironment, inspectTrustedHostMcpRuntime, normalizeMcpJob } from './mcp-job-source.js';
 
 const native: AppConfig['mcp'] = {
@@ -9,6 +12,15 @@ const native: AppConfig['mcp'] = {
 };
 
 describe('job-search MCP process boundary', () => {
+  it('uses only portal ids in the default search profile that the upstream service knows', async () => {
+    const catalog = await readFile(new URL('../../../integrations/job-search-mcp/src/job_search_mcp/infrastructure/portal_config.py', import.meta.url), 'utf8');
+    const profiles = new URL('../../../integrations/job-search-mcp/src/job_search_mcp/resources/profiles/portals/', import.meta.url);
+    const known = (await Promise.all((await readdir(profiles)).map((name) => readFile(new URL(name, profiles), 'utf8')))).join('\n');
+    for (const id of defaultConfig.searchProfile.sourceIds.filter((item) => item !== 'linkedin-profile')) {
+      expect(catalog.includes(`"${id}"`) || known.includes(`portal_id: ${id}`), id).toBe(true);
+    }
+  });
+
   it('preserves the published nested source reference instead of inventing provenance', () => {
     const job = normalizeMcpJob({
       id: 'synthetic-1', titel: 'Synthetic Engineer', unternehmen: 'Example Invalid GmbH',
@@ -161,5 +173,51 @@ describe('job-search MCP process boundary', () => {
     });
     expect(status.state).toBe('invalid');
     expect(status.note).toContain('state_dir_outside_private_runtime');
+  });
+
+  describe('native Linux runtime', () => {
+    const projectRoot = '/repo';
+    const command = '/repo/integrations/job-search-mcp/.venv/bin/job-search-mcp';
+    const linux: AppConfig['mcp'] = {
+      mode: 'stdio', executionIsolation: 'trusted-host', runtimeTarget: 'linux', command, args: [],
+      env: { ALLOW_EXTERNAL_PORTALS: '0', JOB_MCP_STATE_DIR: '/repo/.local-data/mcp-state' }
+    };
+    const inspect = (settings: AppConfig['mcp'], realpaths: Record<string, string> = {}) =>
+      inspectTrustedHostMcpRuntime(settings, projectRoot, {
+        projectRoot, realpath: async (path) => realpaths[path] ?? path, access: async () => undefined
+      });
+
+    it('accepts the integration-owned executable', async () => {
+      expect(await inspect(linux)).toMatchObject({ state: 'ready_to_connect', runtimeTarget: 'linux', launchValidated: true });
+    });
+
+    it('accepts a project that is itself reached through a link', async () => {
+      const moved = Object.fromEntries(['', '/integrations/job-search-mcp', '/integrations/job-search-mcp/.venv',
+        '/integrations/job-search-mcp/.venv/bin/job-search-mcp', '/.local-data/mcp-state']
+        .map((path) => [`/repo${path}`, `/data/repo${path}`]));
+      expect(await inspect(linux, moved)).toMatchObject({ state: 'ready_to_connect' });
+    });
+
+    it.each([
+      ['executable', command, 'outside_allowed_venv'],
+      ['venv', '/repo/integrations/job-search-mcp/.venv', 'linux_venv_realpath_invalid'],
+      ['state directory', '/repo/.local-data/mcp-state', 'state_dir_realpath_invalid']
+    ])('rejects a %s linked to another place', async (_name, path, code) => {
+      const status = await inspect(linux, { [path]: '/outside/job-search-mcp' });
+      expect(status.state).toBe('invalid');
+      expect(status.note).toContain(code);
+    });
+
+    it('rejects a foreign state directory, arguments, wrappers and extra variables', async () => {
+      expect((await inspect({ ...linux, env: { ...linux.env, JOB_MCP_STATE_DIR: '/home/other' } })).note).toContain('outside_private_runtime');
+      expect(() => assertTrustedHostMcpLaunch({ ...linux, args: ['--extra'] })).toThrow('linux_launch_invalid');
+      expect(() => assertTrustedHostMcpLaunch({ ...linux, command: '/bin/bash' })).toThrow('linux_launch_invalid');
+      expect(() => assertTrustedHostMcpLaunch({ ...linux, command: '/usr/bin/bwrap' })).toThrow('sandbox_wrapper_forbidden');
+      expect(() => parseJobSearchMcpLaunch({
+        contractVersion: '1.0', executionIsolation: 'trusted-host', runtimeTarget: 'linux', distribution: 'Ubuntu',
+        command, args: [], env: linux.env
+      })).toThrow('linux_launch_invalid');
+      expect(() => assertTrustedHostMcpLaunch({ ...linux, env: { ...linux.env, ROOT_APP_SECRET: 'x' } })).toThrow('environment_key_forbidden');
+    });
   });
 });

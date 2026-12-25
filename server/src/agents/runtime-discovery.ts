@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
-import { access, realpath, stat } from 'node:fs/promises';
+import { access, mkdtemp, realpath, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { constants } from 'node:fs';
-import { isAbsolute, posix, resolve, win32 } from 'node:path';
+import { isAbsolute, join, posix, resolve, win32 } from 'node:path';
 import type { AgentProviderInstallation, RuntimeTarget } from '../ports/agent-runner.js';
 import { buildMinimalLocalChildEnvironment } from '../services/process-environment.js';
 import { CODEX_CONFORMED_VERSION_PATTERN } from './codex-offline-policy.js';
@@ -40,6 +41,14 @@ const PROBE_TIMEOUT_MS = 45_000;
 
 export class SpawnDiscoveryCommandExecutor implements DiscoveryCommandExecutor {
   async run(executable: string, args: readonly string[], timeoutMs = 5_000, env?: NodeJS.ProcessEnv): Promise<DiscoveryCommandResult> {
+    // Bun based CLIs (OpenCode) unpack a 4.5 MB library into the temp directory on every start and leave
+    // it there. A directory per probe, removed afterwards, keeps repeated probes from filling /tmp.
+    const temporary = await mkdtemp(join(tmpdir(), 'provider-probe-')).catch(() => undefined);
+    try { return await this.probe(executable, args, timeoutMs, { ...(temporary ? { TMPDIR: temporary } : {}), ...env }); }
+    finally { if (temporary) await rm(temporary, { recursive: true, force: true }).catch(() => undefined); }
+  }
+
+  private async probe(executable: string, args: readonly string[], timeoutMs: number, env: NodeJS.ProcessEnv): Promise<DiscoveryCommandResult> {
     return new Promise((resolveResult) => {
       const child = spawn(executable, [...args], {
         shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],

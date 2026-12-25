@@ -75,6 +75,12 @@ Ubuntu/WSL2-Runtime; native Windows-Ausführung muss bewusst gewählt werden:
 npm.cmd run setup:integrations
 ```
 
+Liegt das Projekt direkt unter Linux (auch innerhalb von WSL), stattdessen:
+
+```bash
+npm run setup:integrations:linux
+```
+
 Das Setup schreibt den erkannten, lokalen Startvertrag nach
 `.local-data/job-search-mcp-launch.json`; die API übernimmt daraus nur validierte `command`-,
 `args`-, `env`-, `runtimeTarget`- und gegebenenfalls `distribution`-Werte sowie die feste Grenze

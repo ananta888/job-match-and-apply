@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import type { Subscription } from 'rxjs';
 import { ApiService } from './api.service';
 import type { AgentProviderInstallation, ApplicationCase, ApplicationTopic, CandidateClaim, JobPosting } from './models';
-import { evidenceOptions, groupTopics, questionFor, type TopicGroup, type TopicPlan } from './application-topics';
+import { evidenceOptions, groupTopics, openQuestions, questionFor, type TopicGroup, type TopicPlan } from './application-topics';
 
 function topicFailure(code: unknown, status: number): string {
   switch (code) {
@@ -46,7 +46,7 @@ export class ApplicationTopicsComponent implements OnChanges, OnDestroy {
   grouping = false;
   groupError = '';
   private aiRequest?: Subscription;
-  private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
 
   get grouped() { return this.topics.length > 5 || !!this.plan.grouping; }
 
@@ -55,30 +55,35 @@ export class ApplicationTopicsComponent implements OnChanges, OnDestroy {
       && this.installation.authStatus !== 'unauthenticated';
   }
 
-  answer(group: TopicGroup, panel: HTMLDetailsElement) {
-    const topic = group.members.find(item => item.requirement_id === group.question?.id);
-    if (!topic) return;
+  showAll = false;
+  get questions() { return openQuestions(this.topics, this.plan); }
+
+  answer(topic: ApplicationTopic) {
     this.plan.choose(topic, 'add');
     this.view.detectChanges();
-    panel.querySelector<HTMLTextAreaElement>('[data-answer="' + topic.requirement_id + '"]')?.focus();
+    const field = this.host.nativeElement.querySelector<HTMLTextAreaElement>('[data-answer="' + topic.requirement_id + '"]');
+    const panel = field?.closest('details');
+    if (panel) panel.open = true;
+    field?.focus();
   }
 
   summary(group: TopicGroup): string {
-    let confirmed = 0, partial = 0, changed = 0;
+    let confirmed = 0, partial = 0, linked = 0, changed = 0;
     for (const topic of group.members) {
       const id = topic.requirement_id;
       if (this.plan.answerLabel(id) || (this.plan.choices.has(id) && !this.plan.answers.has(id))) changed++;
+      else if (this.suggestion(topic)) linked++;
       else if (topic.classification === 'direct_match') confirmed++;
       else if (topic.classification !== 'gap') partial++;
     }
-    const gaps = group.members.length - confirmed - partial - changed;
-    return [confirmed && confirmed + ' belegt', partial && partial + ' teilweise', changed && changed + ' angepasst',
+    const gaps = group.members.length - confirmed - partial - changed - linked;
+    return [confirmed && confirmed + ' belegt', partial && partial + ' teilweise', linked && linked + ' per KI zugeordnet', changed && changed + ' angepasst',
       gaps && gaps + ' ohne Angabe weggelassen'].filter(Boolean).join(' · ');
   }
 
   suggestion(topic: ApplicationTopic) {
-    const id = this.plan.grouping?.links[topic.requirement_id];
-    return id && this.plan.personal ? this.claims.find(c => c.id === id && c.allowedOutputs.includes(this.documentType)
+    const id = this.plan.automaticLinks.get(topic.requirement_id);
+    return id ? this.claims.find(c => c.id === id && c.allowedOutputs.includes(this.documentType)
       && c.category !== 'profile' && (c.status === 'user_confirmed' || (c.status === 'verified' && c.evidenceRefs.length))) : undefined;
   }
 
@@ -105,7 +110,7 @@ export class ApplicationTopicsComponent implements OnChanges, OnDestroy {
   }
 
   private autoGroup() {
-    if (this.ready && this.automatic && !this.loading && !this.plan.grouping && this.topics.length > 5 && !this.groupError) {
+    if (this.ready && this.automatic && !this.loading && !this.plan.grouping && this.topics.length > 0 && !this.groupError) {
       this.groupWithAi(false);
     }
   }
@@ -120,10 +125,18 @@ export class ApplicationTopicsComponent implements OnChanges, OnDestroy {
     this.aiRequest = this.api.groupTopics(this.job, this.documentType, {
       providerId: this.providerId, runtimeTarget, wslDistribution: distribution,
       ...(version && executable ? { installation: { version, executable } } : {})
-    }).subscribe({
+    }, this.plan.context()).subscribe({
       next: result => {
         if (selected !== this.providerKey) { this.grouping = false; this.view.markForCheck(); return; }
+        this.showAll = false;
         this.plan.grouping = result;
+        this.plan.automaticLinks.clear();
+        for (const topic of this.topics) {
+          const id = result.links[topic.requirement_id];
+          if (!id || topic.classification === 'direct_match') continue;
+          this.plan.automaticLinks.set(topic.requirement_id, id);
+          if (!this.suggestion(topic)) this.plan.automaticLinks.delete(topic.requirement_id);
+        }
         this.groups = groupTopics(this.topics, result);
         this.grouping = false;
         this.view.markForCheck();
@@ -158,7 +171,11 @@ export class ApplicationTopicsComponent implements OnChanges, OnDestroy {
     this.aiRequest?.unsubscribe();
     this.groupError = '';
     this.grouping = false;
-    if (refresh) this.plan.grouping = undefined;
+    this.showAll = false;
+    if (refresh) {
+      this.plan.grouping = undefined;
+      this.plan.automaticLinks.clear();
+    }
     this.loading = true;
     this.failed = false;
     this.topics = [];
@@ -174,7 +191,7 @@ export class ApplicationTopicsComponent implements OnChanges, OnDestroy {
           }
         }
         this.loading = false;
-        this.autoGroup();
+        if (!refresh) this.autoGroup();
         this.view.markForCheck();
       },
       error: () => {

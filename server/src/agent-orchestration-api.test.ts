@@ -40,6 +40,8 @@ it('reports a CLI authentication failure without returning private process outpu
 
 it('groups topics with the selected tool-free provider and only returns eligible reference IDs', async () => {
   const output = {
+    questions: [{item:0,text:'Was hast du geliefert?'},{item:0,text:'Doppelte Frage?'},{item:99,text:'Unbekannt?'}],
+    labels: [{item: 1, text:'Betrieb von Anlagen'}, {item: 0, text:'<img>'}],
     groups: [{ title: 'Auslieferung und Betrieb', items: [0, 1], question: { item: 1, text: 'Welche Anlagen hast du betrieben?' } }],
     links: [{ item: 1, claim: 0 }, { item: 0, claim: 9000 }]
   };
@@ -50,7 +52,19 @@ it('groups topics with the selected tool-free provider and only returns eligible
   const job = { id: 'group', sourceId: 'demo', title: 'Techniker', company: 'Test', location: 'Halle', workModel: 'onsite',
     employmentType: 'full_time', skills: ['Lieferung', 'Betrieb'], description: '' };
   const reply = await request(app).post('/api/applications/topic-groups')
-    .send({ providerId: 'fake', runtimeTarget, job, documentType: 'cover_letter' }).expect(200);
+    .send({ providerId: 'fake', runtimeTarget, job: {...job,description:'Stelle mit Schichtdienst'}, documentType: 'cover_letter',
+      context: {previous: { groups:[{title:'Technische Praxis',ids:['req-2-betrieb'],
+        question:{id:'req-2-betrieb',text:'Welche Maschinen?'}}],links:{'req-2-betrieb':'claim-role'} },
+        corrections:[{id:'req-1-lieferung',choice:'partial',statement:'Vertretung im Versand'}],
+        feedback:'Auch die Werkstatt berücksichtigen.'} }).expect(200);
+  const task = provider.requests[0]!.task;
+  expect(task).toContain('Stelle mit Schichtdienst');
+  expect(task).toContain('Welche Maschinen?');
+  expect(task).toContain('Vertretung im Versand');
+  expect(task).toContain('Auch die Werkstatt berücksichtigen.');
+  expect(task).toContain('"links":[{"item":1,"claim":0}]');
+  expect(reply.body.labels).toEqual({ 'req-2-betrieb': 'Betrieb von Anlagen' });
+  expect(reply.body.questions).toEqual([{id:'req-1-lieferung', text:'Was hast du geliefert?'}]);
   expect(reply.body.groups[0].ids).toEqual(['req-1-lieferung', 'req-2-betrieb']);
   expect(reply.body.links).toEqual({ 'req-2-betrieb': 'claim-role' });
   expect(provider.requests[0]?.task).not.toContain('100,000 users');
@@ -319,7 +333,7 @@ describe('public agent orchestration API', { timeout: 20_000 }, () => {
     expect(authorTask).toContain('<input reference="candidate_evidence">');
     expect(styleTask).toContain('<input reference="style_profile">');
     expect(finalizerTask).toContain('<input reference="candidate_evidence">');
-    expect(finalizerTask).toContain('must not be visible in the HTML');
+    expect(finalizerTask).toContain('must not be visible in the document');
     const finalArtifactId = completed.body.nodes.find((node: { nodeId: string }) => node.nodeId === 'finalizer').artifacts[0].artifactId;
     expect(await value.dependencies.artifacts.get(finalArtifactId)).toMatchObject({
       kind: 'application-final-html', mediaType: 'text/html; charset=utf-8', lifecycle: 'proposed',
@@ -495,6 +509,7 @@ describe('public agent orchestration API', { timeout: 20_000 }, () => {
     expect(finalizerNode.artifacts).toContainEqual(expect.objectContaining({ outputRef: 'finalizer_questions' }));
     const firstFinalizer = provider.requests.find((request) => /Node: finalizer;/.test(request.task));
     expect(String(firstFinalizer?.task)).toContain('Guided cover-letter questions');
+    expect(firstFinalizer?.task).not.toContain('Return only the finished document');
 
     const answered = await request(value.app)
       .post(`/api/agent-orchestrations/${asked.body.id}/nodes/finalizer/retry`)

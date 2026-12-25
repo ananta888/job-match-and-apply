@@ -1,4 +1,5 @@
 import { Parser } from 'htmlparser2';
+import { caseSchema, parseDocumentContent } from './application-document-content.js';
 
 const MAX_PACKAGE_FIELD_LENGTH = 200_000;
 const HASH = /^[a-f0-9]{64}$/;
@@ -27,6 +28,7 @@ export interface ApplicationPipelineHtmlContext {
 }
 
 export interface ApplicationFinalHtmlContext {
+  restore?: (text: string) => string;
   identityMode: 'real' | 'incognito';
 }
 
@@ -120,6 +122,7 @@ export function normalizeApplicationFinalHtml(input: string, context: Applicatio
       if (!VOID_TAGS.has(safeName)) openTags.push(safeName);
     },
     ontext(text) {
+      if (context.restore && context.identityMode === 'real' && (inTitle || inBody)) text = context.restore(text);
       if (inTitle) title += text;
       if (!inBody || blockedDepth > 0) return;
       if (closedSpanBoundary && text && !/^\s/u.test(text) && /^[\p{L}\p{N}]/u.test(text)) {
@@ -149,6 +152,36 @@ export function normalizeApplicationFinalHtml(input: string, context: Applicatio
   parser.end(source);
   if (parseFailure || !visibleText.trim()) throw new Error('application_final_html_content_invalid');
 
+  return wrapDocument(title, body, context);
+}
+
+export function renderApplicationContent(input: string, context: ApplicationFinalHtmlContext, application: unknown): string {
+  if (!/^\s*(?:```(?:json)?\s*)?\{/i.test(input)) return normalizeApplicationFinalHtml(input, context);
+  const content = parseDocumentContent(input);
+  const data = caseSchema.safeParse(application).data;
+  const person = data?.identity;
+  if (person && person.mode !== context.identityMode) throw new Error('application_identity_mismatch');
+  const real = context.identityMode === 'real';
+  const restore = (text: string) => real && context.restore ? context.restore(text) : text;
+  const field = (text: string) => escapeHtml(restore(text)).replace(/\r?\n/g, '<br>');
+  const body: string[] = [];
+  if (real && person && data?.documentType !== 'email') {
+    const contact = [person.location, person.email, person.phone, person.linkedin].filter(Boolean).map(escapeHtml).join(' · ');
+    body.push(`<header class="sender"><strong>${escapeHtml(person.fullName)}</strong><div>${contact}</div></header>`);
+  }
+  body.push(`<h1>${field(content.title)}</h1>`);
+  for (const section of content.sections) {
+    body.push('<section>');
+    if (section.heading) body.push(`<h2>${field(section.heading)}</h2>`);
+    for (const p of section.paragraphs) body.push(`<p>${field(p)}</p>`);
+    if (section.bullets.length) body.push('<ul>', ...section.bullets.map(item => `<li>${field(item)}</li>`), '</ul>');
+    body.push('</section>');
+  }
+  if (real && person?.fullName && data?.documentType !== 'cv') body.push(`<footer>${escapeHtml(person.fullName)}</footer>`);
+  return wrapDocument(restore(content.title), body, context);
+}
+
+function wrapDocument(title: string, body: string[], context: ApplicationFinalHtmlContext): string {
   const safeTitle = title.trim().slice(0, 160) || 'Finale Bewerbungsfassung';
   const previewNote = context.identityMode === 'incognito'
     ? '<div class="preview-note">Inkognito-Vorschau – nicht als echte Bewerbung verwenden.</div>'
@@ -164,6 +197,7 @@ export function normalizeApplicationFinalHtml(input: string, context: Applicatio
   <style>
     :root{color-scheme:light;font-family:Arial,Helvetica,sans-serif;color:#17213a;background:#eef1f6}
     *{box-sizing:border-box}body{margin:0;padding:24px}.document-shell{max-width:900px;margin:auto;background:#fff;border:1px solid #dfe3ea;border-radius:14px;box-shadow:0 14px 40px #17213a16;overflow:hidden}
+    .sender{margin-bottom:26px;padding-bottom:15px;border-bottom:2px solid #6855e7;font-size:13px;line-height:1.6;overflow-wrap:anywhere}.sender strong{font-size:20px}.agent-document h1,.agent-document h2{break-after:avoid}.agent-document p,.agent-document li{orphans:3;widows:3}
     .agent-document{padding:34px 38px 42px}.agent-document h1{margin:0 0 24px;font-size:30px;line-height:1.15}.agent-document h2{margin:28px 0 10px;padding-bottom:6px;border-bottom:2px solid #6855e7;font-size:18px}.agent-document h3,.agent-document article>.content-header{margin:20px 0 8px;font-size:15px;font-weight:700}.agent-document article>.content-header span{margin-right:.35em}.agent-document p,.agent-document li,.agent-document dd,.agent-document dt,.agent-document td,.agent-document th{font-size:14px;line-height:1.65}.agent-document ul,.agent-document ol{padding-left:24px}.agent-document li+li{margin-top:6px}.agent-document pre,.agent-document code{border-radius:4px;background:#f1f3f7;font-family:Consolas,monospace}.agent-document code{padding:2px 5px;font-size:.92em}.agent-document pre{padding:12px;white-space:pre-wrap}.agent-document table{width:100%;border-collapse:collapse}.agent-document th,.agent-document td{padding:8px;border:1px solid #dfe3ea;text-align:left}
     .preview-note{padding:9px 16px;border-top:1px solid #e6e9ef;background:#fafbfc;color:#667085;font-size:10px;text-align:center}
     @media(max-width:600px){body{padding:0}.document-shell{border:0;border-radius:0}.agent-document{padding:25px 20px}.agent-document h1{font-size:25px}}

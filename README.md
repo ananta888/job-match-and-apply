@@ -129,12 +129,22 @@ ist kein ATS-Score.
 ## Eigene Angaben zur Bewerbung
 
 Ab sechs Einzelpunkten zeigt die Werkstatt zuerst aufklappbare Themenbereiche.
-**Mit KI abgleichen** sendet die Anforderungen und freigegebene Profilaussagen an
-den angezeigten Anbieter. Die KI schlägt passende Belege vor und stellt höchstens
-drei Rückfragen. Mit **Beleg zuordnen** kannst du eine Zuordnung übernehmen.
-Nicht zugeordnete Punkte bleiben aufklappbar. Ohne KI funktioniert die lokale Einteilung.
-Auf Wunsch kannst du den Abgleich für lange Anzeigen im Browser für diesen Anbieter
-automatisch einschalten und am selben Schalter wieder ausschalten.
+**Mit KI abgleichen** übergibt die Anzeige, die für das Dokument freigegebenen
+Profilaussagen und deine Korrekturen an den gewählten Anbieter. Das Modell sieht,
+welche Aussagen zur selben Station gehören. Es liefert kurze Bezeichnungen,
+Themenbereiche, Belegverweise und Rückfragen als strukturierte Daten.
+Dafür ist kein eigener Embedding-Dienst nötig. Die Werkstatt zeigt die Zahl der
+offenen Fragen und die drei wichtigsten zuerst. Über **Alle … Fragen anzeigen**
+kannst du den Rest ohne neuen KI-Aufruf aufklappen. **Antwort ergänzen** öffnet
+das zugehörige Thema und setzt den Cursor ins Eingabefeld.
+
+Die App zeigt zu KI-Zuordnungen die Originalaussage an. Standardmäßig darf nur
+diese Aussage verwendet werden. Mit **Beleg ändern** oder **Weglassen** hast du
+Vorrang. **Erneut mit KI abgleichen** berücksichtigt in derselben Werkstatt auch
+die vorherigen Gruppen, Fragen und Zuordnungen. Ergänze bei Bedarf einen Hinweis
+im Feld „Was soll die KI noch einmal prüfen?“. Bei einem Fehler bleibt das bisherige
+Ergebnis erhalten. **Lokal neu prüfen** verwirft die KI-Gruppierung. Der automatische
+Abgleich lässt sich im Browser für den angezeigten Anbieter ein- und ausschalten.
 
 In der Bewerbungswerkstatt kannst du jedes Thema auf Standard lassen. Für eine abweichende
 Bezeichnung wählst du **Steht anders im Lebenslauf** und suchst eine für das Dokument
@@ -158,7 +168,10 @@ Auftragstexten und Folgeantworten herausfiltern, auch für Claude. Die Auswahl
 gilt nach dem Speichern. Der Filter nutzt gespeicherte Identitäten, beim
 CV-Import erkannte Felder und Textmuster. Weitere Schreibweisen, Firmennamen
 oder Adressen unter **Weitere Angaben** zeilenweise ergänzen. Diese Liste liegt
-im lokalen KI-Profil. Der Filter garantiert keine vollständige Anonymisierung
+im lokalen KI-Profil. In der Bewerbungskette stehen für ausgeblendete Begriffe
+eindeutige Platzhalter. Die lokale Dokumentvorlage setzt sie im echten Dokument
+wieder ein und ergänzt den Absender aus der Identität des Falls. Bei Inkognito
+werden keine echten Angaben zurückgesetzt. Der Filter garantiert keine vollständige Anonymisierung
 und umfasst keine Dateien oder Werkzeugantworten.
 
 ## Bewerbungsantworten per IMAP
@@ -283,7 +296,9 @@ Die Seite **Agenten** enthält den vollständigen lokalen Bedienpfad: Providerdi
 Run-Erstellung, Queue, Live-/Replay-Timeline, Rückfragen, Freigaben, Abbruch und redigierten Export.
 Sie steuert außerdem die versionierten Multi-Agent-Workflows und zeigt deren Rollen und Budgets.
 `evidence-application-package@1.2.0` läuft nach einem Start vollständig bis zum fünften Agenten und
-blendet dessen hashgebundenes `final_html` automatisch als sandboxed HTML-Seite ein. Dafür sind
+erwartet von ihm Titel, Abschnitte, Absätze und Listen als JSON. Die App erzeugt daraus
+lokal mit einer gemeinsamen HTML- und CSS-Vorlage das Dokument `final_html` und zeigt
+es in einer isolierten Vorschau an. Für diese Vorschau sind
 weder JSON-Ansicht noch Review, Adoption oder Fallfreigabe nötig. Eine spätere externe Verwendung,
 ein Export oder Versand bleibt davon getrennt. `fake` ist der konto- und netzwerkfreie
 Referenzprovider. Reale CLIs werden ausschließlich dann freigeschaltet, wenn Binary, exakte

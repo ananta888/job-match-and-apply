@@ -91,7 +91,7 @@ export function applicationDocumentCriteria(
     ] : []),
     ...(styleReview ? ['Review communication quality: opening, two or three concrete examples, contribution to the role, natural voice and one-page length. Flag repeated CV bullets, generic praise and unsupported motivation. Every paragraph should contribute useful information.'] : []),
     ...(role === 'finalizer' ? [
-      'Resolve the actual reviews and polish the letter while preserving exact record binding. Keep claim annotations in the upstream draft only; omit them from the final HTML. Keep it concise and ready for the shared HTML letter layout.',
+      'Resolve the actual reviews and polish the letter while preserving exact record binding. Keep claim annotations in the upstream draft only; omit them from the final letter. Keep it concise.',
       'Return a proposal only. Approval, used-state, export and submission are separate server gates.',
     ] : []),
     ...review,
@@ -113,7 +113,7 @@ export function applicationDocumentCriteria(
     ] : []),
     ...(styleReview ? ['Review communication quality: clear opening, concrete supported examples, appropriate email length and tone. Flag repeated CV content, generic praise and unsupported motivation.'] : []),
     ...(role === 'finalizer' ? [
-      'Resolve the actual reviews and polish the email while preserving internal claim annotations. Keep it ready for the shared HTML layout.',
+      'Resolve the actual reviews and polish the email while leaving claim annotations in the upstream artifacts only.',
       'Return a proposal only. Approval, used-state, export and submission are separate server gates.',
     ] : []),
     ...review,

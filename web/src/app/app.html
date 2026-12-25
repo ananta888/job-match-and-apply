@@ -96,10 +96,10 @@
             <label class="check"><input type="checkbox" [(ngModel)]="aiPrivacy.address">Adresse und Ort</label>
             <label class="check"><input type="checkbox" [(ngModel)]="aiPrivacy.contact">E-Mail, Telefon und Profil-Links</label>
           </fieldset>
-          <label>Weitere Angaben <small>Eine pro Zeile, zum Beispiel dein Arbeitgeber</small>
+          <label>Weitere Angaben ausblenden <small>Ein vertraulicher Begriff pro Zeile, etwa ein Firmen- oder Projektname</small>
             <textarea rows="2" maxlength="2000" [(ngModel)]="aiPrivacy.extra" [disabled]="aiSetupBusy"></textarea>
           </label>
-          <p>Der Filter gilt für Auftragstexte und Antworten an alle KI-Anbieter. Er nutzt Profilwerte und erkannte Angaben. Ergänze fehlende Namen, Schreibweisen und Adressen oben.</p>
+          <p>Ergänze auch abweichende Schreibweisen. In Lebenslauf und Anschreiben setzt die App die ausgeblendeten Angaben lokal wieder ein. Im Inkognito-Modus bleiben sie verborgen.</p>
           <button class="primary" type="button" [disabled]="aiSetupBusy" (click)="saveAiSetup()">{{ aiSetupBusy ? 'Speichert …' : 'KI-Einstellungen speichern' }}</button>
         } @else if (!agentConfigProfileError) { <p>KI-Einstellungen werden geladen …</p> }
         @if (aiSetupError || agentConfigProfileError) { <p class="warning-box" role="alert">{{ aiSetupError || agentConfigProfileError }} <ng-container *ngTemplateOutlet="diagnosticLink" /></p> }

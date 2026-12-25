@@ -1,4 +1,4 @@
-import type { ApplicationTopic, ApplicationTopicGroups, CandidateClaim, TopicAnswer } from './models';
+import type { ApplicationTopic, ApplicationTopicGroups, CandidateClaim, TopicAnswer, TopicContext } from './models';
 
 export function questionFor(topic: ApplicationTopic, partial: boolean): string {
   const subject = [topic.competency, topic.qualification].join(' ');
@@ -26,7 +26,6 @@ export function evidenceOptions(claims: CandidateClaim[], documentType: string, 
 export interface TopicGroup {
   title: string;
   members: ApplicationTopic[];
-  question?: { id: string; text: string };
 }
 
 function localCategory(topic: ApplicationTopic) {
@@ -53,7 +52,7 @@ export function groupTopics(topics: ApplicationTopic[], suggestions?: Applicatio
         members.push(topic);
         remaining.delete(id);
       }
-      if (members.length) groups.push({ title: group.title, members, question: group.question });
+      if (members.length) groups.push({ title: group.title, members });
     }
     if (remaining.size) groups.push({ title: 'Weitere Angaben der Anzeige', members: [...remaining.values()] });
     return groups;
@@ -78,17 +77,23 @@ export function groupTopics(topics: ApplicationTopic[], suggestions?: Applicatio
       categories.set('Im Profil belegt', supported);
     }
   }
-  let questions = 0;
-  for (const [title, members] of categories) {
-    const open = members.filter(item => item.priority !== 'optional' && item.classification !== 'direct_match');
-    const target = open.find(item => item.priority === 'must_have') ?? open[0];
-    const question = target && questions++ < 3 ? {
-      id: target.requirement_id,
-      text: target.competency.length <= 45 ? 'Was bringst du für „' + target.competency + '“ mit?' : questionFor(target, false)
-    } : undefined;
-    groups.push({ title, members, question });
-  }
+  for (const [title, members] of categories) groups.push({ title, members });
   return groups;
+}
+
+export function openQuestions(topics: ApplicationTopic[], plan: TopicPlan) {
+  const byId = new Map(topics.map(topic => [topic.requirement_id, topic]));
+  const suggested = plan.grouping;
+  const questions = suggested
+    ? suggested.questions ?? suggested.groups.flatMap(group => group.question ? [group.question] : [])
+    : topics.map(topic => ({ id: topic.requirement_id, text: questionFor(topic, topic.classification === 'partial_match') }));
+  const priorities = { must_have: 0, important: 1, optional: 2 };
+  return questions.flatMap(question => {
+    const topic = byId.get(question.id);
+    if (!topic || topic.classification === 'direct_match' || plan.automaticLinks.has(question.id)
+        || plan.choices.has(question.id)) return [];
+    return [{ ...question, topic, label: suggested?.labels?.[question.id] || topic.competency }];
+  }).sort((a,b) => priorities[a.topic.priority] - priorities[b.topic.priority]);
 }
 
 const instructions = {
@@ -107,19 +112,39 @@ export class TopicPlan {
   readonly choices = new Map<string, Exclude<TopicChoice, 'auto'>>();
   personal = true;
   grouping?: ApplicationTopicGroups;
+  feedback = '';
+  readonly automaticLinks = new Map<string, string>();
+
+  context(): TopicContext {
+    return {
+      previous: this.grouping,
+      corrections: [...this.choices].map(([id, choice]) => {
+        const answer = this.answers.get(id);
+        return {id, choice, ...(answer?.mode === 'link' ? {claimId:answer.claimId} : {statement:answer?.statement})};
+      }),
+      feedback: this.feedback.trim() || undefined,
+    };
+  }
   clarifications = false;
   readonly answers = new Map<string, TopicAnswer>();
 
   restore(answers: TopicAnswer[]) {
     for (const answer of answers) {
+      if (answer.mode === 'link' && answer.origin === 'ai') {
+        this.automaticLinks.set(answer.requirementId, answer.claimId);
+        continue;
+      }
       this.choices.set(answer.requirementId, answer.mode);
       this.answers.set(answer.requirementId, structuredClone(answer));
     }
   }
 
   get submitted(): TopicAnswer[] {
-    return [...this.answers.values()].filter(answer => answer.mode === 'link' ? answer.claimId : answer.statement.trim())
+    const manual = [...this.answers.values()].filter(answer => answer.mode === 'link' ? answer.claimId : answer.statement.trim())
       .map(answer => answer.mode === 'link' ? answer : { ...answer, statement: answer.statement.trim() });
+    const automatic = [...this.automaticLinks].flatMap(([requirementId, claimId]): TopicAnswer[] =>
+      this.choices.has(requirementId) ? [] : [{requirementId, mode:'link', claimId, origin:'ai'}]);
+    return [...manual, ...automatic.slice(0, Math.max(0, 100 - manual.length))];
   }
 
   answerLabel(id: string): string {
@@ -134,6 +159,7 @@ export class TopicPlan {
     this.choices.clear();
     this.answers.clear();
     this.clarifications = false;
+    this.feedback = '';
   }
 
   choose(topic: ApplicationTopic, choice: TopicChoice): void {

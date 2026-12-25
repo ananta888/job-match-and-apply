@@ -1,5 +1,5 @@
 import { testJobSearch } from './services/technical-diagnostics.js';
-import { runPrivateAnalysis, topicRequest, topicErrorCode } from './services/application-topic-groups.js';
+import { runPrivateAnalysis, topicRequest, topicErrorCode, topicContextSchema } from './services/application-topic-groups.js';
 import { maskPrompt } from './agents/prompt-privacy.js';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
@@ -1832,9 +1832,17 @@ export function createApp(
       });
     }
     let claimIds: string[] = [];
+    let documentPrivacy;
     if (payload.workflowId === 'evidence-application-package') {
       const profile = await new LocalCandidateProfileAdapter(configuration.assistant).withCaseProfile(application,
           scoped => new LocalCandidateProfileAdapter(scoped).summary());
+      const rules = orchestrationProvider.profile?.privacy;
+      if (rules) {
+        const contact = z.record(z.string(), z.unknown()).safeParse(profile.profile.contact);
+        const facts = Object.entries({ full_name: profile.profile.full_name, location: profile.profile.location,
+          ...(contact.success ? contact.data : {}) }).flatMap(([field, value]) => typeof value === 'string' ? [{ field, value }] : []);
+        documentPrivacy = { key: randomBytes(32).toString('hex'), rules, facts };
+      }
       claimIds = profile.claims.filter((claim) => application
         && claim.allowedOutputs.includes(application.documentType)
         && (claim.status === 'user_confirmed' || (claim.status === 'verified' && claim.evidenceRefs.length > 0)))
@@ -1872,7 +1880,7 @@ export function createApp(
       ownerId: 'local-user', prompt: payload.prompt,
       correlationId: response.locals.correlationId,
       ...(payload.clarifications === true ? { clarifications: true } : {}),
-      scope, claimIds, confirmations: [],
+      scope, claimIds, confirmations: [], documentPrivacy,
     });
     response.setHeader('cache-control', 'no-store');
     response.status(202).json(orchestration);
@@ -3461,7 +3469,7 @@ export function createApp(
       expectedRevision: z.number().int().nonnegative(),
       answers: z.array(z.union([
         z.object({ requirementId, mode: z.enum(['add', 'partial']), statement: z.string().trim().min(1).max(500) }).strict(),
-        z.object({ requirementId, mode: z.literal('link'), claimId: z.string().min(1).max(200) }).strict()
+        z.object({ requirementId, mode: z.literal('link'), claimId: z.string().min(1).max(200), origin: z.literal('ai').optional() }).strict()
       ])).max(100)
     }).strict().parse(request.body);
     const current = await workspace.getApplicationCase(id);
@@ -4226,7 +4234,8 @@ export function createApp(
         skills: z.array(z.string().max(500)).max(500), sourceId: z.string(), company: z.string(), location: z.string(),
         workModel: z.enum(['remote', 'hybrid', 'onsite', 'unknown']),
         employmentType: z.enum(['full_time', 'part_time', 'contract', 'freelance', 'internship', 'unknown']) }),
-      documentType: z.enum(['cv', 'email', 'cover_letter'])
+      documentType: z.enum(['cv', 'email', 'cover_letter']),
+      context: topicContextSchema.optional(),
     }).strict().parse(request.body);
     const cancelled = new AbortController();
     response.once('close', () => cancelled.abort());
@@ -4243,7 +4252,7 @@ export function createApp(
     const facts = Object.entries({ full_name: summary.profile.full_name, location: summary.profile.location,
       ...(contact.success ? contact.data : {}) }).flatMap(([field, value]) => typeof value === 'string' ? [{ field, value }] : []);
     try {
-      const prepared = topicRequest(analysis.matchMatrix.matches, evidence);
+      const prepared = topicRequest(analysis.matchMatrix.matches, evidence, payload.job, payload.context);
       const { text } = await runPrivateAnalysis(agentApi, {
         provider: payload.providerId, runtimeTarget: payload.runtimeTarget, wslDistribution: payload.wslDistribution,
         workspaceRoot: await prepareCvAiWorkspace(applicationPipeline.workRoot, agentApi.workspaceRoot),

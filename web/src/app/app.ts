@@ -3141,9 +3141,9 @@ export class App implements OnInit, OnDestroy {
       ? ` Verwende den serverseitig gebundenen Lebenslauf (Fall ${application.sourceCv.caseId}, Revision ${application.sourceCv.revisionId}, SHA-256 ${application.sourceCv.sha256}).`
       : '';
     const promptByType: Record<ApplicationCase['documentType'], string> = {
-      cv: `Erstelle einen belegbasierten ATS-sicheren Lebenslauf für den ausgewählten Bewerbungsfall ${application.id}. Verwende ausschließlich bestätigte CandidateProfile-Claims und die serverseitig gespeicherten Stilvorgaben. Der fünfte Agent liefert die direkt sichtbare finale HTML-Fassung.`,
-      cover_letter: `Erstelle ein belegbasiertes, ATS-taugliches Anschreiben für den ausgewählten Bewerbungsfall ${application.id}. Baue es logisch auf dem Lebenslauf des Falls auf: gleiche belegte Stationen, konsistente Zeitangaben und keine neuen Fakten.${binding} Der fünfte Agent liefert die direkt sichtbare finale HTML-Fassung.`,
-      email: `Erstelle eine kurze, belegbasierte Bewerbungs-E-Mail für den ausgewählten Bewerbungsfall ${application.id}, konsistent mit dem Lebenslauf des Falls.${binding} Der fünfte Agent liefert die direkt sichtbare finale HTML-Fassung.`
+      cv: `Erstelle einen belegbasierten ATS-sicheren Lebenslauf für den ausgewählten Bewerbungsfall ${application.id}. Verwende ausschließlich bestätigte CandidateProfile-Claims und die serverseitig gespeicherten Stilvorgaben. Liefere nur den Inhalt. Layout und Absender setzt die App lokal ein.`,
+      cover_letter: `Erstelle ein belegbasiertes, ATS-taugliches Anschreiben für den ausgewählten Bewerbungsfall ${application.id}. Baue es logisch auf dem Lebenslauf des Falls auf: gleiche belegte Stationen, konsistente Zeitangaben und keine neuen Fakten.${binding} Liefere nur den Inhalt. Layout und Absender setzt die App lokal ein.`,
+      email: `Erstelle eine kurze, belegbasierte Bewerbungs-E-Mail für den ausgewählten Bewerbungsfall ${application.id}, konsistent mit dem Lebenslauf des Falls.${binding} Liefere nur den Inhalt. Layout und Absender setzt die App lokal ein.`
     };
     this.agentOrchestrationError = '';
     const topics = this.caseTopicPlan(application);
@@ -5469,7 +5469,7 @@ export class App implements OnInit, OnDestroy {
     this.cvError = ''; this.agentOrchestrationError = '';
     this.agentOrchestrationForm = {
       workflowId: workflow.id, providerId,
-      prompt: `Erstelle einen belegbasierten ATS-sicheren Lebenslauf für den ausgewählten Bewerbungsfall ${application.id}. Verwende ausschließlich bestätigte CandidateProfile-Claims und die serverseitig gespeicherten Stilvorgaben. Der fünfte Agent liefert die direkt sichtbare finale HTML-Fassung.`,
+      prompt: `Erstelle einen belegbasierten ATS-sicheren Lebenslauf für den ausgewählten Bewerbungsfall ${application.id}. Verwende ausschließlich bestätigte CandidateProfile-Claims und die serverseitig gespeicherten Stilvorgaben. Liefere nur den Inhalt. Layout und Absender setzt die App lokal ein.`,
       runtimeTarget: this.agentOrchestrationForm.runtimeTarget,
       ...(this.agentOrchestrationForm.runtimeTarget === 'wsl' && this.agentOrchestrationForm.wslDistribution
         ? { wslDistribution: this.agentOrchestrationForm.wslDistribution } : {}),

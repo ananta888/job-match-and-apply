@@ -79,6 +79,41 @@ const employerResponseProposal = JSON.stringify({
   },
 });
 
+it('sends masked text to all five roles and renders structured content with the local sender', async () => {
+  const root = await temporaryRoot();
+  const identity = {mode:'real',fullName:'Alex Muster',email:'alex@example.org',location:'Ulm',phone:'',linkedin:''};
+  const calls: string[] = [];
+  class ContentProvider extends FakeAgentProvider {
+    override start(context: ProviderRunContext): Promise<AgentRunHandle> {
+      calls.push(JSON.stringify(context.request));
+      const token = /Arbeit bei (\[\[P_[a-f0-9]+\]\])/.exec(context.request.task)?.[1];
+      const text = context.request.metadata?.nodeRole === 'finalizer'
+        ? JSON.stringify({title:'Lebenslauf',sections:[{heading:'Praxis',paragraphs:['Arbeit bei ' + token]}]})
+        : 'Nachweis für Arbeit bei ' + token;
+      return new FakeAgentProvider({steps:[{kind:'agent_message_completed', data:{text}}]}).start(context);
+    }
+  }
+  const center = new AgentControlCenter(new MemoryAgentRunStore(), [new ContentProvider()],
+    {maxParallel:2, maxParallelPerProvider:2, allowedWorkspaceRoots:[root]});
+  const artifacts = new AgentArtifactStore(join(root, 'artifacts'));
+  const service = new ApplicationAgentOrchestrationService(center, artifacts, new MemoryApplicationOrchestrationStore(),
+    gateAuthority, {resolve: async args => args.reference === 'application_case'
+      ? {content:JSON.stringify({documentType:'cv', identity})} : inputResolver.resolve(args)},
+    {runPersistenceProtection:'ephemeral', pollIntervalMs:2});
+  const created = await service.create({...applicationInput(root), prompt:'Arbeit bei Musterfirma',
+    documentPrivacy:{ key:'local-test-key', rules:{name:true,address:true,contact:true,extra:'Musterfirma'}, facts:[] }});
+  const done = await waitForStatus(service, created.id);
+  expect(done.status).toBe('succeeded');
+  expect(calls).toHaveLength(5);
+  expect(calls.join('')).not.toMatch(/Alex Muster|Musterfirma|alex@example|local-test-key|retryInput/);
+  const ref = done.artifactRefs.find(item => item.outputRef === 'final_html')!;
+  const html = (await artifacts.read(ref.artifactId)).content.toString('utf8');
+  expect(html).toContain('Alex Muster');
+  expect(html).toContain('Arbeit bei Musterfirma');
+  expect(html).not.toContain('[[P_');
+  await center.dispose();
+});
+
 const nextActionsProposal = JSON.stringify({
   schemaVersion: 1,
   companyKey: 'example-ag',
@@ -278,12 +313,12 @@ describe('ApplicationAgentOrchestrationService', () => {
     expect(finalizer?.request.task).toContain('Evidence-backed synthetic content');
     expect(finalizer?.request.task).toContain('Combine the available reviews');
     expect(finalizer?.request.task).toContain('Document: CV');
-    expect(finalizer?.request.task).toContain('<body data-result="final-agent-html">');
+    expect(finalizer?.request.metadata?.outputRefs).toEqual(['document_content']);
     expect(finalizer?.request.metadata?.maxOutputTokens).toBe(50_000);
     expect(finalizer?.request.task).not.toContain('preserve supported content and evidence annotations');
     expect(finalizer?.request.task).toContain('Closed output contract (mandatory)');
-    expect(finalizer?.request.task).toContain('Return exactly one complete HTML5 document');
-    expect(finalizer?.request.task).not.toContain('Return exactly one JSON object');
+    expect(finalizer?.request.task).toContain('no HTML, CSS');
+    expect(finalizer?.request.task).toContain('Return exactly one JSON object');
     const finalArtifact = completed.artifactRefs.find((artifact) => artifact.outputRef === 'final_html')!;
     expect(await artifactStore.get(finalArtifact.artifactId)).toMatchObject({
       kind: 'application-final-html', mediaType: 'text/html; charset=utf-8', lifecycle: 'proposed',

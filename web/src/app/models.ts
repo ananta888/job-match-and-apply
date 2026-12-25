@@ -238,6 +238,13 @@ export interface ApplicationTopic {
 export interface ApplicationTopicGroups {
   groups: Array<{ title: string; ids: string[]; question?: { id: string; text: string } }>;
   links: Record<string, string>;
+  labels?: Record<string, string>;
+  questions?: Array<{id: string; text: string}>;
+}
+export interface TopicContext {
+  previous?: ApplicationTopicGroups;
+  corrections: Array<{id: string; choice: string; statement?: string; claimId?: string}>;
+  feedback?: string;
 }
 export interface CandidateMatchAnalysis {
   jobAnalysis: Record<string, unknown>;
@@ -246,7 +253,7 @@ export interface CandidateMatchAnalysis {
 export type ApplicationCaseState = 'selected' | 'analysis' | 'questions' | 'draft' | 'review' | 'approved' | 'exported' | 'dry_run' | 'submitted' | 'closed';
 export type TopicAnswer =
   | { requirementId: string; mode: 'add' | 'partial'; statement: string }
-  | { requirementId: string; mode: 'link'; claimId: string };
+  | { requirementId: string; mode: 'link'; claimId: string; origin?: 'ai' };
 
 export interface ApplicationCase {
   topicAnswers?: TopicAnswer[];

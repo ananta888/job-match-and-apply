@@ -1,3 +1,4 @@
+import { documentText } from './application-document-content.js';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { canonicalJson } from './security-approval.js';
@@ -42,7 +43,7 @@ export function refinementTask(value: FinalizerRefinement): string[] {
       'Use the original evidence and the original reviews as before.',
       ...answersTask(value.answers),
       ...(value.instructions ? ['<change-requests>', value.instructions, '</change-requests>'] : []),
-      ...(value.previousVersion ? ['<previous-version>', value.previousVersion.content, '</previous-version>'] : []),
+      ...(value.previousVersion ? ['<previous-version>', documentText(value.previousVersion.content), '</previous-version>'] : []),
       'Return the complete document in the existing closed output contract. Approval is required afterwards.',
     ];
   }
@@ -53,6 +54,6 @@ export function refinementTask(value: FinalizerRefinement): string[] {
     'Return a complete replacement proposal in the existing closed output contract, never a diff. Approval is required again.',
     'Use identity evidence annotations from the currently bound application_case, including its exact case ID and revision, even when revising an older version.',
     '<change-requests>', value.instructions, '</change-requests>',
-    ...(value.previousVersion ? ['<previous-version>', value.previousVersion.content, '</previous-version>'] : []),
+    ...(value.previousVersion ? ['<previous-version>', documentText(value.previousVersion.content), '</previous-version>'] : []),
   ];
 }

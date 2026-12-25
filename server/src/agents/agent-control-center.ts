@@ -628,10 +628,11 @@ export class AgentControlCenter {
       const domainTools = await this.domainToolFactory?.({ run: structuredClone(run), installation: structuredClone(installation), capabilities: structuredClone(capabilities) });
       if (requiredTools.length && !domainTools) throw new Error('required_root_domain_tools_unavailable');
       if (domainTools) this.activeDomainTools.set(runId, domainTools);
+      const providerRequest = { ...run.request, metadata: { ...run.request.metadata } };
+      delete providerRequest.metadata.retryInput;
+      if (this.filterText) providerRequest.task = await this.filterText(run.request.task, run.request);
       const handle = await provider.start({
-        runId, request: this.filterText
-          ? { ...run.request, task: await this.filterText(run.request.task, run.request) }
-          : run.request, installation,
+        runId, request: providerRequest, installation,
         emit: (draft) => this.emit(runId, draft, 'provider'),
         ...(domainTools ? { domainTools } : {}),
       });

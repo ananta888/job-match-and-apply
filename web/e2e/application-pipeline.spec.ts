@@ -48,16 +48,16 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
       const sql = topics.getByRole('combobox', { name: /SQL/ });
       await expect(sql).toHaveValue('auto');
       await expect(sql.locator('option[value=emphasize]')).toHaveCount(0);
-      await expect(topics.getByRole('checkbox')).not.toBeChecked();
+      await expect(topics.getByRole('checkbox', {name: /Rückfragen zu Ton/})).not.toBeChecked();
       await angular.selectOption('brief');
-      await topics.getByRole('checkbox').check();
+      await topics.getByRole('checkbox', {name: /Rückfragen zu Ton/}).check();
       await topics.getByRole('button', { name: 'Alles auf Standard' }).click();
       await expect(angular).toHaveValue('auto');
-      await expect(topics.getByRole('checkbox')).not.toBeChecked();
+      await expect(topics.getByRole('checkbox', {name: /Rückfragen zu Ton/})).not.toBeChecked();
       if (width === 1440) {
         await angular.selectOption('emphasize');
         await sql.selectOption('question');
-        await topics.getByRole('checkbox').check();
+        await topics.getByRole('checkbox', {name: /Rückfragen zu Ton/}).check();
       }
       await expectAxeClean(page, '[data-testid="application-topics"]');
       await page.getByTestId('application-agent-start').click();
@@ -77,7 +77,7 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
   }
 
   for (const width of [390, 1440]) {
-    test(`keeps long vacancies compact and links only selected AI evidence at ${width}px`, async ({ page, agentApi }) => {
+    test(`keeps long vacancies compact and applies eligible AI links and sends corrections on retry at ${width}px`, async ({ page, agentApi }) => {
       agentApi.seedPipelineCase();
       await page.setViewportSize({ width, height: 1000 });
       const names = ['Abschluss', 'Betrieb', 'Python', 'SQL', 'Kommunikation', 'Sprachen', 'Ausbildung'];
@@ -91,10 +91,15 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
         if (attempts++) return route.fulfill({ status: 502, json: { code: 'openrouter_output_truncated' } });
         return route.fulfill({ json: {
           groups: [
-            { title: 'Ausbildung & Praxis', ids: ['req-0-test', 'req-1-test', 'req-6-test'],
-              question: { id: 'req-1-test', text: 'Welche Systeme betreust du?' } },
+            { title: 'Ausbildung & Praxis', ids: ['req-0-test', 'req-1-test', 'req-6-test'] },
             { title: 'Datenverarbeitung', ids: ['req-2-test', 'req-3-test'] },
             { title: 'Zusammenarbeit', ids: ['req-4-test'] }
+          ],
+          questions: [
+            { id: 'req-1-test', text: 'Welche Systeme betreust du?' },
+            { id: 'req-0-test', text: 'Welchen Abschluss hast du?' },
+            { id: 'req-4-test', text: 'Mit wem stimmst du dich ab?' },
+            { id: 'req-6-test', text: 'Was hast du in der Ausbildung gelernt?' },
           ],
           links: { 'req-3-test': 'fixture-claim' }
         } });
@@ -102,20 +107,36 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
       await openPipelineWorkbench(page);
       const topics = page.getByTestId('application-topics');
       await expect(topics.getByRole('combobox')).toHaveCount(0);
-      if (width === 390) await topics.getByRole('checkbox', { name: /Lange Anzeigen/ }).check();
+      if (width === 390) await topics.getByRole('checkbox', { name: /Anzeigen mit diesem Anbieter/ }).check();
       else await topics.getByRole('button', { name: 'Mit KI abgleichen' }).click();
       await expect(topics.locator('.group')).toHaveCount(4);
       await topics.getByText('Datenverarbeitung').click();
       const sql = topics.getByRole('combobox', { name: /SQL/ });
       await expect(sql).toHaveValue('auto');
-      await topics.getByRole('button', { name: 'Beleg zuordnen' }).click();
+      await expect(sql.locator('option:checked')).toHaveText('Profilbeleg verwenden (Standard)');
+      await sql.selectOption('omit');
+      await expect(topics.getByText('Automatisch zugeordneter Profilbeleg')).toHaveCount(0);
+      await sql.selectOption('auto');
+      await topics.getByRole('button', { name: 'Beleg ändern' }).click();
       await expect(sql).toHaveValue('link');
-      await topics.getByText('Ausbildung & Praxis').click();
-      await expect(topics.locator('.ask').getByText('Welche Systeme betreust du?')).toBeVisible();
-      await topics.getByRole('button', { name: 'Antwort ergänzen' }).click();
-      await expect(topics.locator('textarea')).toBeFocused();
-      await topics.locator('textarea').fill('Ich betreue Produktionssysteme.');
+      await expect(topics.getByText('4 offene Fragen')).toBeVisible();
+      await expect(topics.locator('.ask')).toHaveCount(3);
+      await topics.getByRole('button', { name: 'Alle 4 Fragen anzeigen' }).click();
+      await expect(topics.locator('.ask')).toHaveCount(4);
+      await topics.getByRole('button', { name: 'Nur die drei wichtigsten anzeigen' }).click();
+      await expect(topics.locator('.ask')).toHaveCount(3);
+      await topics.locator('.ask').filter({ hasText: 'Welche Systeme betreust du?' }).getByRole('button', { name: 'Antwort ergänzen' }).click();
+      await expect(topics.locator('textarea[data-answer]')).toBeFocused();
+      await topics.locator('textarea[data-answer]').fill('Ich betreue Produktionssysteme.');
+      await expect(topics.getByText('3 offene Fragen')).toBeVisible();
+      await topics.getByLabel('Was soll die KI noch einmal prüfen?').fill('Berücksichtige meine Projekte.');
+      const repeat = page.waitForRequest('**/api/applications/topic-groups');
       await topics.getByRole('button', { name: 'Erneut mit KI abgleichen' }).click();
+      const context = (await repeat).postDataJSON().context;
+      expect(context.previous.questions[0].text).toBe('Welche Systeme betreust du?');
+      expect(context.previous.links['req-3-test']).toBe('fixture-claim');
+      expect(context.corrections).toContainEqual({ id:'req-1-test', choice:'add', statement:'Ich betreue Produktionssysteme.' });
+      expect(context.feedback).toBe('Berücksichtige meine Projekte.');
       await expect(topics.getByRole('status')).toContainText('Antwort wurde abgeschnitten');
       await expect(topics.getByRole('status')).toContainText('Auswahl bleibt erhalten');
       await expect(sql).toHaveValue('link');

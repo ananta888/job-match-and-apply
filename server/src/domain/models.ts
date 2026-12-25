@@ -189,7 +189,7 @@ export interface ApplicationCaseSourceCv {
 
 export type TopicAnswer =
   | { requirementId: string; mode: 'add' | 'partial'; statement: string }
-  | { requirementId: string; mode: 'link'; claimId: string };
+  | { requirementId: string; mode: 'link'; claimId: string; origin?: 'ai' };
 
 export interface ApplicationCase {
   topicAnswers?: TopicAnswer[];

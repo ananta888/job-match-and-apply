@@ -1,3 +1,5 @@
+import { parseDocumentContent } from './application-document-content.js';
+import { parseFinalizerQuestions } from './finalizer-questions.js';
 import {
   AGENT_CONTRACT_VERSION,
   type AgentCapabilities,
@@ -62,6 +64,12 @@ const EVIDENCE_COMMENT = /<!--\s*evidence:([A-Za-z0-9_.:-]+)\s*-->/gi;
 export function openrouterOutputProblem(text: string, outputRefs: readonly string[]): string | null {
   const trimmed = text.trim();
   if (!trimmed) return 'Die Ausgabe ist leer.';
+  if (outputRefs.includes('document_content')) {
+    try {
+      if (!parseFinalizerQuestions(trimmed)) parseDocumentContent(trimmed);
+      return null;
+    } catch { return 'Liefere nur den Dokumentinhalt als JSON mit title und sections, ohne HTML und CSS.'; }
+  }
   if (outputRefs.includes('final_html')) {
     if (!/^<!doctype html>/i.test(trimmed)) return 'Die Ausgabe ist kein vollständiges HTML5-Dokument.';
     for (const tag of ['<html', '<head', '<title', '<body']) {

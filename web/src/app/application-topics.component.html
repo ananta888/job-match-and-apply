@@ -20,7 +20,7 @@
         <small>{{ plan.personal ? 'Fragen zum Thema und ähnliche Profilbelege zuerst' : 'Offene Fragen und Profilbelege in ursprünglicher Reihenfolge' }}</small>
       </div>
     }
-    @if (grouped) {
+    @if (grouped || (ready && topics.length)) {
       <div class="overview">
         <div>
           <strong>{{ groups.length }} {{ groups.length === 1 ? 'Themenbereich' : 'Themenbereiche' }}</strong>
@@ -30,38 +30,49 @@
           <button type="button" class="action" (click)="groupWithAi()" [disabled]="grouping">
             {{ grouping ? 'KI gleicht ab …' : plan.grouping ? 'Erneut mit KI abgleichen' : 'Mit KI abgleichen' }}
           </button>
-          <small>{{ providerName }} erhält dafür die Anforderungen und freigegebene Profilaussagen.</small>
-          <label class="automatic"><input type="checkbox" [ngModel]="automatic" (ngModelChange)="setAutomatic($event)"> Lange Anzeigen mit diesem Anbieter automatisch abgleichen</label>
+          <small>{{ providerName }} erhält Anzeige, freigegebene Profilangaben und deine Korrekturen. Bei einem neuen Lauf kommt der letzte Abgleich dazu.</small>
+          @if (plan.grouping) {
+            <label class="feedback">Was soll die KI noch einmal prüfen?
+              <textarea rows="2" maxlength="1000" [(ngModel)]="plan.feedback" placeholder="Optional, etwa „Beachte auch meine Projekte und die Lehrtätigkeit.“"></textarea>
+            </label>
+          }
+          <label class="automatic"><input type="checkbox" [ngModel]="automatic" (ngModelChange)="setAutomatic($event)"> Anzeigen mit diesem Anbieter automatisch abgleichen</label>
         } @else {
           <button type="button" class="link" (click)="setup.emit()">KI einrichten</button>
         }
         @if (groupError) { <p role="status">{{ groupError }} <button type="button" class="link" (click)="diagnostics.emit()">Technik &amp; Tests öffnen</button></p> }
       </div>
+    }
+    @if (grouped) {
+      @let pending = questions;
+      @if (pending.length) {
+        <section class="follow-up" aria-label="Offene Rückfragen">
+          <header>
+            <strong>{{ pending.length }} {{ pending.length === 1 ? 'offene Frage' : 'offene Fragen' }}</strong>
+            <small>Optional · Wichtigste zuerst</small>
+          </header>
+          @for (prompt of (showAll ? pending : pending.slice(0, 3)); track prompt.id) {
+            <div class="ask">
+              <div><small>{{ prompt.label }}</small><strong>{{ prompt.text }}</strong></div>
+              <button class="link" type="button" (click)="answer(prompt.topic)">Antwort ergänzen</button>
+            </div>
+          }
+          @if (pending.length > 3) {
+            <button type="button" class="link" [attr.aria-expanded]="showAll" (click)="showAll = !showAll">
+              {{ showAll ? 'Nur die drei wichtigsten anzeigen' : 'Alle ' + pending.length + ' Fragen anzeigen' }}
+            </button>
+          }
+        </section>
+      }
       @for (group of groups; track group.members[0]?.requirement_id) {
-        <details class="group" #panel>
+        <details class="group">
           <summary>
             <div class="title">
               <strong>{{ group.title }}</strong>
               <small>{{ summary(group) }}</small>
-              @if (group.question; as prompt) {
-                @if (!plan.choices.has(prompt.id)) { <p class="question-preview">{{ prompt.text }}</p> }
-              }
             </div>
             <span aria-hidden="true">⌄</span>
           </summary>
-          @if (group.question; as prompt) {
-            @if (!plan.choices.has(prompt.id)) {
-              <div class="ask">
-                <strong>{{ prompt.text }}</strong>
-                @for (topic of group.members; track topic.requirement_id) {
-                  @if (topic.requirement_id === prompt.id) {
-                    <p>{{ topic.competency }}</p>
-                    <button class="link" type="button" (click)="answer(group, panel)">Antwort ergänzen</button>
-                  }
-                }
-              </div>
-            }
-          }
           <ng-container *ngTemplateOutlet="rows; context: { $implicit: group.members }" />
         </details>
       }
@@ -73,12 +84,14 @@
       @for (topic of items; track topic.requirement_id) {
         <li>
           <div class="topic">
-            <strong>{{ topic.competency }}</strong>
+            <strong>{{ plan.grouping?.labels?.[topic.requirement_id] || topic.competency }}</strong>
             @if (topic.qualification) { <span class="qualifier"> · {{ topic.qualification }}</span> }
             @if (topic.priority === 'optional') { <small>Optional</small> }
             <div class="context">
               @if (plan.answerLabel(topic.requirement_id); as label) {
                 <span class="match">{{ label }}</span>
+              } @else if (suggestion(topic) && !plan.choices.has(topic.requirement_id)) {
+                <span class="partial">KI-Zuordnung · nur belegte Aussage</span>
               } @else { @switch (topic.classification) {
                 @case ('direct_match') { <span class="match">Belegt</span> }
                 @case ('gap') { <span class="gap">Kein Beleg</span> }
@@ -99,7 +112,11 @@
           </div>
           <select [attr.aria-label]="'Wie behandeln wir ' + topic.competency + '?'"
               [ngModel]="plan.choices.get(topic.requirement_id) ?? 'auto'" (ngModelChange)="plan.choose(topic, $event)">
-              @if (topic.classification === 'gap') {
+              @if (suggestion(topic)) {
+                <option value="auto">Profilbeleg verwenden (Standard)</option>
+                <option value="omit">Weglassen</option>
+                @if (documentType !== 'cv' && topic.classification === 'gap') { <option value="question">Als Frage an die Firma</option> }
+              } @else if (topic.classification === 'gap') {
                 <option value="auto">Weglassen (Standard)</option>
                 @if (documentType !== 'cv') { <option value="question">Als Frage an die Firma</option> }
               } @else {
@@ -115,9 +132,9 @@
           @if (!plan.choices.has(topic.requirement_id)) {
             @if (suggestion(topic); as claim) {
               <div class="answer">
-                <strong>Vorschlag aus deinem Profil</strong>
+                <strong>Automatisch zugeordneter Profilbeleg</strong>
                 <p>{{ claim.statement }}</p>
-                <button type="button" class="link" (click)="link(topic, claim.id)">Beleg zuordnen</button>
+                <button type="button" class="link" (click)="link(topic, claim.id)">Beleg ändern</button>
               </div>
             }
           }
@@ -155,6 +172,6 @@
       <label><input type="checkbox" [(ngModel)]="plan.clarifications"> Rückfragen zu Ton und Schwerpunkt zulassen</label>
     }
     <button class="link" type="button" (click)="openProfile.emit()">Profil ergänzen</button>
-    @if (!failed) { <button class="link" type="button" [disabled]="loading" (click)="load(true)">Neu abgleichen</button> }
+    @if (!failed) { <button class="link" type="button" [disabled]="loading" (click)="load(true)">Lokal neu prüfen</button> }
   </footer>
 </section>

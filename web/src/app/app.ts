@@ -1,3 +1,4 @@
+import { LetterEditorComponent } from './letter-editor.component';
 import { answerTones, type AnswerTone } from './models';
 import { DocumentVersionsComponent, type DocumentVersion } from './document-versions.component';
 import type { DocumentRevisionRequest } from './models';
@@ -93,7 +94,7 @@ function emptyMailAccount() {
 
 @Component({
   selector: 'app-root',
-  imports: [CommonModule, FormsModule, AgentProgressComponent, FinalizerAnswersComponent, DocumentVersionsComponent, CvFactsEditorComponent, OverviewHomeComponent, ApplicationTopicsComponent, SearchProfileComponent, TechnicalDiagnosticsComponent],
+  imports: [CommonModule, FormsModule, AgentProgressComponent, LetterEditorComponent, FinalizerAnswersComponent, DocumentVersionsComponent, CvFactsEditorComponent, OverviewHomeComponent, ApplicationTopicsComponent, SearchProfileComponent, TechnicalDiagnosticsComponent],
   templateUrl: './app.html',
   styleUrl: './app.scss'
 })
@@ -3255,6 +3256,23 @@ export class App implements OnInit, OnDestroy {
     return candidate ? { caseId: candidate.caseId, revisionId: candidate.revisionId, sha256: candidate.sha256 } : undefined;
   }
 
+  editableLetter(run:AgentOrchestrationRecord) {
+    if (run.scope.identityMode !== 'real' || this.agentOrchestrationResultArtifact(run)?.outputRef !== 'final_html') return undefined;
+    return this.applicationCases.find(item => item.id === run.scope.applicationCaseId && item.documentType === 'cover_letter'
+      && item.identityId === this.config?.activeIdentityId && item.identityMode === 'real');
+  }
+
+  openLetterVersion(id:string) {
+    const run = this.agentOrchestrations.find(item=>item.id===id) ?? (this.selectedAgentOrchestration?.id===id ? this.selectedAgentOrchestration : undefined);
+    const application = run && this.editableLetter(run);
+    if (!application) return;
+    if (this.section !== 'applications') this.select('applications');
+    this.selectApplicationCase(application);
+    this.applicationAgentOrchestrationId = id;
+    this.refreshView();
+    setTimeout(()=>document.getElementById('letter-workspace')?.scrollIntoView({block:'start'}),0);
+  }
+
   documentVersions(application: ApplicationCase): DocumentVersion[] {
     if (application.documentType === 'email') return [];
     const cases = new Set(this.applicationCases.filter(item => item.job.id === application.job.id
@@ -3265,7 +3283,7 @@ export class App implements OnInit, OnDestroy {
         || run.scope.identityMode !== application.identityMode || run.scope.jobId !== application.job.id) return [];
       const artifact = this.agentOrchestrationResultArtifact(run);
       const url = artifact && this.agentOrchestrationResultUrl(run);
-      return url ? [{ id:run.id, sha256:artifact.sha256, createdAt:run.createdAt, provider:run.runConfig?.model || this.cvAiProviderLabel(run.providerId), url }] : [];
+      return url ? [{ id:run.id, canEditLetter:!!this.editableLetter(run), sha256:artifact.sha256, createdAt:run.createdAt, provider:run.runConfig?.model || this.cvAiProviderLabel(run.providerId), url }] : [];
     }).sort((a,b) => b.createdAt.localeCompare(a.createdAt));
   }
 

@@ -1,3 +1,4 @@
+import type { LetterDraft, LetterRewrite, LetterTarget } from './models';
 import type { LearningData } from './profile-learning';
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
@@ -409,6 +410,19 @@ export class ApiService {
   documentPrompt(id: string, sha256: string) {
     return this.http.get<{prompt: string; sources?: {slot:string; id:string}[]}>(
       '/api/agent-orchestrations/' + encodeURIComponent(id) + '/result-prompt', {params: {sha256}});
+  }
+  private letterPath(id:string) { return '/api/agent-orchestrations/'+encodeURIComponent(id)+'/letter'; }
+  letter(id:string,sha256:string) {
+    return this.http.get<LetterDraft>(this.letterPath(id),{params:{sha256}});
+  }
+  letterUrl(id:string,sha256:string,revision:number) {
+    return this.letterPath(id)+'.html?sha256='+encodeURIComponent(sha256)+'&revision='+revision;
+  }
+  rewriteLetter(id:string,request:LetterRewrite,trace:string) {
+    return this.http.post<{text:string;analysisId:string}>(this.letterPath(id)+'/rewrite',request,{headers:{'X-Analysis-Id':trace}});
+  }
+  saveLetter(id:string,request:LetterTarget & {text:string|null}) {
+    return this.http.put<LetterDraft>(this.letterPath(id),request);
   }
   agentOrchestrationResultHtmlUrl(orchestrationId: string, sha256: string): string {
     return `/api/agent-orchestrations/${encodeURIComponent(orchestrationId)}/result.html?sha256=${encodeURIComponent(sha256)}`;

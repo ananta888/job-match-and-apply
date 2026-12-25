@@ -1178,7 +1178,7 @@
                   <app-document-versions [versions]="versions" [documentName]="applicationDocumentLabel(item.documentType)"
                     [job]="item.job.title + ' · ' + item.job.company" [provider]="cvAiProviderLabel(agentOrchestrationForm.providerId)"
                     [busy]="agentOrchestrationBusy" [blocked]="applicationAgentStartUnavailableReason()"
-                    (revise)="startApplicationAgentOrchestration($event)" />
+                    (revise)="startApplicationAgentOrchestration($event)" (editLetter)="openLetterVersion($event)" />
                 }
               }
                 <section class="cv-agent-progress" data-testid="application-agent-chain" aria-labelledby="application-agent-heading">
@@ -1222,7 +1222,18 @@
                       </section>
                     }
                     @if (agentOrchestrationResultUrl(orchestration); as resultUrl) {
+                      @let letter = agentOrchestrationResultArtifact(orchestration);
+                      @if (application.documentType === 'cover_letter' && application.identityMode === 'real'
+                        && application.identityId === config?.activeIdentityId && letter?.outputRef === 'final_html') {
+                        @defer (on immediate) {
+                          <section class="agent-final-html" aria-label="Anschreiben bearbeiten" id="letter-workspace">
+                            <app-letter-editor [runId]="orchestration.id" [sha256]="letter!.sha256" [original]="resultUrl"
+                              [provider]="orchestrationProviderLabel(orchestration)" [tone]="answerTone" (diagnostics)="select('diagnostics')" />
+                          </section>
+                        } @placeholder { <p role="status">Anschreiben wird geöffnet …</p> }
+                      } @else {
                       <section class="agent-final-html" aria-labelledby="application-agent-html-heading"><div><span class="kicker">FÜNFTER AGENT · FERTIG</span><h4 id="application-agent-html-heading">Finale HTML-Version</h4></div><iframe data-testid="application-agent-html-result" [src]="resultUrl" sandbox title="Finale HTML-Version des Bewerbungsdokuments"></iframe></section>
+                      }
                     } @else if (orchestration.status === 'running' || orchestration.status === 'queued') { <p role="status">Die Agenten arbeiten. Sobald der Finalizer abgeschlossen ist, erscheint die HTML-Seite hier automatisch.</p> }
                   }
                 </section>
@@ -1689,6 +1700,9 @@
                   @if (agentOrchestrationResultUrl(orchestration); as resultUrl) {
                     <section class="agent-final-html" aria-labelledby="agent-final-html-heading">
                       <div><span class="kicker">FINALER AGENT · HTML</span><h4 id="agent-final-html-heading">Fertige HTML-Version</h4><p>Alle fünf Agenten sind abgeschlossen. Die finale Fassung wird automatisch und ohne zusätzliche Freigabe angezeigt.</p></div>
+                      @if (editableLetter(orchestration)) {
+                        <button class="secondary compact" (click)="openLetterVersion(orchestration.id)">Abschnitte bearbeiten</button>
+                      }
                       <iframe data-testid="agent-orchestration-html-result" [src]="resultUrl" sandbox title="Finale HTML-Version des fünften Agenten"></iframe>
                     </section>
                   } @else if (orchestration.workflowId === 'evidence-application-package' && ['queued', 'running'].includes(orchestration.status)) {

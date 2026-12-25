@@ -180,6 +180,27 @@ Obergrenze. Ohne Messwerte, bei abgeschalteter Automatik und beim Wiederholen
 eines abgelaufenen Schritts gelten die ursprünglichen Limits. Die Messwerte stammen
 aus den gespeicherten Bewerbungsfällen und bleiben beim Löschen des Lernverlaufs erhalten.
 
+## Einen Abschnitt des Anschreibens ändern
+
+Öffne unter **Bewerbung** ein fertiges Anschreiben mit deinem persönlichen Profil.
+Klicke auf den Text oder auf **Bearbeiten**. Ein eigener Wunsch ist optional.
+**Umformulieren** erhält die Aussage, **Neu schreiben** gibt dem Block einen
+neuen Aufbau. Ein Stilbutton wie **Kreativ** oder **Kurz und direkt** startet
+sofort einen Vorschlag. **Selbst ändern** funktioniert ohne KI.
+
+Nur das Abschlussmodell der ursprünglichen Fassung wird aufgerufen, mit
+abgeschaltetem Denkmodus, soweit der Anbieter das unterstützt. Es erhält den
+Block, kurze Auszüge der Nachbarblöcke, Stelle und Firma, bis zu fünf passende
+Belege sowie deinen Wunsch und gegebenenfalls den gerade bearbeiteten Vorschlag.
+Absender und Layout werden lokal eingesetzt.
+
+Mit **Abschnitt übernehmen** speicherst du die Arbeitsfassung lokal verschlüsselt.
+**Layout** zeigt das Ergebnis, **HTML speichern** lädt die Arbeitsfassung herunter.
+Über **Original** und **Rückgängig** kannst du vergleichen und zurückgehen.
+Die ursprünglichen Prüfungen gelten für das Original. Beim Löschen des zugehörigen
+Abschlusslaufs wird auch seine Arbeitsfassung entfernt. Ältere Fassungen erreichst
+du über den Versionsvergleich und **Abschnitte von A bearbeiten**.
+
 ## Eigene Angaben zur Bewerbung
 
 Den **KI-Antwortstil** wählst du vor dem Abgleich in der Jobsuche, in **Meine Jobs**

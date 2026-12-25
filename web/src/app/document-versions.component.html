@@ -22,6 +22,9 @@
               </select>
             </div>
             <iframe sandbox [src]="source.url" [title]="documentName + ' · Fassung ' + slot"></iframe>
+            @if (source.canEditLetter) {
+              <button type="button" class="edit-letter" (click)="comparison.close(); editLetter.emit(source.id)">Abschnitte von {{ slot }} bearbeiten</button>
+            }
             <details><summary>Prompt anzeigen</summary><pre tabindex="0">{{ prompts()[source.id] || 'Auftrag wird geladen …' }}</pre></details>
           </section>
         }

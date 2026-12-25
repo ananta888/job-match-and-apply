@@ -12,6 +12,7 @@ export interface DocumentVersion {
   createdAt: string;
   provider: string;
   url: SafeResourceUrl;
+  canEditLetter?: boolean;
 }
 
 @Component({
@@ -28,6 +29,7 @@ export class DocumentVersionsComponent implements OnDestroy {
   @Input() blocked = '';
   @Input() busy = false;
   readonly revise = output<DocumentRevisionRequest>();
+  readonly editLetter = output<string>();
   readonly opened = signal(false);
   readonly prompts = signal<Record<string, string>>({});
   private readonly api = inject(ApiService);

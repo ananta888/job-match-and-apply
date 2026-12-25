@@ -6,7 +6,7 @@ import { ApiService } from './api.service';
 import type { RunSummary } from './models';
 
 const names: Record<string,string> = {
-  'finalizer-answers': 'Antworten zum Abschluss', needs_input: 'Wartet auf Antworten',
+  'letter-block': 'Anschreiben · einzelner Abschnitt', 'finalizer-answers': 'Antworten zum Abschluss', needs_input: 'Wartet auf Antworten',
   'application-topic-groups': 'KI-Abgleich', 'local-matching': 'Lokale Voranalyse', 'job-search': 'Jobsuche',
   'connection-test': 'Modelltest', 'search-test': 'Suchtest', 'cv-ai-structuring': 'Lebenslauf strukturieren',
   'evidence-application-package': 'Bewerbung', 'guided-job-analysis': 'Stellenanalyse', 'agent': 'Agent',

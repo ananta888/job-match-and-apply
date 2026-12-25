@@ -255,6 +255,14 @@ export interface ApplicationTopic {
 
 export const answerTones = ['Sachlich', 'Kreativ', 'Förmlich', 'Lustig', 'Defensiv', 'Selbstbewusst', 'Überheblich', 'Kurz und direkt'] as const;
 export type AnswerTone = typeof answerTones[number];
+export interface LetterDraft {
+  revision:number;
+  blocks:{tag:string;original:string;text:string}[];
+}
+export interface LetterTarget {sha256:string;revision:number;index:number}
+export interface LetterRewrite extends LetterTarget {
+  tone:AnswerTone;mode:'rewrite'|'regenerate';instruction:string;draft?:string;
+}
 export interface ApplicationTopicGroups {
   drafts?: Record<string, string>;
   groups: Array<{ title: string; ids: string[]; question?: { id: string; text: string } }>;

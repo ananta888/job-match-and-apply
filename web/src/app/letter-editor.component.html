@@ -1,0 +1,91 @@
+@if (draft(); as data) {
+  <header>
+    <div><h4>Anschreiben</h4>
+      <span>{{ data.revision ? 'Arbeitsfassung · lokal gespeichert' : 'Wähle einen Textblock zum Bearbeiten' }}</span>
+    </div>
+    <div class="tools" role="group" aria-label="Ansicht des Anschreibens">
+      <button [attr.aria-pressed]="mode==='edit'" (click)="mode='edit'">Abschnitte</button>
+      <button [attr.aria-pressed]="mode==='layout'" (click)="mode='layout'">Layout</button>
+      @if (data.revision) { <button [attr.aria-pressed]="mode==='original'" (click)="mode='original'">Original</button> }
+      <a [href]="download" download="Anschreiben.html">HTML speichern</a>
+    </div>
+  </header>
+  @if (mode==='edit') {
+    <article aria-label="Abschnitte des Anschreibens">
+      @for (block of data.blocks;track $index;let i=$index) {
+        @let edit=edits[i];
+        <div class="block" [class.selected]="active===i">
+          <div class="row">
+            <button type="button" class="passage" [attr.data-tag]="block.tag"
+              [attr.aria-label]="label(block.tag,i)+' bearbeiten, '+block.text" [attr.aria-expanded]="active===i"
+              [disabled]="!!pending()" (click)="select(i)">{{ block.text }}</button>
+            <button type="button" class="trigger" [disabled]="!!pending()" [attr.aria-expanded]="active===i"
+              (click)="select(i)" [attr.aria-label]="label(block.tag,i)+' Optionen'">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 16L16 4a3 3 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg>
+              {{ active===i ? 'Schließen' : edit.suggestion ? 'Vorschlag' : block.text!==block.original ? 'Geändert' : 'Bearbeiten' }}</button>
+          </div>
+          @if (active===i) {
+            <section [attr.aria-label]="label(block.tag,i)+' ändern'">
+              <label>Was soll sich ändern?
+                <textarea rows="2" maxlength="1200" [(ngModel)]="edit.instruction" [disabled]="!!pending()"
+                  (change)="learning.text('instruction',edit.instruction)" placeholder="Optional, z. B. kürzer schreiben und mit einem konkreten Beispiel beginnen"></textarea>
+              </label>
+              <div class="actions">
+                <button class="accent" [disabled]="!!pending()" (click)="generate(i,'rewrite')">Umformulieren</button>
+                <button [disabled]="!!pending()" (click)="generate(i,'regenerate')">Neu schreiben</button>
+                @if (edit.suggestion===undefined) {
+                  <button [disabled]="!!pending()" (click)="edit.suggestion=block.text;edit.typed=false">Selbst ändern</button>
+                }
+              </div>
+              <div class="caption">Direkt in einem anderen Ton umformulieren</div>
+              <div class="tones" role="group" aria-label="Schreibstil">
+                @for (option of tones;track option) {
+                  <button [disabled]="!!pending()" (click)="generate(i,'rewrite',option)" [attr.aria-pressed]="edit.tone===option">{{ option }}</button>
+                }
+              </div>
+              <p>Nur der Abschlussagent von {{ provider }} erhält den Abschnitt, Nachbartexte, passende Belege und deinen Wunsch. Die anderen vier Schritte entfallen.</p>
+              @if (edit.progress;as progress) {
+                <div class="progress">
+                  <app-agent-progress roleName="Abschnitt überarbeiten" [state]="progress.state" [traceKey]="progress.key" [runId]="progress.id" [timeoutMs]="90000" />
+                  @if (pending()==='generating') { <button (click)="cancel(edit)">Abbrechen</button> }
+                </div>
+              }
+              @if (edit.error) {
+                <div class="error" role="alert">{{ edit.error }}
+                  <button (click)="load()">Neu laden</button>
+                  <button (click)="diagnostics.emit()">Technik &amp; Tests öffnen</button>
+                </div>
+              }
+              @if (edit.suggestion!==undefined) {
+                <label class="suggestion">Neuer Text · bitte Angaben prüfen
+                  <textarea rows="5" maxlength="8000" [ngModel]="edit.suggestion" [disabled]="!!pending()"
+                    (ngModelChange)="edit.suggestion=$event;edit.typed=true"></textarea>
+                </label>
+                <div class="actions">
+                  <button class="accent" [disabled]="!!pending() || !edit.suggestion.trim() || edit.suggestion.trim()===block.text"
+                    (click)="save(i,edit.suggestion)">{{ pending()==='saving' ? 'Speichert …' : 'Abschnitt übernehmen' }}</button>
+                  <button [disabled]="!!pending()" (click)="edit.suggestion=undefined;edit.progress=undefined;edit.error=''">Verwerfen</button>
+                </div>
+              }
+              @if (changed()) { <p role="status">{{ changed() }}</p> }
+              @if (edit.previous || block.text!==block.original) {
+                <div class="actions">
+                  @if (edit.previous) { <button [disabled]="!!pending()" (click)="save(i,edit.previous,true)">Rückgängig</button> }
+                  @if (block.text!==block.original && edit.previous!==block.original) {
+                    <button [disabled]="!!pending()" (click)="save(i,null)">Original wiederherstellen</button>
+                  }
+                </div>
+              }
+            </section>
+          }
+        </div>
+      }
+    </article>
+    @if (data.revision) { <p>Die Arbeitsfassung enthält deine Änderungen. Die ursprüngliche Fassung und ihre Prüfungen bleiben separat erhalten.</p> }
+  } @else {
+    <iframe [src]="mode==='original' ? original : layout" sandbox title="Layout des Anschreibens"></iframe>
+  }
+} @else if (error()) {
+  <p role="status">{{ error() }} <button (click)="load()">Erneut laden</button> <button (click)="diagnostics.emit()">Technik &amp; Tests öffnen</button></p>
+  <iframe sandbox [src]="original" title="Ursprüngliches Anschreiben"></iframe>
+} @else { <p role="status">Anschreiben wird geöffnet …</p> }

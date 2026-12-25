@@ -578,6 +578,51 @@ describe('public agent orchestration API', { timeout: 20_000 }, () => {
     expect(JSON.stringify(failedProfile.body)).toContain('orchestration_candidate_profile_changed_since_binding');
   }, 30_000);
 
+  it('rewrites just one letter block with the pinned finalizer and saves separately from the verified original',async()=>{
+    const letter = '<!doctype html><html><body><h1>Bewerbung</h1><p>Erster Absatz.</p><p>Mein Projekt.</p><p>Letzter Absatz.</p></body></html>';
+    const provider = new RoleAwareFakeProvider({
+      evidence:[successScript('Belege')],author:[successScript('Entwurf')],ats:[successScript('ATS')],style:[successScript('Stil')],
+      finalizer:[successScript(letter)],unknown:[successScript('{"text":"Mein Projekt & meine Arbeit."}'),successScript('{"text":"<script>bad</script>"}')]
+    });
+    const {app,workspace} = await apiFixture({real:true,provider,isolated:true});
+    const item = application();
+    await workspace.saveApplicationCase(item);
+    const created = await request(app).post('/api/agent-orchestrations').send({
+      workflowId:'evidence-application-package',providerId:'fake',prompt:'Anschreiben',runtimeTarget,applicationCaseId:item.id
+    }).expect(202);
+    const done = await waitForStatus(app,created.body.id);
+    expect(done.body.status,JSON.stringify(done.body.nodes.map((n:{reason?:string})=>n.reason))).toBe('succeeded');
+    const sha256 = done.body.artifactRefs.find((r:{outputRef:string})=>r.outputRef==='final_html').sha256;
+    const base = '/api/agent-orchestrations/'+created.body.id;
+    const before = (await request(app).get(base+'/result.html').query({sha256}).expect(200)).text;
+    const path = base+'/letter';
+    const initial = await request(app).get(path).query({sha256}).expect(200);
+    expect(initial.body.blocks[2].text).toBe('Mein Projekt.');
+    const data = {sha256,revision:0,index:2};
+    const payload = {...data,mode:'rewrite',tone:'Kreativ',instruction:'Knapp halten '+realIdentity.fullName};
+    await request(app).post(path+'/rewrite').send({...payload,index:50}).expect(409);
+    await request(app).post(path+'/rewrite').send({...payload,sha256:'0'.repeat(64)}).expect(409);
+    const suggestion = await request(app).post(path+'/rewrite').send(payload).expect(200);
+    expect(provider.requests).toHaveLength(6);
+    const last = provider.requests.at(-1)!;
+    expect(last.metadata).toMatchObject({nodeRole:'finalizer',workflowId:'letter-block',providerToolMode:'none'});
+    expect(last.task).toContain('Mein Projekt.');
+    expect(last.task).toContain('Kreativ');
+    expect(last.task).not.toContain(realIdentity.fullName);
+    expect(last.task).not.toContain('<style');
+    expect((await request(app).get(path).query({sha256})).body).toEqual(initial.body);
+    await request(app).post(path+'/rewrite').send({...payload,mode:'regenerate'}).expect(502);
+    const accepted = await request(app).put(path).send({...data,text:suggestion.body.text}).expect(200);
+    expect(accepted.body.revision).toBe(1);
+    await request(app).put(path).send({...data,text:'Veraltet'}).expect(409);
+    await request(app).put(path).send({...data,revision:1,text:'<script>bad</script>'}).expect(400);
+    const after = await request(app).get(path+'.html').query({sha256,revision:1}).expect(200);
+    expect(after.text).toBe(before.replace('Mein Projekt.','Mein Projekt &amp; meine Arbeit.'));
+    expect((await request(app).get(base+'/result.html').query({sha256})).text).toBe(before);
+    await request(app).put(path).send({...data,revision:1,text:null}).expect(200);
+    expect((await request(app).get(path+'.html').query({sha256,revision:2})).text).toBe(before);
+  },30000);
+
   it('asks bounded finalizer questions, resumes with answers and binds the result', async () => {
     const finalHtml = '<!doctype html><html lang="de"><head><title>Anschreiben</title></head><body data-result="final-agent-html"><p>Sicherer Text</p></body></html>';
     const provider = new RoleAwareFakeProvider({

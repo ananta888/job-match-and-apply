@@ -407,6 +407,20 @@ export class ApplicationAgentOrchestrationService {
     this.timeouts = options.timeouts;
   }
 
+  async letterContext(source: ApplicationOrchestrationRecord) {
+    const workflow = APPLICATION_AGENT_WORKFLOWS.find(item => item.id === 'evidence-application-package')!;
+    const {input,sections} = await this.retryContext(source,workflow.plan(source.providerId));
+    const evidence = recordValue(parsedSection(sections,'candidate_evidence'));
+    const allowed = new Set(input.claimIds);
+    const claims = Array.isArray(evidence?.claims) ? evidence.claims : [];
+    const facts = claims.flatMap(item => {
+      const claim = recordValue(item);
+      const [id,category,statement] = Array.isArray(item) ? item : [claim?.id,claim?.category,claim?.statement];
+      return allowed.has(id) && category !== 'profile' && category !== 'contact' && typeof statement === 'string' ? [statement] : [];
+    });
+    return {facts,privacy:input.documentPrivacy,identity:caseSchema.safeParse(parsedSection(sections,'application_case')).data?.identity};
+  }
+
   /** Marks unfinished records orphaned once per service lifetime; no PID/session adoption exists. */
   initialize(): Promise<string[]> {
     return this.initialization ??= this.store.recoverOrphaned(this.now());

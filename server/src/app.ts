@@ -4,7 +4,8 @@ import { profileTimings } from './services/profile-timing.js';
 import { ProfileLearningStore, learningChange } from './services/profile-learning.js';
 import { answerToneSchema } from './agents/finalizer-questions.js';
 import { clarificationDraftRequest, clarificationDraftSchema, answerRequest, answerRewriteSchema, runPrivateAnalysis, topicRequest, topicErrorCode, topicContextSchema } from './services/application-topic-groups.js';
-import { maskPrompt } from './agents/prompt-privacy.js';
+import { maskPrompt, prepareDocumentTask } from './agents/prompt-privacy.js';
+import { LetterDraftStore, blockTask, decodeBlock, letterSave, letterRewrite } from './services/letter-blocks.js';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -1835,7 +1836,82 @@ export function createApp(
     });
     return { html, orchestration };
   };
+  const letterDrafts = new LetterDraftStore(store instanceof MemoryConfigStore ? undefined : resolve(process.cwd(),'..','.local-data'));
+  const loadLetter = async (id:string,digest:string,revision?:number,edit?:z.infer<typeof letterSave>) => {
+    const {html,orchestration:source} = await readDocumentResult(z.string().uuid().parse(id),digest);
+    const application = source.scope.applicationCaseId ? await workspace.getApplicationCase(source.scope.applicationCaseId) : undefined;
+    const config = await store.load();
+    const identity = config.identities.find(item=>item.id===config.activeIdentityId);
+    const final = source.artifactRefs.find(ref=>ref.outputRef==='final_html');
+    if (!final || !application || application.documentType!=='cover_letter' || application.identityMode!=='real'
+      || identity?.mode!=='real' || identity.id!==application.identityId || source.scope.identityMode!=='real'
+      || source.scope.jobId!==application.job.id) {
+      throw Object.assign(new Error('Öffne das Anschreiben mit dem zugehörigen persönlichen Profil.'),{statusCode:409});
+    }
+    const draft = await letterDrafts.access(final.runId,digest,html,revision,edit);
+    return {source,job:application.job,identity,...draft};
+  };
   const resultQuery = z.object({ sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
+  const letterPath = '/api/agent-orchestrations/:orchestrationId/letter';
+  app.get(letterPath,asyncRoute(async (request,response)=>{
+    response.setHeader('cache-control','no-store');
+    const {view} = await loadLetter(String(request.params.orchestrationId),resultQuery.parse(request.query).sha256);
+    response.json(view);
+  }));
+  app.put(letterPath,asyncRoute(async (request,response)=>{
+    response.setHeader('cache-control','no-store');
+    const edit = letterSave.parse(request.body);
+    const {view} = await loadLetter(String(request.params.orchestrationId),edit.sha256,edit.revision,edit);
+    response.json(view);
+  }));
+  app.get(letterPath+'.html',asyncRoute(async (request,response)=>{
+    const query = resultQuery.extend({revision:z.coerce.number().int().nonnegative(),download:z.literal('1').optional()}).parse(request.query);
+    const letter = await loadLetter(String(request.params.orchestrationId),query.sha256,query.revision);
+    response.setHeader('cache-control','no-store');
+    response.setHeader('content-security-policy',"default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; sandbox");
+    response.setHeader('x-content-type-options','nosniff');
+    response.setHeader('x-frame-options','SAMEORIGIN');
+    if (query.download) response.attachment('Anschreiben.html');
+    response.type('html').send(letter.render());
+  }));
+  app.post(letterPath+'/rewrite',asyncRoute(async (request,response)=>{
+    response.setHeader('cache-control','no-store');
+    const edit = letterRewrite.parse(request.body);
+    const cancelled = new AbortController();
+    response.once('close',()=>cancelled.abort());
+    const {view,source,identity,job} = await loadLetter(String(request.params.orchestrationId),edit.sha256,edit.revision);
+    const pin = source.providerInstallation;
+    if (!pin || !source.runConfig) throw Object.assign(new Error('Die ursprüngliche Agentenkonfiguration fehlt.'),{statusCode:409});
+    const runtimeTarget = orchestrationCreateSchema.shape.runtimeTarget.parse(pin.runtimeTarget);
+    const provider = await resolveAnalysisProvider('topics',source.providerId,runtimeTarget,pin.wslDistribution,pin);
+    const context = await orchestrationService.letterContext(source);
+    const current = provider.profile?.privacy ?? {name:true,address:true,contact:true,extra:''};
+    const prior = context.privacy?.rules;
+    const rules = {name:current.name || !!prior?.name,address:current.address || !!prior?.address,
+      contact:current.contact || !!prior?.contact,extra:[current.extra,prior?.extra].filter(Boolean).join('\n')};
+    const privacy = {key:randomBytes(32).toString('hex'),rules,facts:[...(context.privacy?.facts ?? []),
+      ...profilePrivacyFacts({full_name:identity.fullName,location:identity.location,contact:{email:identity.email,phone:identity.phone,linkedin:identity.linkedin}})]};
+    const prepared = prepareDocumentTask(blockTask(view.blocks,edit,job,context.facts),privacy,context.identity ?? identity,false);
+    let analysisId:string|undefined;
+    try {
+      const result = await runPrivateAnalysis(agentApi,{
+        provider:source.providerId,runtimeTarget,wslDistribution:pin.wslDistribution,
+        workspaceRoot:await prepareCvAiWorkspace(applicationPipeline.workRoot,agentApi.workspaceRoot),
+        model:source.runConfig.roleSettings?.finalizer?.model ?? source.runConfig.model,
+        sandbox:'read-only',network:'disabled',approvalMode:'deny',task:prepared.task,
+        limits:{wallTimeMs:Math.min(90000,provider.profile?.budgets.maxRunDurationMs ?? 90000)},
+        metadata:{workflowId:'letter-block',nodeRole:'finalizer',traceKey:request.get('X-Analysis-Id'),
+          ownerId:'local-user',providerToolMode:'none',requiredRootMcpTools:[],expectedProviderVersion:pin.version,
+          expectedProviderExecutable:pin.executable,reasoning:'off',maxOutputTokens:2048}
+      },cancelled.signal);
+      analysisId = result.id;
+      response.json({text:decodeBlock(result.text,prepared.restore),analysisId});
+    } catch (error) {
+      const code = analysisId ? 'invalid_block' : topicErrorCode(error);
+      if (analysisId) runAnalysis.finish(analysisId,'failed',code);
+      response.status(502).json({code,error:'Der Abschnitt bleibt unverändert.'});
+    }
+  }));
   app.get('/api/agent-orchestrations/:orchestrationId/result-prompt', asyncRoute(async (request, response) => {
     response.setHeader('cache-control', 'no-store');
     const { orchestration } = await readDocumentResult(z.string().uuid().parse(request.params.orchestrationId), resultQuery.parse(request.query).sha256);

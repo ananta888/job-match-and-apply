@@ -14,7 +14,8 @@ const names:Record<string,string> = {
   search:'Stellensuche',match:'KI-Abgleich',local:'Lokaler Abgleich',create:'Bewerbung angelegt',finish:'Antworten gesendet',
   compare:'Fassungen kombiniert',revise:'Fassung überarbeitet',confirm:'Angabe bestätigt',reject:'Angabe abgelehnt',
   retry:'Schritt wiederholt',undo:'Formulierung zurückgesetzt',answer:'Abschlussfrage',feedback:'Korrektur zum Abgleich',
-  import:'Lebenslauf importiert',cv_change:'Eigene Lebenslaufangabe',revision:'Änderungswunsch',query:'Suchbegriff',instruction:'Arbeitsauftrag',guided:'Schritt für Schritt',quick:'Direkt',
+  new_block:'Abschnitt neu geschrieben',rewrite_block:'Abschnitt umformuliert',apply_block:'Abschnitt übernommen',
+  letter_block:'Eigener Anschreibentext',import:'Lebenslauf importiert',cv_change:'Eigene Lebenslaufangabe',revision:'Änderungswunsch',query:'Suchbegriff',instruction:'Arbeitsauftrag',guided:'Schritt für Schritt',quick:'Direkt',
   alain:'Alain',klar:'Klar',classic:'Klassisch',evidence:'Belege',author:'Entwurf',ats:'ATS-Prüfung',style:'Stilprüfung',finalizer:'Abschluss'
 };
 

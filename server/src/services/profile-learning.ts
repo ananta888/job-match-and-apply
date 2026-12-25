@@ -26,9 +26,9 @@ const event = z.discriminatedUnion('kind',[
   choice('design',z.enum(['klar','alain','classic'])),choice('workflow',z.enum(['quick','guided'])),
   choice('job',z.enum(['saved','hidden','neutral','applied','excluded'])),
   choice('topic',z.enum(['auto','add','partial','link','omit','brief','emphasize','question','accept','all','reset'])),
-  choice('action',z.enum(['search','match','local','create','finish','compare','revise','import','confirm','reject','retry','undo'])),
+  choice('action',z.enum(['search','match','local','create','finish','compare','revise','import','confirm','reject','retry','undo','rewrite_block','new_block','apply_block'])),
   choice('radius',z.string().regex(/^(?:[0-9]|[1-9][0-9]|1[0-9]{2}|200)$/)),
-  z.object({kind:z.literal('text'),value:z.enum(['topic','answer','feedback','revision','query','instruction','cv_change']),
+  z.object({kind:z.literal('text'),value:z.enum(['topic','answer','feedback','revision','query','instruction','cv_change','letter_block']),
     text:z.string().trim().min(1).max(8192).optional()}).strict()
 ]);
 const settings = z.object({action:z.literal('settings'),changes:preferences.partial()}).strict();

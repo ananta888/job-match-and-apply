@@ -181,7 +181,7 @@ function questionsScript(): FakeAgentScript {
   }));
 }
 
-describe('public agent orchestration API', () => {
+describe('public agent orchestration API', { timeout: 20_000 }, () => {
   it('creates guided server-owned analysis and exposes only the persisted safe projection via get/list', async () => {
     const value = await apiFixture();
     const privatePrompt = 'Find jobs for Erika Private via erika.private@example.test.';

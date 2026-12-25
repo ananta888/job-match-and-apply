@@ -190,7 +190,7 @@ export class McpJobSourceAdapter implements JobSourcePort {
     let liveProbe = false;
     if (capabilities.sources.some(source => source.enabled && source.supportsLogin)) {
       try {
-        const result = await this.call('browser_status', {}, 4_000) as Record<string, unknown>;
+        const result = await this.call('browser_status', {}, 15_000) as Record<string, unknown>;
         const portals = Array.isArray(result.portale) ? result.portale as Record<string, unknown>[] : [];
         statusById = new Map(portals.map((portal) => [String(portal.portal_id), portal]));
         liveProbe = true;

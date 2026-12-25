@@ -190,7 +190,7 @@ describe('job-search MCP process boundary', () => {
     };
     const inspect = (settings: AppConfig['mcp'], realpaths: Record<string, string> = {}) =>
       inspectTrustedHostMcpRuntime(settings, projectRoot, {
-        projectRoot, realpath: async (path) => realpaths[path] ?? path, access: async () => undefined
+        projectRoot, platform: 'linux', realpath: async (path) => realpaths[path] ?? path, access: async () => undefined
       });
 
     it('accepts the integration-owned executable', async () => {

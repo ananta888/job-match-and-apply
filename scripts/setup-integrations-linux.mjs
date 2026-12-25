@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { constants } from 'node:fs';
 import { access, copyFile, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, posix, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 // Debian/Ubuntu ship Python without ensurepip. This pinned wheel lets setup work
@@ -19,9 +19,9 @@ const PIP_WHEEL = {
 export function buildLinuxLaunchContract(projectRoot) {
   return {
     contractVersion: '1.0', executionIsolation: 'trusted-host', runtimeTarget: 'linux',
-    command: join(projectRoot, 'integrations', 'job-search-mcp', '.venv', 'bin', 'job-search-mcp'),
+    command: posix.join(projectRoot, 'integrations', 'job-search-mcp', '.venv', 'bin', 'job-search-mcp'),
     args: [],
-    env: { ALLOW_EXTERNAL_PORTALS: '0', JOB_MCP_STATE_DIR: join(projectRoot, '.local-data', 'mcp-state') }
+    env: { ALLOW_EXTERNAL_PORTALS: '0', JOB_MCP_STATE_DIR: posix.join(projectRoot, '.local-data', 'mcp-state') }
   };
 }
 

@@ -211,7 +211,7 @@ describe('validateWorkspaceRoot', () => {
 });
 
 describe('macOS Claude discovery', () => {
-  it('offers only the project Docker shim, never another claude on PATH', async () => {
+  it.runIf(process.platform !== 'win32')('offers only the project Docker shim, never another claude on PATH', async () => {
     const { mkdtemp, mkdir, writeFile, chmod, rm, realpath } = await import('node:fs/promises');
     const { tmpdir } = await import('node:os');
     const { join } = await import('node:path');

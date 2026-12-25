@@ -252,8 +252,9 @@ describe('provider event mapping', () => {
 });
 
 describe('GenericJsonlAgentAdapter process boundary', () => {
-  it('uses the discovered native Linux executable when no WSL runtimeExecutable exists', async () => {
+  it.runIf(process.platform !== 'win32')('uses the discovered native Linux executable when no WSL runtimeExecutable exists', async () => {
     const root = await mkdtemp(join(tmpdir(), 'native-provider-start-'));
+    await mkdir(join(root, '.git'));
     let launch: ProcessLaunchSpec | undefined;
     const supervisor = { start(spec: ProcessLaunchSpec): SupervisedProcess {
       launch = spec;

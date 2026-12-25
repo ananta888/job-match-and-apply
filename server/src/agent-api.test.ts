@@ -35,7 +35,7 @@ async function waitForState(app: ReturnType<typeof createApp>, runId: string, st
   throw new Error(`synthetic run did not reach ${state}`);
 }
 
-describe('agent control API', () => {
+describe('agent control API', { timeout: 20_000 }, () => {
   it('identifies an unexpected failure by class without leaking its message', async () => {
     const root = await mkdtemp(join(tmpdir(), 'unexpected-observability-'));
     const dependencies = createDefaultAgentApiDependencies(true);

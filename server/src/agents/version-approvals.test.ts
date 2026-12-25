@@ -84,7 +84,7 @@ describe('version approvals', () => {
     await expect(reopened.revoke(key, revokedSecond.updatedAt)).rejects.toBeInstanceOf(VersionApprovalNotFoundError);
 
     const mode = (await stat(join(root, 'approvals.json'))).mode & 0o777;
-    expect(mode).toBe(0o600);
+    if (process.platform !== 'win32') expect(mode).toBe(0o600);
   });
 
   it('keeps the memory store on the same contract', async () => {

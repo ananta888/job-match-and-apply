@@ -26,7 +26,7 @@ test('setup writes loopback-only OpenCode CLI MCP config and preserves existing 
     assert.equal(written.mcp['job-match'].type, 'local');
     assert.equal(written.mcp['job-match'].enabled, true);
     assert.equal(written.mcp['job-match'].environment.JOB_MATCH_API_BASE_URL, 'http://127.0.0.1:3000');
-    assert.ok(written.mcp['job-match'].command[0].endsWith('node'));
+    assert.equal(written.mcp['job-match'].command[0], process.execPath);
     assert.ok(written.mcp['job-match'].command[1].endsWith('cli-job-mcp-bridge.mjs'));
   } finally {
     rmSync(root, { recursive: true, force: true });

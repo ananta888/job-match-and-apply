@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-latest, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
@@ -39,7 +39,7 @@ jobs:
       - name: Identify native host
         run: node -e "console.log(require('node:os').version(), process.platform, process.arch)"
       - run: npm ci
-      - run: npm --prefix server ci
+      - run: npm --prefix server ci --include=optional
       - run: npm --prefix web ci
       - name: Install base without a browser
         id: base

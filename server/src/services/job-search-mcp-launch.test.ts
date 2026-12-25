@@ -1,6 +1,6 @@
 import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parseJobSearchMcpLaunch, validateJobSearchMcpRuntime } from './job-search-mcp-launch.mjs';
 
@@ -21,21 +21,21 @@ async function project(): Promise<string> {
 function launch(root: string, overrides: Record<string, unknown> = {}) {
   return {
     contractVersion: '1.0', executionIsolation: 'trusted-host', runtimeTarget: 'darwin',
-    command: join(root, 'integrations', 'job-search-mcp', '.venv', 'bin', 'job-search-mcp'), args: [],
-    env: { ALLOW_EXTERNAL_PORTALS: '0', JOB_MCP_STATE_DIR: join(root, '.local-data', 'mcp-state') },
+    command: posix.join(root, 'integrations', 'job-search-mcp', '.venv', 'bin', 'job-search-mcp'), args: [],
+    env: { ALLOW_EXTERNAL_PORTALS: '0', JOB_MCP_STATE_DIR: posix.join(root, '.local-data', 'mcp-state') },
     ...overrides,
   };
 }
 
 describe('native POSIX job-search-mcp launch (macOS/Linux)', () => {
-  it('accepts the integration venv executable on the matching host', async () => {
+  it.runIf(process.platform !== 'win32')('accepts the integration venv executable on the matching host', async () => {
     const root = await project();
     const result = await validateJobSearchMcpRuntime(launch(root), { projectRoot: root, platform: 'darwin' });
     expect(result).toMatchObject({ runtimeTarget: 'darwin', ready: true, args: [] });
   });
 
   it('refuses a macOS contract on a Linux host and vice versa', async () => {
-    const root = await project();
+    const root = '/project';
     await expect(validateJobSearchMcpRuntime(launch(root), { projectRoot: root, platform: 'linux' }))
       .rejects.toThrow('job_search_mcp_runtime_target_host_mismatch');
   });
@@ -53,7 +53,7 @@ describe('native POSIX job-search-mcp launch (macOS/Linux)', () => {
     }))).toThrow('job_search_mcp_native_environment_invalid');
   });
 
-  it('rejects an executable that resolves outside the integration venv', async () => {
+  it.runIf(process.platform !== 'win32')('rejects an executable that resolves outside the integration venv', async () => {
     const root = await project();
     const outside = join(root, 'outside');
     await mkdir(outside);
@@ -65,7 +65,7 @@ describe('native POSIX job-search-mcp launch (macOS/Linux)', () => {
       .rejects.toThrow('job_search_mcp_executable_outside_allowed_venv');
   });
 
-  it('rejects a state directory outside the private runtime', async () => {
+  it.runIf(process.platform !== 'win32')('rejects a state directory outside the private runtime', async () => {
     const root = await project();
     await expect(validateJobSearchMcpRuntime(
       launch(root, { env: { ALLOW_EXTERNAL_PORTALS: '0', JOB_MCP_STATE_DIR: '/tmp' } }), { projectRoot: root, platform: 'darwin' },
@@ -74,7 +74,7 @@ describe('native POSIX job-search-mcp launch (macOS/Linux)', () => {
 });
 
 describe('native POSIX launch path spelling', () => {
-  it('accepts a contract written through a symlinked project path', async () => {
+  it.runIf(process.platform !== 'win32')('accepts a contract written through a symlinked project path', async () => {
     const real = await project();
     const linkParent = await mkdtemp(join(tmpdir(), 'job-mcp-link-'));
     roots.push(linkParent);

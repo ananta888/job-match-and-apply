@@ -1,7 +1,7 @@
 import { answerTones, type AnswerTone } from './models';
 import { DocumentVersionsComponent, type DocumentVersion } from './document-versions.component';
 import type { DocumentRevisionRequest } from './models';
-import { AgentProgressComponent } from './agent-progress.component';
+import { AgentProgressComponent, agentStepName } from './agent-progress.component';
 import { TechnicalDiagnosticsComponent } from './technical-diagnostics.component';
 import { ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -1588,12 +1588,28 @@ export class App implements OnInit, OnDestroy {
       error: (error) => { this.agentOrchestrationBusy = false; this.agentOrchestrationError = this.message(error); this.refreshView(); }
     });
   }
+  readonly agentStepName = agentStepName;
+  orchestrationProviderLabel(run: AgentOrchestrationRecord): string {
+    if (run.providerId !== 'openrouter') return this.agentProviderName(run.providerId);
+    const endpoint = run.providerInstallation?.executable;
+    if (!endpoint) return 'OpenAI-kompatible API';
+    if (/^https:\/\/api\.deepseek\.com(?:\/|$)/i.test(endpoint)) return 'DeepSeek direkt';
+    if (/^https:\/\/openrouter\.ai(?:\/|$)/i.test(endpoint)) return 'OpenRouter';
+    return 'Eigene OpenAI-kompatible API';
+  }
+
   agentOrchestrationFailureLabel(run: AgentOrchestrationRecord): string {
     const reasons = [run.failureReason, ...run.nodes.map(node => node.reason)];
     const legacyBudgetError = run.nodes.some(node => node.status === 'failed'
       && this.agentRuns.some(agent => node.runIds.includes(agent.id) && agent.error === 'Das Modell hat das Antwortbudget ausgeschöpft.'));
-    if (reasons.includes('openrouter_output_truncated') || legacyBudgetError) return 'Das Antwortbudget eines Agenten wurde ausgeschöpft. Reasoning und fertiges Dokument teilen sich dieses Limit. Die erfolgreichen Vorstufen können bei einer gezielten Wiederholung erhalten bleiben.';
+    if (reasons.includes('openrouter_output_truncated') || legacyBudgetError) {
+      const failed = run.nodes.find(node => node.reason === 'openrouter_output_truncated')
+        ?? run.nodes.find(node => node.status === 'failed');
+      const step = failed ? 'Schritt „' + agentStepName(failed.role) + '“' : 'Der Lauf';
+      return step + ' hat das Antwortbudget aufgebraucht. Die Antwort ist unvollständig.';
+    }
     if (reasons.includes('budget_exceeded:tokens')) return 'Das Tokenbudget des Laufs wurde überschritten. Es liegt kein fertiges Dokument vor.';
+    if (run.failureReason === 'orchestration_failed') return 'Der Lauf ist nicht durchgelaufen. Öffne den fehlgeschlagenen Schritt für Details.';
     return run.failureReason || 'Ohne neuen Lauf entsteht kein Ergebnis.';
   }
   agentOrchestrationStatusLabel(status: AgentOrchestrationRecord['status']): string {
@@ -3332,7 +3348,7 @@ export class App implements OnInit, OnDestroy {
         } else {
           this.selectedAgentOrchestration = created;
         }
-        this.notice = `Schritt „${node.role}" wird mit der eingefrorenen Konfiguration wiederholt.`;
+        this.notice = `Schritt „${agentStepName(node.role)}“ wird wiederholt.`;
         this.refreshView();
       },
       error: (error) => { this.applicationRetryBusy = false; this.agentOrchestrationError = this.message(error); this.refreshView(); }
@@ -3350,7 +3366,7 @@ export class App implements OnInit, OnDestroy {
         this.applicationRetryBusy = false;
         this.agentOrchestrations = [created, ...this.agentOrchestrations.filter((item) => item.id !== created.id)];
         this.applicationAgentOrchestrationId = created.id;
-        this.notice = `Schritt „${node.role}“ wird mit der eingefrorenen Konfiguration wiederholt.`;
+        this.notice = `Schritt „${agentStepName(node.role)}“ wird wiederholt.`;
         this.refreshView();
       },
       error: (error) => { this.applicationRetryBusy = false; this.agentOrchestrationError = this.message(error); this.refreshView(); }

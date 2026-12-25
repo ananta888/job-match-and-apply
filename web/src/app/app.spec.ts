@@ -2514,7 +2514,7 @@ describe('App', () => {
 
     expect(component.applicationRetryNode()?.nodeId).toBe('ats');
     const element = fixture.nativeElement as HTMLElement;
-    expect(element.querySelector('[data-testid="application-node-retry"]')?.textContent).toContain('ats');
+    expect(element.querySelector('[data-testid="application-node-retry"]')?.textContent).toContain('ATS-Prüfung');
     component.retryApplicationFailedNode();
     expect(apiMock['retryAgentOrchestrationNode']).toHaveBeenCalledWith(failed.id, 'ats');
     expect(component.applicationAgentOrchestrationId).toBe('55555555-5555-5555-8555-555555555555');
@@ -2822,6 +2822,20 @@ describe('App', () => {
     component.setCareerRoleSetting(draft, 'finalizer', 'reasoning', 'high');
     component.setCareerRoleSetting(draft, 'author', 'model', 'synthetic/model');
     expect((draft as import('./models').AgentProviderConfigProfile).roleSettings).toEqual({finalizer: {reasoning: 'high'}, author: {model: 'synthetic/model'}});
+    fixture.destroy();
+  });
+
+  it('identifies the pinned DeepSeek connection and the failed evidence step', () => {
+    const fixture = TestBed.createComponent(App);
+    const component = fixture.componentInstance;
+    const run = orchestrationFixture('failed');
+    run.providerId = 'openrouter';
+    run.providerInstallation = {runtimeTarget:'linux',version:'1',executable:'https://api.deepseek.com/chat/completions'};
+    run.nodes[0] = {...run.nodes[0],status:'failed',reason:'openrouter_output_truncated'};
+    expect(component.orchestrationProviderLabel(run)).toBe('DeepSeek direkt');
+    expect(component.agentOrchestrationFailureLabel(run)).toContain('Schritt „Belege“');
+    run.providerInstallation.executable = 'https://api.deepseek.com.example.org/chat/completions';
+    expect(component.orchestrationProviderLabel(run)).toBe('Eigene OpenAI-kompatible API');
     fixture.destroy();
   });
 

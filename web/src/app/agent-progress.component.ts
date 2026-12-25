@@ -14,6 +14,8 @@ const labels: Record<string, string> = {
   recruiter_style_reviewer: 'Stilprüfung', finalizer: 'Abschluss'
 };
 
+export function agentStepName(role: string) { return labels[role] ?? role; }
+
 export function clockTime(ms: number) {
   const s = Math.floor(Math.max(0, ms) / 1000);
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
@@ -52,7 +54,7 @@ export class AgentProgressComponent implements OnChanges, OnDestroy {
   private timer?: ReturnType<typeof setInterval>;
   private request?: Subscription;
 
-  get title() { return labels[this.roleName] ?? this.roleName; }
+  get title() { return agentStepName(this.roleName); }
   get status() { return labels[this.state] ?? this.state; }
   get done() { return ['succeeded','suggestions_ready','applied'].includes(this.state); }
   get failed() { return ['timed_out','failed','orphaned','policy_blocked','expired'].includes(this.state); }

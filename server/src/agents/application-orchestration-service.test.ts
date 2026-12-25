@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentRunHandle, AgentRunRequest, ProviderRunContext } from '../ports/agent-runner.js';
+import { OpenRouterHttpAgentAdapter } from './openrouter-http-adapter.js';
 import { AgentControlCenter } from './agent-control-center.js';
 import {
   ApplicationAgentOrchestrationService,
@@ -735,6 +736,44 @@ it('resumes a chain interrupted by a server restart from its unfinished step', a
   expect(resumed.status).toBe('succeeded');
   expect(resumed.nodes.find((node) => node.nodeId === 'evidence')?.runIds).toEqual(stopped.nodes.find((node) => node.nodeId === 'evidence')?.runIds);
   await center.dispose();
+});
+
+it('retries truncated evidence through DeepSeek direct and applies each frozen reasoning setting on the wire', async () => {
+  const root = await temporaryRoot();
+  const calls: {max_tokens:number; thinking?:{type:string}; reasoning_effort?:string; response_format?:unknown}[] = [];
+  const adapter = new OpenRouterHttpAgentAdapter({
+    endpoint:'https://api.deepseek.com/chat/completions',
+    credentialEnv:() => ({OPENROUTER_API_KEY:'synthetic'}),
+    fetchImpl:async (_,init) => {
+      const body = JSON.parse(String(init?.body));
+      calls.push(body);
+      if (calls.length === 1) return Response.json({
+        choices:[{finish_reason:'length',message:{content:''}}],
+        usage:{prompt_tokens:41190,completion_tokens:8000,completion_tokens_details:{reasoning_tokens:8000}}
+      });
+      const content = body.max_tokens === 50_000
+        ? JSON.stringify({title:'Bewerbung',sections:[{paragraphs:['Hiermit bewerbe ich mich auf die Stelle.']}]})
+        : 'Supported by claim-verified-1.';
+      return Response.json({choices:[{finish_reason:'stop',message:{content}}],usage:{prompt_tokens:60,completion_tokens:20}});
+    }
+  });
+  const center = new AgentControlCenter(new MemoryAgentRunStore(), [adapter],
+    {maxParallel:2,maxParallelPerProvider:2,allowedWorkspaceRoots:[root]});
+  try {
+    const service = new ApplicationAgentOrchestrationService(center, new AgentArtifactStore(join(root,'artifacts')),
+      new MemoryApplicationOrchestrationStore(),gateAuthority,inputResolver,{runPersistenceProtection:'ephemeral',pollIntervalMs:2});
+    const initial = await service.create({...applicationInput(root),providerId:'openrouter',model:'deepseek-flash'});
+    const failed = await waitForStatus(service,initial.id);
+    expect(failed.nodes[0]).toMatchObject({status:'failed',reason:'openrouter_output_truncated'});
+    expect(calls).toHaveLength(1);
+    const retry = await service.retryNode(initial.id,'evidence');
+    const completed = await waitForStatus(service,retry.id);
+    expect(completed.nodes.map(n => n.status)).toEqual(Array(5).fill('succeeded'));
+    expect(calls.map(c => c.max_tokens)).toEqual([8000,8000,12000,6000,6000,50000]);
+    expect(calls.slice(0,5).map(c => c.thinking?.type)).toEqual(Array(5).fill('disabled'));
+    expect(calls[5]).toMatchObject({thinking:{type:'enabled'},reasoning_effort:'high'});
+    expect(calls.every(c => !c.response_format)).toBe(true);
+  } finally { await center.dispose(); }
 });
 
 it.each(['openrouter', 'fake'])('explicit fast finalizer retry with provider %s', async providerId => {

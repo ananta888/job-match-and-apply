@@ -43,6 +43,13 @@ export function reasoningParameter(reasoning: OpenRouterReasoning): Record<strin
   return reasoning === 'off' ? { reasoning: { enabled: false } } : { reasoning: { effort: reasoning } };
 }
 
+function deepSeekReasoning(reasoning: OpenRouterReasoning) {
+  if (reasoning === 'default') return {};
+  if (reasoning === 'off') return { thinking: { type: 'disabled' } };
+  // DeepSeek maps medium effort to high and only accepts low/high/max natively.
+  return { thinking: { type: 'enabled' }, reasoning_effort: reasoning === 'low' ? 'low' : 'high' };
+}
+
 function normalizeReasoning(value: unknown): OpenRouterReasoning {
   return typeof value === 'string' && (OPENROUTER_REASONING_LEVELS as readonly string[]).includes(value)
     ? value as OpenRouterReasoning : 'default';
@@ -445,12 +452,12 @@ export class OpenRouterHttpAgentAdapter implements AgentRunnerPort {
           body: JSON.stringify({
             model,
             messages,
-            temperature: 0.2,
             max_tokens: maxOutputTokens,
-            ...(host === 'api.deepseek.com' && topicMatching ? {
-              ...(effective === 'off' ? { thinking: { type: 'disabled' } } : {}),
-              response_format: { type: 'json_object' },
-            } : {}),
+            ...(host === 'api.deepseek.com' ? {
+              ...deepSeekReasoning(effective),
+              ...(effective === 'off' ? { temperature: 0.2 } : {}),
+              ...(topicMatching ? { response_format: { type: 'json_object' } } : {}),
+            } : { temperature: 0.2 }),
             ...(host === 'openrouter.ai' ? {
               provider: { sort: 'throughput' },
               ...reasoningParameter(effective),

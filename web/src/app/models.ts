@@ -1167,6 +1167,7 @@ export interface AgentOrchestrationRecord {
   budget: { wallTimeMs: number; tokens: number; costMicros: number; toolCalls: number; iterations: number };
   createdAt: string; updatedAt: string; finishedAt?: string; failureReason?: string;
   recovery?: { recoveredAt: string; processAdoptionAllowed: false; reason: 'server_restart_no_pid_adoption' };
+  providerInstallation?: { runtimeTarget: string; wslDistribution?: string; version: string; executable: string };
   /** Frozen per-role execution configuration; later profile changes never rewrite it. */
   runConfig?: {
     workflowVersion: string; providerId: string; runtimeTarget: AgentRuntimeTarget; wslDistribution?: string;

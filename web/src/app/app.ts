@@ -1,3 +1,4 @@
+import { answerTones, type AnswerTone } from './models';
 import { DocumentVersionsComponent, type DocumentVersion } from './document-versions.component';
 import type { DocumentRevisionRequest } from './models';
 import { AgentProgressComponent } from './agent-progress.component';
@@ -382,6 +383,19 @@ export class App implements OnInit, OnDestroy {
     { id: 'quick', label: 'Direkt' },
     { id: 'guided', label: 'Schritt für Schritt' },
   ];
+  readonly answerTones = answerTones;
+  defaultAnswerTone = this.preference('answerTone', answerTones.map(id => ({id}))) as AnswerTone;
+  answerTone = this.defaultAnswerTone;
+  setupAnswerTone = this.defaultAnswerTone;
+
+  saveAnswerTone(tone: AnswerTone) {
+    this.answerTone = this.setupAnswerTone = tone;
+    try {
+      globalThis.localStorage.setItem('jobmatch.answerTone', tone);
+      this.defaultAnswerTone = tone;
+    } catch { this.notice = 'Der Antwortstil gilt nur für diese Sitzung.'; }
+  }
+
   design = this.preference('design', this.designs);
   workflow = this.preference('workflow', this.workflows);
   settingsOpen = false;
@@ -962,6 +976,7 @@ export class App implements OnInit, OnDestroy {
 
   openAiSetup(): void {
     if (this.aiSetupOpen) return;
+    this.setupAnswerTone = this.defaultAnswerTone;
     this.aiSetupOpen = true;
     this.aiSetupError = '';
     this.aiKey = '';
@@ -1029,6 +1044,7 @@ export class App implements OnInit, OnDestroy {
         const finish = () => {
           this.aiSetupBusy = this.aiSetupOpen = false;
           this.notice = key ? 'KI eingerichtet. Der API-Key ist lokal verschlüsselt gespeichert.' : 'KI-Einstellungen gespeichert. Der Schlüssel bleibt unverändert.';
+          if (this.setupAnswerTone !== this.defaultAnswerTone) this.saveAnswerTone(this.setupAnswerTone);
           if (key) {
             this.agentRunForm.providerId = this.agentOrchestrationForm.providerId = 'openrouter';
             this.cvAiInstallationKey = '';

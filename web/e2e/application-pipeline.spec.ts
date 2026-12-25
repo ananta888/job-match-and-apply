@@ -33,7 +33,72 @@ const VALID_ITERATION_MANIFEST = JSON.stringify({
 });
 
 test.describe('Bewerbungspipeline – offline browser contract', () => {
+  test('shows local requirements immediately after an empty AI response and allows a retry', async ({page,agentApi}) => {
+    agentApi.seedPipelineCase();
+    const id = 'req-1-schulungen';
+    const matches = [{requirement_id:id,competency:'Planung und Durchführung von Schulungen',priority:'important',
+      classification:'gap', evidence_claim_ids:[]}];
+    let calls = 0;
+    await page.route('**/api/applications/topic-groups', route => ++calls === 1
+      ? route.fulfill({status:502,json:{code:'empty_groups',matches}})
+      : route.fulfill({json:{matches,analysisId:'retry',groups:[{title:'Kundentraining',ids:[id]}],links:{}}}));
+    await openPipelineWorkbench(page,'automatic');
+    const topics = page.getByTestId('application-topics');
+    await expect(topics).toContainText('lokalen Auswertung');
+    await expect(topics.getByRole('combobox',{name:/Schulungen/})).toBeVisible();
+    await topics.getByRole('button',{name:'Mit KI abgleichen'}).click();
+    await expect(topics).toContainText('Kundentraining');
+    expect(calls).toBe(2);
+  });
+
   for (const width of [390, 1440]) {
+    test(`preselects the answer tone before a run and edits only one proposed answer at ${width}px`, async ({page, agentApi}) => {
+      const current = agentApi.seedPipelineCase();
+      await page.setViewportSize({width,height:960});
+      const id = 'req-3-sql';
+      const calls: {context?:{tone:string}; rewrite?:{id:string; tone:string; draft:string}}[] = [];
+      const saved: unknown[] = [];
+      await page.route('**/api/application-cases/*/topics', async route => {
+        const payload = route.request().postDataJSON();
+        saved.push(payload.answers);
+        await route.fulfill({ json:{...current,revision:payload.expectedRevision+1,topicAnswers:payload.answers} });
+      });
+      await page.route('**/api/applications/topic-groups', route => {
+        const data = route.request().postDataJSON();
+        calls.push(data);
+        if (data.rewrite) return route.fulfill({json:{answer:'Ich würde die Daten zuerst prüfen.',analysisId:'new-tone'}});
+        return route.fulfill({json:{matches:[{requirement_id:id,competency:'SQL',priority:'important',classification:'gap',evidence_claim_ids:[]}],
+          analysisId:'initial',groups:[{title:'Datenqualität',ids:[id]}],questions:[{id,text:'Wie prüfst du die Qualität?'}],
+          links:{},drafts:{[id]:'Ich würde die Daten auf Herz und Nieren prüfen.'}}});
+      });
+      await openSection(page,'Bewerbung');
+      const style = page.getByLabel('KI-Antwortstil für den nächsten Abgleich');
+      await style.selectOption('Lustig');
+      await page.getByRole('button',{name:'Als Standard',exact:true}).click();
+      await openPipelineWorkbench(page,'automatic');
+      await expect(style).toHaveValue('Lustig');
+      const topics = page.getByTestId('application-topics');
+      const card = topics.locator('.ask');
+      await expect(card.getByRole('textbox')).toHaveValue(/Herz und Nieren/);
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.context?.tone).toBe('Lustig');
+      await card.getByRole('button',{name:'Förmlich'}).click();
+      await expect(card.getByRole('textbox')).toHaveValue('Ich würde die Daten zuerst prüfen.');
+      expect(calls[1]?.rewrite).toMatchObject({id,tone:'Förmlich',draft:'Ich würde die Daten auf Herz und Nieren prüfen.'});
+      await expect(style).toHaveValue('Lustig');
+      await topics.getByText('Datenqualität',{exact:true}).click();
+      await expect(topics.locator('.group textarea')).toHaveValue('Ich würde die Daten zuerst prüfen.');
+      await expectAxeClean(page,'[data-testid="application-topics"]');
+      if (width === 1440) {
+        await card.getByRole('textbox').fill('Ich prüfe Datensätze regelmäßig.');
+        await card.getByRole('button',{name:'Übernehmen',exact:true}).click();
+        await expect(card).toHaveCount(0);
+      }
+      await page.getByTestId('application-agent-start').click();
+      await expect.poll(() => agentApi.orchestrationCreateRequests.length).toBe(1);
+      expect(saved).toEqual(width === 1440 ? [[{requirementId:id,mode:'add',statement:'Ich prüfe Datensätze regelmäßig.'}]] : []);
+    });
+
     test(`compares saved versions and requests a separate draft from the selected texts at ${width}px`, async ({page, agentApi}) => {
       test.setTimeout(75000);
       agentApi.seedPipelineCase();

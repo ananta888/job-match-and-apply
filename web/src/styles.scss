@@ -507,6 +507,10 @@ input[type="checkbox"], input[type="radio"] { min-width: 18px; min-height: 18px;
 .finalizer-questions .explicit-confirmation { margin: 4px 0 0; }
 .finalizer-questions button.primary { justify-self: start; }
 
+.answer-tone { display:flex; align-items:center; flex-wrap:wrap; gap:5px 12px; padding:6px 0; font-size:13px; }
+.answer-tone label { display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-weight:650; }
+.answer-tone label select { width:auto; max-width:100%; margin:0; background:white; padding:8px; border:1px solid var(--color-border); border-radius:8px; font:inherit; }
+.answer-tone small { color:var(--color-text-secondary); font-size:12px; }
 .ai-setup {
   margin-bottom: 1.25rem;
   fieldset { border: 0; padding: 0; min-width: 0; margin: 1rem 0; }

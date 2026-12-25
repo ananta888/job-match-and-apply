@@ -19,6 +19,7 @@ const names: Record<string,string> = {
   topicSource:'Herkunft der Voranalyse', job:'Stelle', application_case:'Bewerbungsfall',
   candidate_evidence:'Freigegebene Profilbelege', application_pipeline_analysis:'Stellenabgleich',
   style_profile:'Schreibstil', evidence_matrix:'Belegprüfung', annotated_draft:'Entwurf', ats_review:'ATS-Prüfung',
+  tone:'Antwortstil', answer_draft:'Antwortvorschlag', draft:'Bisheriger Wortlaut', question:'Rückfrage', topic:'Anforderung', title:'Stellentitel',
   style_review:'Stilprüfung', comparison_drafts:'Ausgewählte Dokumentfassungen',
 };
 

@@ -4,13 +4,17 @@ import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import type { Subscription } from 'rxjs';
 import { ApiService } from './api.service';
+import { answerTones, type AnswerTone } from './models';
 import type { AgentProviderInstallation, ApplicationCase, ApplicationTopic, CandidateClaim, JobPosting } from './models';
 import { evidenceOptions, groupTopics, openQuestions, questionFor, type TopicGroup, type TopicPlan } from './application-topics';
 
 function topicFailure(code: unknown, status: number): string {
   switch (code) {
     case 'openrouter_output_truncated': return 'Die Antwort wurde abgeschnitten. Versuche es erneut oder wähle ein anderes Modell.';
-    case 'invalid_response': return 'Die KI hat keine verwendbaren Themen geliefert. Versuche den Abgleich erneut.';
+    case 'no_requirements': return 'Im Anzeigentext wurden keine Anforderungen erkannt. Prüfe, ob die Stellenbeschreibung vollständig ist.';
+    case 'empty_groups': return 'Die KI hat keine Themen ausgewählt.';
+    case 'unmatched_topics': return 'Die Themen der KI passen zu keiner der erkannten Anforderungen.';
+    case 'invalid_response': return 'Die KI-Antwort hatte nicht das erwartete Format.';
     case 'provider_auth_failed': return 'Die Anmeldung ist fehlgeschlagen. Prüfe den API-Key des gewählten Anbieters.';
     case 'provider_reported_error': return 'Der Agent ist gestartet, meldet aber einen Fehler beim Modellaufruf.';
     case 'model_unavailable': return 'Die Modellkennung oder die API-Adresse ist ungültig.';
@@ -39,6 +43,60 @@ export class ApplicationTopicsComponent implements OnChanges, OnDestroy {
   @Input() claims: CandidateClaim[] = [];
   @Input() providerId = '';
   @Input() autoStart = true;
+  @Input() tone: AnswerTone = 'Sachlich';
+  readonly tones = answerTones;
+  rewrite?: { id: string; tone: AnswerTone; key: string; error?: string; done?: boolean };
+  private rewriteRequest?: Subscription;
+
+  private cancelRewrite() {
+    this.rewriteRequest?.unsubscribe();
+    this.rewrite = undefined;
+  }
+
+  questionText(topic: ApplicationTopic) {
+    return this.plan.grouping?.questions?.find(item => item.id === topic.requirement_id)?.text
+      ?? questionFor(topic,topic.classification === 'partial_match');
+  }
+
+  rewriteAnswer(topic: ApplicationTopic, tone: AnswerTone) {
+    if (!this.ready || !this.installation || this.grouping || this.rewriting) return;
+    const id = topic.requirement_id;
+    const answer = this.plan.answers.get(id);
+    const prior = this.plan.drafts.get(id);
+    const draft = prior?.text ?? (answer && answer.mode !== 'link' ? answer.statement : '');
+    const {runtimeTarget,distribution,version,executable} = this.installation;
+    const key = crypto.randomUUID();
+    this.rewrite = {id,tone,key};
+    this.rewriteRequest = this.api.rewriteTopic(this.job, this.documentType, {
+      providerId:this.providerId, runtimeTarget, wslDistribution:distribution,
+      ...(version && executable ? {installation:{version,executable}} : {})
+    }, { id, tone, draft, question:this.questionText(topic).slice(0,300) }, key).subscribe({
+      next: result => {
+        this.rewrite = {id,tone,key,done:true};
+        this.plan.drafts.set(id,{text:result.answer,previous:prior && {text:prior.text,tone:prior.tone},tone,edited:true});
+        this.view.markForCheck();
+      },
+      error: error => {
+        const message = error.error?.code === 'invalid_response' ? 'Keine verwendbare Antwort erhalten.'
+          : topicFailure(error.error?.code, error.status);
+        this.rewrite = {id,tone,key,error:message};
+        this.view.markForCheck();
+      }
+    });
+  }
+
+  get rewriting() { return !!this.rewrite && !this.rewrite.done && !this.rewrite.error; }
+
+  undoRewrite(id: string) {
+    const previous = this.plan.drafts.get(id)?.previous;
+    if (previous) this.plan.drafts.set(id,{...previous,edited:true});
+    this.cancelRewrite();
+  }
+
+  accept(topic: ApplicationTopic) {
+    this.plan.acceptDraft(topic);
+    if (this.rewrite?.id === topic.requirement_id) this.cancelRewrite();
+  }
   @Input() providerName = '';
   @Input() installation?: AgentProviderInstallation;
   readonly setup = output<void>();
@@ -53,6 +111,7 @@ export class ApplicationTopicsComponent implements OnChanges, OnDestroy {
   private startTimer?: ReturnType<typeof setTimeout>;
   private activePlan?: TopicPlan;
   private stopMatching() {
+    this.cancelRewrite();
     clearTimeout(this.startTimer);
     this.aiRequest?.unsubscribe();
     if (this.activePlan) this.activePlan.matching = false;
@@ -140,7 +199,9 @@ export class ApplicationTopicsComponent implements OnChanges, OnDestroy {
   }
 
   groupWithAi(manual = true) {
-    if (!this.ready || !this.installation || this.grouping) return;
+    if (!this.ready || !this.installation || this.grouping || this.rewriting) return;
+    this.cancelRewrite();
+    const tone = this.tone;
     clearTimeout(this.startTimer);
     this.activePlan = this.plan;
     this.plan.matching = true;
@@ -153,13 +214,14 @@ export class ApplicationTopicsComponent implements OnChanges, OnDestroy {
     this.aiRequest = this.api.groupTopics(this.job, this.documentType, {
       providerId: this.providerId, runtimeTarget, wslDistribution: distribution,
       ...(version && executable ? { installation: { version, executable } } : {})
-    }, this.plan.context(), this.traceKey).subscribe({
+    }, { ...this.plan.context(), tone }, this.traceKey).subscribe({
       next: result => {
         this.plan.matching = false;
         if (selected !== this.providerKey) { this.grouping = false; this.view.markForCheck(); return; }
         this.showAll = false;
         const { matches, analysisId, ...grouping } = result;
         this.plan.grouping = grouping;
+        this.plan.setDrafts(grouping.drafts ?? {},tone);
         this.plan.analysisId = analysisId;
         this.topics = matches;
         this.plan.matchedTopics = matches;
@@ -180,7 +242,15 @@ export class ApplicationTopicsComponent implements OnChanges, OnDestroy {
       error: error => {
         this.plan.matching = false;
         this.grouping = false;
-        this.groupError = topicFailure(error.error?.code, error.status) + ' Deine bisherige Auswahl bleibt erhalten.';
+        const fallback = error.error?.matches;
+        this.groupError = topicFailure(error.error?.code, error.status);
+        if (!this.plan.grouping && !this.topics.length && Array.isArray(fallback) && fallback.length) {
+          this.topics = fallback;
+          this.groups = groupTopics(this.topics);
+          this.groupError += ' Du kannst mit der lokalen Auswertung weiterarbeiten oder den Abgleich wiederholen.';
+        } else if (this.topics.length) {
+          this.groupError += ' Deine bisherige Auswahl bleibt erhalten.';
+        }
         this.view.markForCheck();
       }
     });
@@ -214,6 +284,8 @@ export class ApplicationTopicsComponent implements OnChanges, OnDestroy {
       this.plan.grouping = undefined;
       this.plan.analysisId = undefined;
       this.plan.matchedTopics = undefined;
+      this.plan.drafts.clear();
+      this.plan.draftTone = undefined;
       this.plan.automaticLinks.clear();
     }
     this.loading = false;

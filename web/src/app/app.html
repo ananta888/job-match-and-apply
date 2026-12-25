@@ -72,6 +72,18 @@
       </div>
     </header>
 
+    <ng-template #toneChoice>
+      <div class="answer-tone">
+        <label>KI-Antwortstil
+          <select [(ngModel)]="answerTone" aria-label="KI-Antwortstil für den nächsten Abgleich">
+            @for (tone of answerTones; track tone) { <option [value]="tone">{{ tone }}</option> }
+          </select>
+        </label>
+        @if (answerTone !== defaultAnswerTone) {
+          <button type="button" class="text-button" (click)="saveAnswerTone(answerTone)">Als Standard</button>
+        } @else { <small>Standard</small> }
+      </div>
+    </ng-template>
     <ng-template #diagnosticLink>
       @if (section !== 'diagnostics') { <button type="button" class="text-button" (click)="select('diagnostics')">Technik &amp; Tests öffnen</button> }
     </ng-template>
@@ -89,6 +101,11 @@
             <label>Basis-URL<input type="url" [ngModel]="aiBase" (ngModelChange)="aiBase = $event; aiPreset = ''; aiKey = ''" placeholder="https://…" autocomplete="off"></label>
             <label>API-Key<input type="password" [(ngModel)]="aiKey" placeholder="Leer lassen zum Beibehalten" autocomplete="new-password"></label>
           </fieldset>
+          <label>Standard für KI-Antworten
+            <select [(ngModel)]="setupAnswerTone" [disabled]="aiSetupBusy">
+              @for (tone of answerTones; track tone) { <option [value]="tone">{{ tone }}</option> }
+            </select>
+          </label>
           <p>Bei einem KI-Lauf erhält der gewählte Anbieter den Auftrag und die benötigten Texte. Der Schlüssel wird lokal verschlüsselt gespeichert. Bei einem Anbieterwechsel gilt das neue Modell für alle Rollen.</p>
           <fieldset [disabled]="aiSetupBusy" class="ai-filter">
             <legend>Vor dem Senden ausblenden</legend>
@@ -220,6 +237,7 @@
                 @if (hiddenCompanyCount) { <span> Durch Firmenfilter ausgeblendet · {{ hiddenCompanyCount }}</span> }
               </div>
             }
+            @if (matches.length) { <ng-container *ngTemplateOutlet="toneChoice" /> }
             @if (comparison; as result) { <div class="panel"><strong>Erklärbarer Stellenvergleich</strong><p>{{ result.disclaimer }}</p>@for (item of result.comparison; track item.jobId) { <div class="summary-row"><span>{{ item.total }}</span><div><strong>{{ item.title }} · {{ item.company }}</strong><small>Suchpräferenz {{ item.factors['searchPreference'] }} · Evidence {{ item.factors['evidenceCoverage'] }} · Gaps {{ item.factors['gaps'] }} · Gehalt {{ item.factors['salary'] }}</small></div></div> }</div> }
             @if (portalAccessLocked()) {
               <div class="warning-box" role="status" data-testid="portal-access-locked"><strong>Der Zugriff auf Jobportale ist noch ausgeschaltet</strong><p>Deshalb wurden keine Stellen gefunden. Öffne „Quellen &amp; MCP“, klicke auf „Portalzugriff freigeben“. Starte danach die Suche erneut.</p><button class="primary compact" type="button" (click)="select('sources')">Zur Portal-Freigabe</button> <ng-container *ngTemplateOutlet="diagnosticLink" /></div>
@@ -248,6 +266,7 @@
       @if (section === 'jobs') {
         <section class="page-intro">
           <div><span class="kicker">ZENTRALE JOBLISTE</span><h2>Meine Jobs</h2><p>Alle Suchläufe fließen dubletten-geprüft in eine zentrale Liste. Sortiere Stellen in Kategorien und behalte den Bewerbungsstatus im Blick.</p></div>
+          <ng-container *ngTemplateOutlet="toneChoice" />
           <button class="primary" type="button" data-testid="jobs-search" (click)="refreshJobsSearch()" [disabled]="jobsBusy || !config">{{ jobsBusy ? 'Suche läuft …' : 'Neue Suche & anreichern' }}</button>
         </section>
 
@@ -1093,7 +1112,7 @@
       }
 
       @if (section === 'applications') {
-        <section class="page-intro"><div><span class="kicker">FAKTENBASIERT</span><h2>Bewerbungswerkstatt</h2><p>Wähle die Stelle und das Dokument. Die vorgeschlagenen Themen kannst du direkt übernehmen oder anpassen.</p></div><span class="status" [class.ok]="assistant.available">{{ assistant.available ? 'Skill bereit' : 'Lokaler Fallback' }}</span></section>
+        <section class="page-intro"><div><span class="kicker">FAKTENBASIERT</span><h2>Bewerbungswerkstatt</h2><p>Wähle die Stelle und das Dokument. Der gewählte Stil gilt für die Antwortvorschläge beim nächsten Abgleich.</p></div><ng-container *ngTemplateOutlet="toneChoice" /><span class="status" [class.ok]="assistant.available">{{ assistant.available ? 'Skill bereit' : 'Lokaler Fallback' }}</span></section>
         @if (!selectedMatch && !applicationCases.length) { <div class="empty"><span>▤</span><h3>Noch keine Stelle ausgewählt</h3><p>Wähle zuerst ein Suchergebnis aus.</p><button class="primary" (click)="select('search')">Zur Jobsuche</button></div> }
         @if (selectedMatch; as match) {
           <section class="page-grid application-layout"><article class="panel application-context"><span class="kicker">ZIELSTELLE</span>@if (jobUrl(match.job); as url) { <h3><a class="job-link" [href]="url" target="_blank" rel="noopener noreferrer" (click)="$event.stopPropagation()" title="Originalanzeige in neuem Tab öffnen">{{ match.job.title }} <span aria-hidden="true">↗</span></a></h3> } @else { <h3>{{ match.job.title }}</h3> }<p>{{ match.job.company }} · {{ match.job.location }}</p><div class="mini-score"><strong>{{ match.searchPreferenceScore }}%</strong><span>Suchprofil-Score</span></div><h4>Suchkriterien gefunden</h4><div class="chips">@for (term of [...match.matchedMustHave, ...match.matchedNiceToHave]; track term) { <span class="chip match">✓ {{ term }}</span> }</div>@if (match.missingMustHave.length) { <h4>Suchkriterien nicht gefunden</h4><div class="chips">@for (term of match.missingMustHave; track term) { <span class="chip gap">{{ term }}</span> }</div> }</article>
@@ -1113,7 +1132,7 @@
             </article></section>
             @if (!selectedApplicationCase() || (!caseShowsTopics(match) && selectedApplicationCase()?.job?.id === match.job.id)) {
               @defer (on immediate) {
-                <app-application-topics (inspect)="inspectRun($event)" [claims]="candidateProfile?.claims ?? []"
+                <app-application-topics [tone]="answerTone" (inspect)="inspectRun($event)" [claims]="candidateProfile?.claims ?? []"
                     [providerId]="agentOrchestrationForm.providerId" [providerName]="cvAiProviderLabel(agentOrchestrationForm.providerId)"
                     [installation]="selectedAgentOrchestrationInstallation()" (setup)="openAiSetup()" (diagnostics)="select('diagnostics')" [job]="match.job" [documentType]="documentType"
                   [plan]="topicPlan(match.job, documentType)" (openProfile)="select('identity')" />
@@ -1147,7 +1166,7 @@
                 </div>
                 @if (application.identityMode === 'incognito') { <div class="warning-box" role="status"><strong>Finalisierung gesperrt</strong><p>Inkognito-Identitäten sind ausschließlich für Vorschau und UI-Tests erlaubt. Freigabe und Export bleiben serverseitig blockiert.</p></div> }
                 @defer (on immediate) {
-                  <app-application-topics (inspect)="inspectRun($event)" [claims]="candidateProfile?.claims ?? []"
+                  <app-application-topics [tone]="answerTone" (inspect)="inspectRun($event)" [claims]="candidateProfile?.claims ?? []"
                     [providerId]="agentOrchestrationForm.providerId" [providerName]="cvAiProviderLabel(agentOrchestrationForm.providerId)"
                     [installation]="selectedAgentOrchestrationInstallation()" (setup)="openAiSetup()" (diagnostics)="select('diagnostics')" [job]="application.job" [documentType]="application.documentType"
                     [autoStart]="!caseTopicPlan(application).reviewOnly && (!selectedMatch || selectedMatch.job.id !== application.job.id || caseShowsTopics(selectedMatch)) && !['approved','exported','dry_run','submitted','closed'].includes(application.state)"

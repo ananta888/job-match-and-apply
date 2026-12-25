@@ -253,13 +253,17 @@ export interface ApplicationTopic {
   rationale: string;
 }
 
+export const answerTones = ['Sachlich', 'Kreativ', 'Förmlich', 'Lustig', 'Defensiv', 'Selbstbewusst', 'Überheblich', 'Kurz und direkt'] as const;
+export type AnswerTone = typeof answerTones[number];
 export interface ApplicationTopicGroups {
+  drafts?: Record<string, string>;
   groups: Array<{ title: string; ids: string[]; question?: { id: string; text: string } }>;
   links: Record<string, string>;
   labels?: Record<string, string>;
   questions?: Array<{id: string; text: string}>;
 }
 export interface TopicContext {
+  tone?: AnswerTone;
   previous?: ApplicationTopicGroups;
   corrections: Array<{id: string; choice: string; statement?: string; claimId?: string}>;
   feedback?: string;

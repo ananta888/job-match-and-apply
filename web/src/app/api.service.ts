@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import type { RunSummary, CareerReasoning, DiagnosticResult, AgentProviderInstallation } from './models';
+import type { AnswerTone, RunSummary, CareerReasoning, DiagnosticResult, AgentProviderInstallation } from './models';
 import { Observable } from 'rxjs';
 import type { ApplicationTopic, TopicContext, ApplicationTopicGroups, AtsCheckReport, AgentArtifactAdoptionResult, AgentArtifactContent, AgentArtifactRecord, AgentConfigProfile, AgentConfigProfileView, AgentNodeRetryRefinement, AgentOrchestrationConfirmationInput, AgentOrchestrationConflict, AgentOrchestrationConflictResolutionRequest, AgentOrchestrationCreateRequest, AgentOrchestrationRecord, AgentProvider, AgentQueueSnapshot, AgentRecoveryDecision, AgentRecoveryLease, AgentRecoveryResolution, AgentRecoverySnapshot, AgentRun, AgentRunEvent, AgentRunEventsPage, AgentRunPreflight, AgentRunRequest, AgentWorkflow, AppConfig, ApplicationCase, ApplicationSourceCvCandidate, ApplicationDraft, ApplicationExportResult, ApplicationPipelineFinalizeResult, ApplicationProfileSetupStatus, ApplicationStyleProfileView, ArtifactRevision, CandidateMatchAnalysis, CandidateProfileSummary, CompanyCrm, CorrelatedMail, CvAiProviderSelection, CvAiStructuringOptions, CvAiStructuringPublicRun, CvAiStructuringSelection, CvAdoptionRevocationCandidates, CvFactOperation, CvIncognitoPreview, CvImportRecord, CvProfileSnapshotList, CvImportSummary, CvRecognitionVersionList, CvTheme, DataInventory, EditableApplicationStyleProfile, IdentityProfile, JobDecision, JobInventoryCategory, JobInventoryView, JobMatch, JobSearchMcpRuntimeCandidate, JobSourceCapabilities, LanguageCheckResult, MailAccount, McpRuntimeStatus, ProfileImportPreview, ProviderModelCatalog, ProviderCredentialSummary, AgentWslDistributionsView, SearchProfile, SearchRunSummary, SearchSchedule, SourceStatus, VersionApproval, VersionApprovalSnapshot } from './models';
 
@@ -327,6 +327,12 @@ export class ApiService {
     return this.http.get(this.cvProposalHtmlUrl(importId, htmlSha256, true), {
       responseType: 'blob'
     });
+  }
+  rewriteTopic(job: JobMatch['job'], documentType: ApplicationCase['documentType'],
+    provider: Pick<AgentOrchestrationCreateRequest, 'providerId' | 'runtimeTarget' | 'installation' | 'wslDistribution'>,
+    rewrite: {id:string; tone:AnswerTone; question:string; draft:string}, traceKey:string) {
+    return this.http.post<{answer:string; analysisId:string}>('/api/applications/topic-groups',
+      {job, documentType, ...provider, rewrite}, {headers:{'X-Analysis-Id':traceKey}});
   }
   groupTopics(job: JobMatch['job'], documentType: ApplicationCase['documentType'],
     provider: Pick<AgentOrchestrationCreateRequest, 'providerId' | 'runtimeTarget' | 'installation' | 'wslDistribution'>, context: TopicContext, traceKey: string): Observable<ApplicationTopicGroups & { matches: ApplicationTopic[]; analysisId: string }> {

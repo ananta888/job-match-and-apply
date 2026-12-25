@@ -5,7 +5,7 @@
       <p>{{ job.title }} · {{ job.company }}. Ohne Änderungen verwenden wir nur belegte Angaben.</p>
     </div>
     @if (plan.choices.size || plan.clarifications) {
-      <button type="button" class="link" (click)="plan.reset()">Alles auf Standard</button>
+      <button type="button" class="link" (click)="plan.reset()" [disabled]="rewriting">Alles auf Standard</button>
     }
   </header>
   @if (traceKey || plan.analysisId) {
@@ -43,10 +43,10 @@
       <div class="overview">
         <div>
           <strong>{{ groups.length }} {{ groups.length === 1 ? 'Themenbereich' : 'Themenbereiche' }}</strong>
-          <p>{{ plan.grouping ? 'Mit KI abgeglichen' : 'Lokal sortiert' }} · {{ shownCount }} {{ shownCount === 1 ? 'Einzelpunkt' : 'Einzelpunkte' }}</p>
+          <p>{{ plan.grouping ? 'Mit KI abgeglichen' : 'Lokal sortiert' }} @if (plan.draftTone) { · {{ plan.draftTone }} } · {{ shownCount }} {{ shownCount === 1 ? 'Einzelpunkt' : 'Einzelpunkte' }}</p>
         </div>
         @if (ready) {
-          <button type="button" class="action" (click)="groupWithAi()" [disabled]="grouping">
+          <button type="button" class="action" (click)="groupWithAi()" [disabled]="grouping || rewriting">
             {{ grouping ? 'KI gleicht ab …' : plan.grouping ? 'Erneut mit KI abgleichen' : 'Mit KI abgleichen' }}
           </button>
           <small>{{ providerName }} erhält Anzeige, freigegebene Profilangaben und deine Korrekturen. Bei einem neuen Lauf kommt der letzte Abgleich dazu.</small>
@@ -73,7 +73,12 @@
           @for (prompt of (showAll ? pending : pending.slice(0, 3)); track prompt.id) {
             <div class="ask">
               <div><small>{{ prompt.label }}</small><strong>{{ prompt.text }}</strong></div>
-              <button class="link" type="button" (click)="answer(prompt.topic)">Antwort ergänzen</button>
+              @if (!plan.drafts.has(prompt.id)) {
+                <button class="link" type="button" (click)="answer(prompt.topic)">Antwort ergänzen</button>
+              }
+              @if (plan.grouping) {
+                <ng-container *ngTemplateOutlet="draftEditor; context: { $implicit: prompt.topic }" />
+              }
             </div>
           }
           @if (pending.length > 3) {
@@ -98,6 +103,40 @@
     } @else {
       <ng-container *ngTemplateOutlet="rows; context: { $implicit: topics }" />
     }
+    <ng-template #draftEditor let-topic>
+      @let id = topic.requirement_id;
+      @let draft = plan.drafts.get(id);
+      @let progress = rewrite?.id === id ? rewrite : undefined;
+      <div class="draft-box">
+        @if (draft) {
+          <label>KI-Vorschlag · {{ draft.tone }}
+            <textarea rows="3" maxlength="500" [ngModel]="draft.text" [disabled]="!!progress && rewriting"
+              (ngModelChange)="draft.text = $event; draft.edited = true"></textarea>
+          </label>
+          <div class="tone-buttons" role="group" aria-label="Antwort umformulieren">
+            @for (style of tones; track style) {
+              <button type="button" [attr.aria-pressed]="draft.tone === style"
+                [disabled]="!ready || rewriting || grouping" (click)="rewriteAnswer(topic, style)">{{ style }}</button>
+            }
+          </div>
+          <div class="draft-actions">
+            <small>Prüfe, ob das auf dich zutrifft. Nur übernommene Antworten gelten für dieses Dokument.</small>
+            @if (draft.previous) {
+              <button type="button" class="link" [disabled]="rewriting" (click)="undoRewrite(id)">Zurück</button>
+            }
+            <button type="button" class="action" [disabled]="!draft.text.trim() || rewriting || grouping" (click)="accept(topic)">Übernehmen</button>
+          </div>
+        } @else if (ready) {
+          <button type="button" class="link" [disabled]="rewriting || grouping" (click)="rewriteAnswer(topic,tone)">KI-Antwort vorschlagen · {{ tone }}</button>
+          @if (!plan.grouping) { <small>{{ providerName }} erhält Frage, Entwurf und passende Profilbelege.</small> }
+        }
+        @if (progress) {
+          <app-agent-progress [roleName]="'Antwort · ' + progress.tone" [traceKey]="progress.key"
+            [state]="progress.error ? 'failed' : progress.done ? 'succeeded' : 'running'" />
+          @if (progress.error) { <p role="status">{{ progress.error }} <button type="button" class="link" (click)="diagnostics.emit()">Technik &amp; Tests öffnen</button></p> }
+        }
+      </div>
+    </ng-template>
     <ng-template #rows let-items>
     <ul>
       @for (topic of items; track topic.requirement_id) {
@@ -172,11 +211,19 @@
                 </div>
                 <p>Wir verwenden nur die ausgewählte Aussage. Eine andere Berufsbezeichnung gilt nicht automatisch als gleichwertig.</p>
               } @else {
+                @if (answer.statement || !plan.drafts.has(topic.requirement_id)) {
                 <label>{{ plan.personal ? question(topic, answer.mode === 'partial') : 'Welche eigene Erfahrung möchtest du ergänzen?' }}
                   <textarea [attr.data-answer]="topic.requirement_id" rows="2" maxlength="500" [(ngModel)]="answer.statement" placeholder="Ein kurzer Satz genügt."></textarea>
                 </label>
+                } @else { <strong>{{ questionText(topic) }}</strong> }
+                <ng-container *ngTemplateOutlet="draftEditor; context: { $implicit: topic }" />
               }
-              <small>Beim Start gilt deine Angabe nur für dieses Dokument. Ohne Eingabe bleibt der Standard.</small>
+              @if (!plan.drafts.has(topic.requirement_id)) { <small>Beim Start gilt deine Angabe nur für dieses Dokument. Ohne Eingabe bleibt der Standard.</small> }
+            </div>
+          } @else if (!plan.choices.has(topic.requirement_id) && plan.drafts.has(topic.requirement_id) && !suggestion(topic)) {
+            <div class="answer">
+              <strong>{{ questionText(topic) }}</strong>
+              <ng-container *ngTemplateOutlet="draftEditor; context: { $implicit: topic }" />
             </div>
           }
         </li>

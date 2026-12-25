@@ -3,6 +3,21 @@ import { groupTopics, openQuestions, TopicPlan } from './application-topics';
 import type { ApplicationTopic } from './models';
 
 describe('local topic groups', () => {
+  it('keeps AI drafts out of submissions until accepted and preserves edited text and partial qualifications', () => {
+    const plan = new TopicPlan();
+    const id = 'req-1-beratung';
+    const topic: ApplicationTopic = { requirement_id:id, competency:'Beratung', classification:'partial_match',
+      priority:'important', evidence_claim_ids:[], rationale:'' };
+    plan.setDrafts({[id]:'Ich würde mit einer Bedarfsanalyse beginnen.'}, 'Defensiv');
+    expect(plan.submitted).toEqual([]);
+    expect(plan.context().corrections).toEqual([]);
+    plan.drafts.set(id, {text:'Meine Formulierung',tone:'Lustig',edited:true});
+    plan.setDrafts({[id]:'Neuer Entwurf'},'Sachlich');
+    plan.acceptDraft(topic);
+    expect(plan.submitted).toEqual([{requirementId:id, mode:'partial',statement:'Meine Formulierung'}]);
+    expect(plan.drafts.has(id)).toBe(false);
+  });
+
   it('retains the last result for another pass and gives user corrections priority over automatic links', () => {
     const plan = new TopicPlan();
     const id = 'req-1-praxis';

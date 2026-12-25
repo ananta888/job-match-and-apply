@@ -40,7 +40,8 @@ it('reports a CLI authentication failure without returning private process outpu
 
 it('groups topics with the selected tool-free provider and only returns eligible reference IDs', async () => {
   const output = {
-    questions: [{item:0,text:'Was hast du geliefert?'},{item:0,text:'Doppelte Frage?'},{item:99,text:'Unbekannt?'}],
+    answers: [{item:1,text:'Schon verknüpft'}, {item:90,text:'Falsch'}],
+    questions: [{item:0,text:'Was hast du geliefert?',answer:'Ich würde den Versand planen.'},{item:0,text:'Doppelte Frage?'},{item:99,text:'Unbekannt?'}],
     labels: [{item: 1, text:'Betrieb von Anlagen'}, {item: 0, text:'<img>'}],
     groups: [{ title: 'Auslieferung und Betrieb', items: [0, 1], question: { item: 1, text: 'Welche Anlagen hast du betrieben?' } }],
     links: [{ item: 1, claim: 0 }, { item: 0, claim: 9000 }]
@@ -53,12 +54,14 @@ it('groups topics with the selected tool-free provider and only returns eligible
     employmentType: 'full_time', skills: ['Lieferung', 'Betrieb'], description: '' };
   const reply = await request(app).post('/api/applications/topic-groups').set('X-Analysis-Id', 'check-1')
     .send({ providerId: 'fake', runtimeTarget, job: {...job,description:'Stelle mit Schichtdienst'}, documentType: 'cover_letter',
-      context: {previous: { groups:[{title:'Technische Praxis',ids:['req-2-betrieb'],
+      context: {tone:'Lustig',previous: { groups:[{title:'Technische Praxis',ids:['req-2-betrieb'],
         question:{id:'req-2-betrieb',text:'Welche Maschinen?'}}],links:{'req-2-betrieb':'claim-role'} },
         corrections:[{id:'req-1-lieferung',choice:'partial',statement:'Vertretung im Versand'}],
         feedback:'Auch die Werkstatt berücksichtigen.'} }).expect(200);
   const task = provider.requests[0]!.task;
   expect(task).toContain('Stelle mit Schichtdienst');
+  expect(task).toContain('"tone":"Lustig"');
+  expect(reply.body.drafts).toEqual({'req-1-lieferung':'Ich würde den Versand planen.'});
   expect(task).toContain('Deterministische Voranalyse ohne KI');
   expect(task).toContain('"portalTags":["Lieferung","Betrieb"]');
   expect(reply.body.matches).toHaveLength(2);
@@ -85,6 +88,44 @@ it('groups topics with the selected tool-free provider and only returns eligible
   expect(provider.requests[0]?.metadata).toMatchObject({ providerToolMode: 'none', reasoning: 'off', maxOutputTokens: 8192 });
   expect(await dependencies.store.list()).toEqual([]);
 }, 15000);
+
+it('rewrites only the selected answer in a known tone and keeps it separate from evidence', async () => {
+  const provider = new CapturingFakeProvider({steps:[{ kind:'agent_message_completed',
+    data:{text:JSON.stringify({answer:'Ich würde die Lieferung gemeinsam mit dem Team vorbereiten.'})} }]});
+  const {app,dependencies} = await apiFixture({provider,isolated:true});
+  const job = {id:'group', sourceId:'demo', title:'Logistik', company:'Test', location:'Halle', workModel:'onsite',
+    employmentType:'full_time', skills:['Lieferung','Betrieb'], description:'Nur für den Abgleich'};
+  const rewrite = {id:'req-1-lieferung',tone:'Förmlich',question:'Wie gehst du vor?',draft:'Ich würde im Team planen.'};
+  const base = {providerId:'fake',runtimeTarget,job,documentType:'cover_letter'};
+  await request(app).post('/api/applications/topic-groups').send({...base,rewrite:{...rewrite,tone:'frei'}}).expect(400);
+  const response = await request(app).post('/api/applications/topic-groups').send({...base,rewrite}).expect(200);
+  expect(response.body.answer).toContain('würde die Lieferung');
+  expect(response.body.matches).toBeUndefined();
+  expect(provider.requests).toHaveLength(1);
+  const task = provider.requests[0]!.task;
+  expect(task).toContain('"tone":"Förmlich"');
+  expect(task).toContain('Ich würde im Team planen.');
+  expect(task).not.toContain('Nur für den Abgleich');
+  expect(task).not.toContain('100,000 users');
+  expect(provider.requests[0]!.metadata).toMatchObject({nodeRole:'answer_draft', providerToolMode:'none'});
+  expect(await dependencies.store.list()).toEqual([]);
+},15000);
+
+it('returns locally detected tasks for a formatted vacancy when the provider supplies no groups', async () => {
+  const provider = new CapturingFakeProvider({steps:[{kind:'agent_message_completed', data:{text:'{"groups":[]}'}}]});
+  const {app} = await apiFixture({provider,isolated:true});
+  const job = {id:'formatted', sourceId:'demo', title:'Projektleitung', company:'Test', location:'Halle', workModel:'onsite',
+    employmentType:'full_time', skills:['portal-tag'],
+    description:'Über uns\nUnsere Geschichte\n**Deine Aufgaben:**\n• Planung und Durchführung von Schulungen\n**Deine Qualifikationen:**\n• Erfahrung mit Erwachsenenbildung\n**Unser Angebot:**\n• Urlaub'};
+  const response = await request(app).post('/api/applications/topic-groups')
+    .send({providerId:'fake',runtimeTarget,job,documentType:'cover_letter'}).expect(502);
+  expect(response.body.code).toBe('empty_groups');
+  expect(response.body.matches.map((m: {competency:string}) => m.competency))
+    .toEqual(['portal-tag','Planung und Durchführung von Schulungen','Erwachsenenbildung']);
+  expect(provider.requests[0]?.task).toContain('"topic":"Planung und Durchführung von Schulungen"');
+  const traces = await request(app).get('/api/diagnostics/runs').expect(200);
+  expect(traces.body[0]).toMatchObject({state:'failed',error:'empty_groups'});
+},15000);
 
 it('reports a truncated topic answer without exposing provider response details', async () => {
   const provider = new CapturingFakeProvider({ steps: [], outcome: { state: 'failed',

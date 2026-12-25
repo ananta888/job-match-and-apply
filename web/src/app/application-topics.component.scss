@@ -62,9 +62,19 @@ textarea, input[type=search] { display: block; width: 100%; padding: 10px; font:
 .follow-up { margin: 16px 0; }
 .follow-up header { align-items: baseline; margin-bottom: 6px; }
 .ask { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 14px; padding: 10px 0; border-top: 1px solid var(--color-border); }
-.ask div { flex: 1 1 260px; overflow-wrap: anywhere; }
+.ask > div { flex: 1 1 260px; overflow-wrap: anywhere; }
 .ask strong, .ask small { display: block; }
 .ask strong { margin-top: 2px; font-size: 14px; }
+.ask > .draft-box { flex-basis:100%; min-width:0; }
+.draft-box { margin-top:6px; min-width:0; }
+.draft-box label { display:block; font-weight:650; color:#49398c; }
+.draft-box textarea { font-size:14px; color:var(--color-text); line-height:1.55; resize:vertical; }
+.tone-buttons, .draft-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.tone-buttons button { padding:6px 10px; min-height:32px; border:1px solid var(--color-border); border-radius:18px; background:white; color:#3e475c; font:inherit; font-size:12px; cursor:pointer; }
+.tone-buttons button[aria-pressed=true], .tone-buttons button:hover { background:#eeeaff; color:#422e95; border-color:#9784df; }
+.draft-actions { margin-top:10px; }
+.draft-actions small { flex:1 1 200px; margin:0; font-size:12px; }
+.draft-actions .action { margin-left:auto; }
 .follow-up .link { min-height: 34px; }
 footer { margin-top: 12px; }
 

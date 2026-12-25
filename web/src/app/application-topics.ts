@@ -1,4 +1,4 @@
-import type { ApplicationTopic, ApplicationTopicGroups, CandidateClaim, TopicAnswer, TopicContext } from './models';
+import type { AnswerTone, ApplicationTopic, ApplicationTopicGroups, CandidateClaim, TopicAnswer, TopicContext } from './models';
 
 export function questionFor(topic: ApplicationTopic, partial: boolean): string {
   const subject = [topic.competency, topic.qualification].join(' ');
@@ -114,6 +114,26 @@ export class TopicPlan {
   grouping?: ApplicationTopicGroups;
   analysisId?: string;
   matchedTopics?: ApplicationTopic[];
+  draftTone?: AnswerTone;
+  readonly drafts = new Map<string, {text: string; tone: AnswerTone; previous?: {text:string; tone:AnswerTone}; edited?: boolean}>();
+
+  setDrafts(values: Record<string, string>, tone: AnswerTone) {
+    this.draftTone = tone;
+    for (const [id, draft] of this.drafts) if (!draft.edited) this.drafts.delete(id);
+    for (const [id, text] of Object.entries(values)) {
+      if (!this.drafts.has(id)) this.drafts.set(id, {text,tone});
+    }
+  }
+
+  acceptDraft(topic: ApplicationTopic) {
+    const id = topic.requirement_id;
+    const statement = this.drafts.get(id)?.text.trim();
+    if (!statement) return;
+    const mode = this.choices.get(id) === 'partial' || (this.choices.get(id) !== 'add' && topic.classification === 'partial_match') ? 'partial' : 'add';
+    this.choices.set(id,mode);
+    this.answers.set(id,{requirementId:id, mode, statement});
+    this.drafts.delete(id);
+  }
   reviewOnly = false;
   matching = false;
   feedback = '';
@@ -121,7 +141,7 @@ export class TopicPlan {
 
   context(): TopicContext {
     return {
-      previous: this.grouping,
+      previous: this.grouping && {groups:this.grouping.groups, questions:this.grouping.questions, labels:this.grouping.labels, links:this.grouping.links},
       corrections: [...this.choices].map(([id, choice]) => {
         const answer = this.answers.get(id);
         return {id, choice, ...(answer?.mode === 'link' ? {claimId:answer.claimId} : {statement:answer?.statement})};
@@ -164,6 +184,8 @@ export class TopicPlan {
     this.answers.clear();
     this.clarifications = false;
     this.feedback = '';
+    this.drafts.clear();
+    if (this.draftTone) this.setDrafts(this.grouping?.drafts ?? {},this.draftTone);
   }
 
   choose(topic: ApplicationTopic, choice: TopicChoice): void {

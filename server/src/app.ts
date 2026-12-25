@@ -1,6 +1,6 @@
 import { RunAnalysis } from './services/run-analysis.js';
 import { testJobSearch } from './services/technical-diagnostics.js';
-import { runPrivateAnalysis, topicRequest, topicErrorCode, topicContextSchema } from './services/application-topic-groups.js';
+import { answerRequest, answerRewriteSchema, runPrivateAnalysis, topicRequest, topicErrorCode, topicContextSchema } from './services/application-topic-groups.js';
 import { maskPrompt } from './agents/prompt-privacy.js';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
@@ -4305,6 +4305,7 @@ export function createApp(
         employmentType: z.enum(['full_time', 'part_time', 'contract', 'freelance', 'internship', 'unknown']) }),
       documentType: z.enum(['cv', 'email', 'cover_letter']),
       context: topicContextSchema.optional(),
+      rewrite: answerRewriteSchema.optional(),
     }).strict().parse(request.body);
     const cancelled = new AbortController();
     response.once('close', () => cancelled.abort());
@@ -4321,7 +4322,9 @@ export function createApp(
     const facts = Object.entries({ full_name: summary.profile.full_name, location: summary.profile.location,
       ...(contact.success ? contact.data : {}) }).flatMap(([field, value]) => typeof value === 'string' ? [{ field, value }] : []);
     try {
-      const prepared = topicRequest(analysis.matchMatrix.matches, evidence, payload.job, payload.context);
+      const prepared = payload.rewrite
+        ? answerRequest(analysis.matchMatrix.matches, evidence, payload.job.title, payload.rewrite)
+        : topicRequest(analysis.matchMatrix.matches, evidence, payload.job, payload.context);
       const { id: analysisId, text } = await runPrivateAnalysis(agentApi, {
         provider: payload.providerId, runtimeTarget: payload.runtimeTarget, wslDistribution: payload.wslDistribution,
         workspaceRoot: await prepareCvAiWorkspace(applicationPipeline.workRoot, agentApi.workspaceRoot),
@@ -4330,16 +4333,22 @@ export function createApp(
         limits: { wallTimeMs: Math.min(90000, provider.profile?.budgets.maxRunDurationMs ?? 90000) },
         metadata: { workflowId: 'application-topic-groups', traceKey: request.get('X-Analysis-Id'), ownerId: 'local-user', providerToolMode: 'none',
           requiredRootMcpTools: [], expectedProviderVersion: provider.installation.version,
-          expectedProviderExecutable: provider.installation.executable, reasoning: 'off', maxOutputTokens: 8192 }
+          expectedProviderExecutable: provider.installation.executable, reasoning: 'off', maxOutputTokens: payload.rewrite ? 1024 : 8192,
+          ...(payload.rewrite ? { nodeRole: 'answer_draft' } : {}) }
       }, cancelled.signal);
       try {
-        response.json({ ...prepared.decode(text), analysisId, matches: analysis.matchMatrix.matches });
+        response.json({ ...prepared.decode(text), analysisId, ...(payload.rewrite ? {} : {matches: analysis.matchMatrix.matches}) });
       } catch (error) {
-        runAnalysis.finish(analysisId, 'failed', 'invalid_response');
+        runAnalysis.finish(analysisId, 'failed', topicErrorCode(error));
         throw error;
       }
     } catch (error) {
-      response.status(502).json({ code: topicErrorCode(error), error: 'Die lokale Einteilung bleibt erhalten.' });
+      const code = topicErrorCode(error);
+      response.status(code === 'no_requirements' ? 422 : 502).json({
+        code, error: 'Die lokale Einteilung bleibt erhalten.',
+        ...(!payload.rewrite && ['empty_groups','unmatched_topics','invalid_response'].includes(code)
+          ? { matches: analysis.matchMatrix.matches } : {})
+      });
     }
   }));
 

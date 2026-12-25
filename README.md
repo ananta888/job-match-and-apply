@@ -153,6 +153,15 @@ Profilbelege. Die bisherige Auswahl bleibt als eigenständige Version erhalten.
 
 ## Eigene Angaben zur Bewerbung
 
+Den **KI-Antwortstil** wählst du vor dem Abgleich in der Jobsuche, in **Meine Jobs**
+oder in der Bewerbungswerkstatt aus. **Als Standard** merkt sich die Auswahl in
+diesem Browser. Du kannst sie auch unter **KI einrichten** festlegen. Ohne Auswahl
+ist der Ton sachlich. Beim ersten Abgleich liefert die KI Vorschläge für die
+offenen Fragen im gewählten Stil. Über die Tasten an der Antwort kannst du
+einzelne Texte umformulieren. Dabei erhält der Anbieter die Frage, die Anforderung,
+den Entwurf, den Stellentitel und passende freigegebene Belege. Erst **Übernehmen**
+macht einen Vorschlag zu deiner Angabe für dieses Dokument.
+
 Die Werkstatt startet den ersten Abgleich mit dem eingerichteten Anbieter
 automatisch. **Nur lokal prüfen** schaltet die Automatik im Browser aus.
 Beim KI-Abgleich erhält der Anbieter die Stellenanzeige, dafür freigegebene

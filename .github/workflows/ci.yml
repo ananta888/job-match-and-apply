@@ -37,6 +37,30 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  macos-app:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.15.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install PyYAML
+      - run: npm ci
+      - run: npm --prefix server ci --include=optional
+      - run: npm --prefix web ci
+      - run: npm test
+      - run: npm run build
+
   imap:
     runs-on: ubuntu-latest
     timeout-minutes: 10

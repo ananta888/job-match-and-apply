@@ -84,12 +84,14 @@ export class AgentLocalObservability {
   }
 
   async readLocal(): Promise<AgentLocalLogRecord[]> {
-    let text: string;
-    try { text = await readFile(this.path, 'utf8'); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; throw error; }
-    return text.split('\n').filter(Boolean).map((line, index) => {
-      try { return JSON.parse(line) as AgentLocalLogRecord; }
-      catch { throw new Error(`observability_log_corrupt:${index + 1}`); }
+    return this.serialized(async () => {
+      let text: string;
+      try { text = await readFile(this.path, 'utf8'); }
+      catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; throw error; }
+      return text.split('\n').filter(Boolean).map((line, index) => {
+        try { return JSON.parse(line) as AgentLocalLogRecord; }
+        catch { throw new Error(`observability_log_corrupt:${index + 1}`); }
+      });
     });
   }
 

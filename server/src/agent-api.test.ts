@@ -60,7 +60,6 @@ describe('agent control API', { timeout: 20_000 }, () => {
 
     expect(failed.status).toBe(500);
     expect(failed.text).not.toContain('PRIVATE-VALUE-CANARY');
-    await new Promise((resolve) => setTimeout(resolve, 50));
 
     // The concrete class replaces the constant that every 500 used to share.
     const recorded = await dependencies.observability.readLocal();
@@ -130,7 +129,6 @@ describe('agent control API', { timeout: 20_000 }, () => {
     expect(stream.text).not.toContain('PRIVATE-STREAM-FAILURE-CANARY');
     expect(stream.text).not.toContain('urn:job-match-and-apply:error');
 
-    await new Promise((resolve) => setTimeout(resolve, 50));
     const streamAudit = audit.events.filter((event) => event.operation.includes('/stream'));
     expect(streamAudit).toEqual([expect.objectContaining({ status: 200, category: 'stream_aborted' })]);
 
@@ -150,7 +148,6 @@ describe('agent control API', { timeout: 20_000 }, () => {
     const rejected = await request(app).post('/api/agent-runs').send({ providerId: 'fake' });
     expect(rejected.status).toBe(400);
     expect(rejected.body).toMatchObject({ category: 'validation', status: 400 });
-    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(audit.events.some((event) => event.status === 400)).toBe(true);
     expect(audit.events.every((event) => event.category !== 'stream_aborted')).toBe(true);
   });

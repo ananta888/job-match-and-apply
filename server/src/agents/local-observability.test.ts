@@ -19,6 +19,14 @@ describe('AgentLocalObservability', () => {
     expect(await log.readLocal()).toEqual([expect.objectContaining({ component: 'provider-adapter', operation: 'run.start', code: 'provider_failed', correlationHash: expect.stringMatching(/^sha256:/) })]);
   });
 
+  it('includes pending writes when a request finishes before the log reaches disk', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'agent-observability-'));
+    const log = new AgentLocalObservability(join(root, 'events.jsonl'), root);
+    const pending = log.record({ level: 'error', component: 'http', operation: 'request', code: 'stream_aborted' });
+    const recorded = await log.readLocal();
+    expect(recorded).toEqual([await pending]);
+  });
+
   it('rejects arbitrary debug detail fields instead of attempting best-effort redaction', async () => {
     const root = await mkdtemp(join(tmpdir(), 'agent-observability-'));
     const log = new AgentLocalObservability(join(root, 'events.jsonl'), root);

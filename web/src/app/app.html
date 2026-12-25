@@ -57,7 +57,7 @@
       <div>
         <p class="eyebrow">Arbeitsbereich</p>
         @if (section === 'overview' && design !== 'classic') { <p class="topbar-title">Übersicht</p> } @else {
-        <h1>{{ section === 'overview' ? 'Guten Tag' : section === 'search' ? 'Jobsuche' : section === 'jobs' ? 'Meine Jobs' : section === 'identity' ? 'Mein Profil' : section === 'cv' ? 'Lebenslauf-Studio' : section === 'sources' ? 'Quellen & MCP' : section === 'crm' ? 'Firmen & Antworten' : section === 'agents' ? 'Agent Center' : section === 'operations' ? 'Daten & Betrieb' : 'Bewerbungswerkstatt' }}</h1>
+        <h1>{{ section === 'overview' ? 'Guten Tag' : section === 'search' ? 'Jobsuche' : section === 'jobs' ? 'Meine Jobs' : section === 'identity' ? 'Mein Profil' : section === 'cv' ? 'Lebenslauf-Studio' : section === 'sources' ? 'Quellen & MCP' : section === 'crm' ? 'Firmen & Antworten' : section === 'diagnostics' ? 'Technik & Tests' : section === 'agents' ? 'Agent Center' : section === 'operations' ? 'Daten & Betrieb' : 'Bewerbungswerkstatt' }}</h1>
         }
       </div>
       <div class="top-actions">
@@ -72,6 +72,9 @@
       </div>
     </header>
 
+    <ng-template #diagnosticLink>
+      @if (section !== 'diagnostics') { <button type="button" class="text-button" (click)="select('diagnostics')">Technik &amp; Tests öffnen</button> }
+    </ng-template>
     @if (aiSetupOpen) {
       <section class="panel ai-setup" aria-labelledby="ai-setup-heading">
         <div class="panel-head"><h2 id="ai-setup-heading" tabindex="-1">KI einrichten</h2>
@@ -99,14 +102,22 @@
           <p>Der Filter gilt für Auftragstexte und Antworten an alle KI-Anbieter. Er nutzt Profilwerte und erkannte Angaben. Ergänze fehlende Namen, Schreibweisen und Adressen oben.</p>
           <button class="primary" type="button" [disabled]="aiSetupBusy" (click)="saveAiSetup()">{{ aiSetupBusy ? 'Speichert …' : 'KI-Einstellungen speichern' }}</button>
         } @else if (!agentConfigProfileError) { <p>KI-Einstellungen werden geladen …</p> }
-        @if (aiSetupError || agentConfigProfileError) { <p class="warning-box" role="alert">{{ aiSetupError || agentConfigProfileError }}</p> }
+        @if (aiSetupError || agentConfigProfileError) { <p class="warning-box" role="alert">{{ aiSetupError || agentConfigProfileError }} <ng-container *ngTemplateOutlet="diagnosticLink" /></p> }
       </section>
     }
 
     @if (notice) { <div class="toast success" role="status" aria-live="polite">{{ notice }}</div> }
-    @if (error) { <div class="toast error" role="alert" aria-live="assertive">{{ error }}</div> }
+    @if (error) { <div class="toast error" role="alert" aria-live="assertive">{{ error }} <ng-container *ngTemplateOutlet="diagnosticLink" /></div> }
 
-    @if (loading || !config) {
+    @if (section === 'diagnostics') {
+      @defer (on immediate) {
+        <app-technical-diagnostics [providers]="agentProviders" [profile]="agentConfigProfile?.profile"
+          [selectedProvider]="diagnosticProvider || agentOrchestrationForm.providerId"
+          [selectedInstallation]="diagnosticInstallation || selectedAgentOrchestrationInstallation()"
+          [sources]="sources" [runtime]="mcpRuntime" [capabilities]="capabilities" [demo]="config?.mcp?.mode !== 'stdio'"
+          [focusArea]="diagnosticArea" [loading]="agentBusy || agentConfigProfileBusy" (open)="diagnosticsAction($event)" />
+      }
+    } @else if (loading || !config) {
       <section class="loading"><span></span><p>Lokalen Arbeitsbereich laden …</p></section>
     } @else {
       @if (section === 'overview' && design !== 'classic') {
@@ -211,9 +222,9 @@
             }
             @if (comparison; as result) { <div class="panel"><strong>Erklärbarer Stellenvergleich</strong><p>{{ result.disclaimer }}</p>@for (item of result.comparison; track item.jobId) { <div class="summary-row"><span>{{ item.total }}</span><div><strong>{{ item.title }} · {{ item.company }}</strong><small>Suchpräferenz {{ item.factors['searchPreference'] }} · Evidence {{ item.factors['evidenceCoverage'] }} · Gaps {{ item.factors['gaps'] }} · Gehalt {{ item.factors['salary'] }}</small></div></div> }</div> }
             @if (portalAccessLocked()) {
-              <div class="warning-box" role="status" data-testid="portal-access-locked"><strong>Der Zugriff auf Jobportale ist noch ausgeschaltet</strong><p>Deshalb wurden keine Stellen gefunden. Öffne „Quellen &amp; MCP“, klicke auf „Portalzugriff freigeben“. Starte danach die Suche erneut.</p><button class="primary compact" type="button" (click)="select('sources')">Zur Portal-Freigabe</button></div>
+              <div class="warning-box" role="status" data-testid="portal-access-locked"><strong>Der Zugriff auf Jobportale ist noch ausgeschaltet</strong><p>Deshalb wurden keine Stellen gefunden. Öffne „Quellen &amp; MCP“, klicke auf „Portalzugriff freigeben“. Starte danach die Suche erneut.</p><button class="primary compact" type="button" (click)="select('sources')">Zur Portal-Freigabe</button> <ng-container *ngTemplateOutlet="diagnosticLink" /></div>
             }
-            @for (failure of visibleSearchFailures(); track failure.sourceId) { <div class="warning-box" role="status"><strong>{{ failure.sourceId }}: {{ failure.category }}</strong><p>{{ failure.detail }} {{ failure.retryable ? 'Die Quelle kann bewusst erneut versucht werden.' : 'Eingabe oder Policy prüfen.' }}</p></div> }
+            @for (failure of visibleSearchFailures(); track failure.sourceId) { <div class="warning-box" role="status"><strong>{{ failure.sourceId }}: {{ failure.category }}</strong><p>{{ failure.detail }} {{ failure.retryable ? 'Versuche es später erneut.' : 'Prüfe die Einstellungen der Quelle.' }}</p><ng-container *ngTemplateOutlet="diagnosticLink" /></div> }
             @if (offQueryMatches().length) { <div class="info-box" data-testid="off-query-matches"><strong>{{ offQueryMatches().length }} {{ showOffQueryMatches ? 'Treffer ohne Suchbegriff werden angezeigt' : 'Treffer ohne deinen Suchbegriff ausgeblendet' }}</strong><p>Das Portal hat diese Stellen geliefert, aber keiner deiner Suchbegriffe steht in Titel oder Text. <button class="text-button" type="button" (click)="showOffQueryMatches = !showOffQueryMatches">{{ showOffQueryMatches ? 'Wieder ausblenden' : 'Trotzdem anzeigen' }}</button></p></div> }
             @if (hiddenMatches().length) { <div class="info-box"><strong>{{ hiddenMatches().length }} ausgeblendet</strong><p>@for (match of hiddenMatches(); track match.job.id) { <button class="text-button" type="button" (click)="setJobDecision(match.job.id, 'neutral')">{{ match.job.title }} wieder anzeigen</button> }</p></div> }
             @if (!matches.length) {
@@ -241,7 +252,7 @@
         </section>
 
         @if (jobsNotice) { <div class="toast success" role="status">{{ jobsNotice }}</div> }
-        @if (jobsError) { <div class="toast error" role="alert">{{ jobsError }}</div> }
+        @if (jobsError) { <div class="toast error" role="alert">{{ jobsError }} <ng-container *ngTemplateOutlet="diagnosticLink" /></div> }
 
         <section class="jobs-overview">
           <div class="jobs-metrics">
@@ -388,7 +399,7 @@
                 <button class="secondary compact" type="button" [disabled]="cvBusy" (click)="editAdoptedCv()">Erneut bearbeiten</button>
               </div>
             }
-            @if (cvError) { <p class="warning-box" role="alert" data-testid="profile-cv-error">{{ cvError }}</p> }
+            @if (cvError) { <p class="warning-box" role="alert" data-testid="profile-cv-error">{{ cvError }} <ng-container *ngTemplateOutlet="diagnosticLink" /></p> }
             @if (cvNotice) { <p class="info-box" role="status">{{ cvNotice }}</p> }
             @defer (on immediate) { <app-cv-facts-editor [facts]="cvImport.facts" [busy]="busy || cvBusy || !!cvImport.adoption || cvImport.status === 'adopted' || cvImport.status === 'proposal_ready'" [revealSensitive]="revealSensitiveIdentity" [drafts]="cvFactDrafts"
               (draftChange)="updateCvFactDraftShared($event.fact, $event.field, $event.value)"
@@ -573,7 +584,7 @@
         <div class="cv-live-region" aria-live="polite" aria-atomic="true">
           @if (cvBusy) { <p role="status">Der Lebenslauf wird verarbeitet …</p> }
           @if (cvNotice) { <p class="info-box" role="status">{{ cvNotice }}</p> }
-          @if (cvError) { <p class="warning-box" role="alert">{{ cvError }}</p> }
+          @if (cvError) { <p class="warning-box" role="alert">{{ cvError }} <ng-container *ngTemplateOutlet="diagnosticLink" /></p> }
         </div>
 
         @if (cvStep === 1) {
@@ -679,7 +690,7 @@
                 <div class="cv-ai-live" aria-live="polite" aria-atomic="true">
                   @if (cvAiBusy) { <p role="status">KI-Optionen werden geladen …</p> }
                   @if (cvAiNotice) { <p class="info-box" role="status">{{ cvAiNotice }}</p> }
-                  @if (cvAiError) { <p class="warning-box" role="alert">{{ cvAiError }}</p> }
+                  @if (cvAiError) { <p class="warning-box" role="alert">{{ cvAiError }} <ng-container *ngTemplateOutlet="diagnosticLink" /></p> }
                 </div>
 
                 @if (cvAiOptions; as options) {
@@ -746,7 +757,7 @@
                     }
                     <dl class="cv-ai-run-meta"><div><dt>Provider</dt><dd>{{ cvAiProviderLabel(run.provider.id) }} · {{ run.provider.version }}</dd></div><div><dt>Versuch</dt><dd>{{ run.attempt }}</dd></div><div><dt>Gestartet</dt><dd>{{ run.createdAt | date:'short' }}</dd></div><div><dt>Laufdaten werden gelöscht am</dt><dd>{{ run.expiresAt | date:'short' }}</dd></div></dl>
                     <details class="cv-fact-technical"><summary>Technische Details</summary><p>Import-Revision {{ run.binding.cvImportRevision }} · <code>{{ run.binding.cvImportSha256 }}</code></p></details>
-                    @if (run.failure; as failure) { <div class="warning-box" role="alert"><strong>{{ cvAiFailureLabel(failure.code) }}</strong><p>{{ failure.retryable ? 'Du kannst es nach erneuter Datenfreigabe noch einmal versuchen.' : 'Ein einfacher neuer Versuch hilft hier meist nicht.' }} Deine Angaben im Lebenslauf sind unverändert.</p><p class="field-help">Fehlercode: <code>{{ failure.stage }} · {{ failure.code }}</code></p></div> }
+                    @if (run.failure; as failure) { <div class="warning-box" role="alert"><strong>{{ cvAiFailureLabel(failure.code) }}</strong><p>{{ failure.retryable ? 'Du kannst es nach erneuter Datenfreigabe noch einmal versuchen.' : 'Ein einfacher neuer Versuch hilft hier meist nicht.' }} Deine Angaben im Lebenslauf sind unverändert.</p><p class="field-help">Fehlercode: <code>{{ failure.stage }} · {{ failure.code }}</code></p> <ng-container *ngTemplateOutlet="diagnosticLink" /></div> }
                     @if (run.proposal?.discardedCount; as discarded) { <div class="info-box" data-testid="cv-ai-discarded"><strong>{{ discarded }} {{ discarded === 1 ? 'Angabe' : 'Angaben' }} verworfen</strong><p>Diese Vorschläge standen nicht wortgetreu in deinem Lebenslauf und wurden deshalb nicht übernommen. Wo ein Feld betroffen war, steht eine offene Frage; fehlende Angaben kannst du selbst ergänzen.</p></div> }
                     @if (run.result; as result) { <div class="info-box ready" data-testid="cv-ai-result"><strong>{{ cvAiRecognitionVersionActive(run) ? 'Neuer KI-Erkennungsstand aktiv' : 'KI-Erkennungsstand angelegt' }}</strong><p>{{ result.stagedFactIds.length }} Fakten · CV-Revision {{ result.cvImportRevision }} · weiterhin ungeprüft. {{ cvAiRecognitionVersionActive(run) ? 'Der vorherige Stand bleibt über die Stand-Leiste auswählbar.' : 'Aktuell ist ein anderer Erkennungsstand ausgewählt.' }}</p></div> }
                   </section>
@@ -801,7 +812,7 @@
                     <button class="primary" type="button" data-testid="cv-confirm-adopt" (click)="confirmCvRecognitionVersion(true)" [disabled]="cvBusy || cvRecognitionVersionBusy || cvAiRunActive()">Alle offenen Angaben bestätigen und übernehmen</button>
                   }
                   <button class="primary" data-testid="cv-adopt" [hidden]="workflow === 'quick' && cvFactCount('pending') > 0 && !!cvRecognitionActiveVersion()" type="button" (click)="adoptCvFacts()" [disabled]="cvBusy || cvFactCount('pending') > 0 || cvFactCount('confirmed') < 1">{{ cvBusy ? 'Übernahme läuft …' : 'Geprüfte Angaben ins Profil übernehmen' }}</button>
-                  @if (cvError) { <p class="warning-box cv-adoption-error" role="alert" data-testid="cv-adopt-error">{{ cvError }}</p> }
+                  @if (cvError) { <p class="warning-box cv-adoption-error" role="alert" data-testid="cv-adopt-error">{{ cvError }} <ng-container *ngTemplateOutlet="diagnosticLink" /></p> }
 
                   @if (cvRevocableAdoption(); as revocable) {
                     <div class="cv-claim-management" data-testid="cv-claim-management">
@@ -975,7 +986,7 @@
               @if (cvApplicationCases().length) { <optgroup label="Lebenslauf-Fälle">@for (application of cvApplicationCases(); track application.id) { <option [value]="application.id">{{ application.job.company }} · {{ application.job.title }} · {{ application.identityMode }}</option> }</optgroup> }
               @if (cvJobsWithoutCvCase().length) { <optgroup label="Weitere Stellen – Lebenslauf-Fall wird angelegt">@for (application of cvJobsWithoutCvCase(); track application.id) { <option [value]="'new:' + application.id">{{ application.job.company }} · {{ application.job.title }}</option> }</optgroup> }
             </select></fieldset>
-            @if (cvError) { <p class="warning-box" role="alert">{{ cvError }}</p> }
+            @if (cvError) { <p class="warning-box" role="alert">{{ cvError }} <ng-container *ngTemplateOutlet="diagnosticLink" /></p> }
             @if (cvSelectedApplicationCase(); as application) {
               <article class="cv-target-card"><span class="source-logo big">{{ application.job.sourceId.slice(0, 2) }}</span><div>@if (jobUrl(application.job); as url) { <h3><a class="job-link" [href]="url" target="_blank" rel="noopener noreferrer" (click)="$event.stopPropagation()" title="Originalanzeige in neuem Tab öffnen">{{ application.job.title }} <span aria-hidden="true">↗</span></a></h3> } @else { <h3>{{ application.job.title }}</h3> }<p>{{ application.job.company }} · {{ application.job.location }} · Fallrevision {{ application.revision }}</p><div class="chips">@for (skill of application.job.skills; track skill) { <span class="chip">{{ skill }}</span> }</div></div><span class="status" [class.ok]="application.identityMode === 'real'">{{ application.identityMode }}</span></article>
               @if (application.identityMode === 'incognito') { <div class="warning-box"><strong>Nur Vorschau</strong><p>Mit einer Inkognito-Identität bleiben Finalisierung, Verwendung und externe Übermittlung gesperrt.</p></div> }
@@ -994,7 +1005,7 @@
                 <button class="primary" data-testid="cv-agent-start" type="button" (click)="startCvAgentOrchestration()" [disabled]="agentOrchestrationBusy || !!cvAgentStartUnavailableReason()">Evidence-Agentenkette starten</button>
                 @if (cvAgentStartUnavailableReason(); as reason) { <p class="approval-block-reason" role="status">Hinweis: {{ reason }}</p> }
                 @if (agentProfileRuntimeFixAvailable()) { <div class="warning-box"><strong>Profil-Laufzeit angleichen</strong><p>Die Profilregel verlangt eine andere Laufzeit als die gewählte Installation. Passe die Regel an die gewählte Installation an , oder wähle eine passende Installation.</p><button class="primary compact" data-testid="agent-profile-runtime-fix" type="button" (click)="alignAgentProfileRuntimeTo()" [disabled]="agentConfigProfileBusy">Profil-Laufzeit angleichen</button></div> }
-                @if (agentOrchestrationError) { <p class="warning-box" role="alert">{{ agentOrchestrationError }}</p> }
+                @if (agentOrchestrationError) { <p class="warning-box" role="alert">{{ agentOrchestrationError }} <ng-container *ngTemplateOutlet="diagnosticLink" /></p> }
               </div></article>
               <article><span>2</span><div><h3>HTML automatisch ansehen</h3><p>Nach dem fünften Agenten wird das Ergebnis direkt unten eingeblendet. JSON-Pakete, Reviews und Freigaben müssen für die Anzeige nicht geöffnet werden.</p>@if (cvAgentOrchestration(); as currentRun) { <span class="status" [class.ok]="!!agentOrchestrationResultArtifact(currentRun)">{{ agentOrchestrationResultArtifact(currentRun) ? 'HTML bereit' : agentOrchestrationStatusLabel(currentRun.status) }}</span> }</div></article>
             </div>
@@ -1007,7 +1018,7 @@
                     <div><span class="kicker">FÜNFTER AGENT · FERTIG</span><h4 id="cv-agent-final-html-heading">Finale HTML-Version</h4><p>Das Ergebnis ist vollständig und wird direkt angezeigt.</p></div>
                     <iframe data-testid="cv-agent-html-result" [src]="resultUrl" sandbox title="Finale HTML-Version des Lebenslaufs"></iframe>
                   </section>
-                } @else { @if (['failed', 'cancelled', 'cancelling', 'waiting_for_gate', 'orphaned'].includes(orchestration.status)) { <div class="warning-box" role="status" data-testid="cv-agent-notices"><strong>Hinweis</strong><p>{{ agentOrchestrationFailureLabel(orchestration) }} — die fertigen Schritte bleiben erhalten; betroffene Schritte kannst du in der Liste einzeln wiederholen.</p>@if (canRetryFinalizerQuickly(orchestration)) { <button class="secondary" data-testid="finalizer-fast-retry" type="button" (click)="retryFinalizerQuickly(orchestration)" [disabled]="applicationRetryBusy">Nur Abschluss schnell wiederholen · Reasoning Aus</button> }</div> } @else { <p role="status">Die Agenten arbeiten. Sobald der Finalizer abgeschlossen ist, erscheint die HTML-Seite hier automatisch.</p> } }
+                } @else { @if (['failed', 'cancelled', 'cancelling', 'waiting_for_gate', 'orphaned'].includes(orchestration.status)) { <div class="warning-box" role="status" data-testid="cv-agent-notices"><strong>Hinweis</strong><p>{{ agentOrchestrationFailureLabel(orchestration) }}. Fertige Schritte bleiben erhalten. Du kannst einzelne Schritte wiederholen.</p><ng-container *ngTemplateOutlet="diagnosticLink" />@if (canRetryFinalizerQuickly(orchestration)) { <button class="secondary" data-testid="finalizer-fast-retry" type="button" (click)="retryFinalizerQuickly(orchestration)" [disabled]="applicationRetryBusy">Nur Abschluss schnell wiederholen · Reasoning Aus</button> }</div> } @else { <p role="status">Die Agenten arbeiten. Sobald der Finalizer abgeschlossen ist, erscheint die HTML-Seite hier automatisch.</p> } }
               </section>
             }
             @if (cvImport?.proposal; as proposal) {
@@ -1046,6 +1057,7 @@
             <div><small>Protokollverbindung</small><strong>{{ mcpRuntime?.connected ? 'Verbunden' : 'Nicht verbunden' }}</strong></div>
           </section>
           <p class="runtime-note">{{ mcpRuntime?.note || 'Runtime-Status wird ausschließlich über GET /api/sources/runtime geprüft.' }}</p>
+          @if (mcpRuntime?.state === 'invalid') { <ng-container *ngTemplateOutlet="diagnosticLink" /> }
           @if (mcpRuntimeCandidates.length) {
             <section class="mcp-runtimes" data-testid="mcp-runtime-candidates" aria-label="Verfügbare MCP-Runtimes">
               <h4>Runtime wählen — beide Umgebungen werden aktiv geprüft</h4>
@@ -1098,7 +1110,7 @@
               @defer (on immediate) {
                 <app-application-topics [claims]="candidateProfile?.claims ?? []"
                     [providerId]="agentOrchestrationForm.providerId" [providerName]="cvAiProviderLabel(agentOrchestrationForm.providerId)"
-                    [installation]="selectedAgentOrchestrationInstallation()" (setup)="openAiSetup()" [job]="match.job" [documentType]="documentType"
+                    [installation]="selectedAgentOrchestrationInstallation()" (setup)="openAiSetup()" (diagnostics)="select('diagnostics')" [job]="match.job" [documentType]="documentType"
                   [plan]="topicPlan(match.job, documentType)" (openProfile)="select('identity')" />
               }
             }
@@ -1132,7 +1144,7 @@
                 @defer (on immediate) {
                   <app-application-topics [claims]="candidateProfile?.claims ?? []"
                     [providerId]="agentOrchestrationForm.providerId" [providerName]="cvAiProviderLabel(agentOrchestrationForm.providerId)"
-                    [installation]="selectedAgentOrchestrationInstallation()" (setup)="openAiSetup()" [job]="application.job" [documentType]="application.documentType"
+                    [installation]="selectedAgentOrchestrationInstallation()" (setup)="openAiSetup()" (diagnostics)="select('diagnostics')" [job]="application.job" [documentType]="application.documentType"
                     [plan]="caseTopicPlan(application)" (openProfile)="select('identity')" />
                 }
                 <section class="cv-agent-progress" data-testid="application-agent-chain" aria-labelledby="application-agent-heading">
@@ -1143,7 +1155,7 @@
                   <button class="primary" data-testid="application-agent-start" type="button" (click)="startApplicationAgentOrchestration()" [disabled]="agentOrchestrationBusy || !!applicationAgentStartUnavailableReason()">Fünf Agenten starten</button>
                   @if (applicationAgentStartUnavailableReason(); as reason) { <p class="approval-block-reason" role="status">Hinweis: {{ reason }}</p> }
                   @if (agentProfileRuntimeFixAvailable()) { <div class="warning-box"><strong>Profil-Laufzeit angleichen</strong><p>Die Profilregel verlangt eine andere Laufzeit als die gewählte Installation. Passe die Regel an die gewählte Installation an , oder wähle eine passende Installation.</p><button class="primary compact" data-testid="agent-profile-runtime-fix" type="button" (click)="alignAgentProfileRuntimeTo()" [disabled]="agentConfigProfileBusy">Profil-Laufzeit angleichen</button></div> }
-                  @if (agentOrchestrationError) { <p class="warning-box" role="alert">{{ agentOrchestrationError }}</p> }
+                  @if (agentOrchestrationError) { <p class="warning-box" role="alert">{{ agentOrchestrationError }} <ng-container *ngTemplateOutlet="diagnosticLink" /></p> }
                   @if (applicationAgentOrchestration(); as orchestration) {
                     <div class="cv-inline-actions"><span class="status">{{ agentOrchestrationStatusLabel(orchestration.status) }}</span><button class="secondary compact" type="button" (click)="refreshApplicationAgentStatus()" [disabled]="agentOrchestrationBusy">Status aktualisieren</button><button class="secondary compact" type="button" (click)="openApplicationAgentOrchestration()">Im Agent Center öffnen</button></div>
                     @if (orchestration.runConfig; as runConfig) { <p class="agent-config-contract-note" data-testid="application-run-config">Eingefroren: {{ agentProviderName(runConfig.providerId) }} · {{ runConfig.model || 'Profilstandard' }} · Workflow {{ runConfig.workflowVersion }} · Laufzeit {{ runConfig.runtimeTarget }}</p> }
@@ -1168,7 +1180,7 @@
                           </div>
                         }
                         @if (orchestration.status === 'failed' && !applicationFinalizerRound()) {
-                          <div class="warning-box" role="status"><strong>Hinweis</strong><p>Der Lauf ist nicht durchgelaufen: {{ agentOrchestrationFailureLabel(orchestration) }} — die fertigen Schritte bleiben erhalten; betroffene Schritte kannst du einzeln wiederholen.</p>
+                          <div class="warning-box" role="status"><strong>Hinweis</strong><p>Der Lauf ist nicht durchgelaufen: {{ agentOrchestrationFailureLabel(orchestration) }}. Fertige Schritte bleiben erhalten.</p><ng-container *ngTemplateOutlet="diagnosticLink" />
                           @if (canRetryFinalizerQuickly(orchestration)) { <button class="secondary" data-testid="finalizer-fast-retry" type="button" (click)="retryFinalizerQuickly(orchestration)" [disabled]="applicationRetryBusy">Nur Abschluss schnell wiederholen · Reasoning Aus</button> }
                           @if (applicationRetryNode(); as retryNode) { <button class="primary compact" data-testid="application-node-retry" type="button" (click)="retryApplicationFailedNode()" [disabled]="applicationRetryBusy">Schritt „{{ retryNode.role }}“ mit fester Konfiguration wiederholen</button> }</div>
                         } @else if (orchestration.status === 'cancelled' || orchestration.status === 'cancelling') {
@@ -1392,7 +1404,7 @@
               <div class="agent-config-save"><div><p>Bei einem zwischenzeitlich geänderten Profil antwortet der Server mit 409; der Browser überschreibt den neueren Stand nicht.</p></div><button class="primary" data-testid="save-agent-config-profile" type="button" (click)="saveAgentConfigProfile()" [disabled]="agentConfigProfileBusy || !!agentConfigProfileSaveUnavailableReason()">{{ agentConfigProfileBusy ? 'Wird geprüft …' : 'Sicherheitsprofil per CAS speichern' }}</button></div>
             }
           } @else { <div class="approval-empty"><strong>Sicherheitsprofil wird geladen</strong><p>Bis zur Serverantwort werden keine lokalen Profilwerte angenommen.</p></div> }
-          @if (agentConfigProfileError) { <p class="approval-block-reason" role="alert">{{ agentConfigProfileError }}</p> }
+          @if (agentConfigProfileError) { <p class="approval-block-reason" role="alert">{{ agentConfigProfileError }} <ng-container *ngTemplateOutlet="diagnosticLink" /></p> }
         </section>
 
         <section class="panel agent-provider-setup" data-testid="agent-provider-setup" aria-labelledby="agent-provider-setup-heading">
@@ -1448,7 +1460,7 @@
               </ul>
             }
           </fieldset>
-          @if (agentProviderSetupError) { <p class="approval-block-reason" role="alert">{{ agentProviderSetupError }}</p> }
+          @if (agentProviderSetupError) { <p class="approval-block-reason" role="alert">{{ agentProviderSetupError }} <ng-container *ngTemplateOutlet="diagnosticLink" /></p> }
         </section>
 
         <section class="stats-grid agent-metrics" aria-label="Agent-Center-Status">
@@ -1486,7 +1498,7 @@
                 } @empty { <li class="queue-empty"><strong>Keine wartenden Runs</strong><p>Neue Runs erscheinen mit Position, Priorität und jedem wirksamen Blockgrund.</p></li> }
               </ol>
             } @else { <div class="approval-empty"><strong>Queue-Diagnose wird geladen</strong><p>Bis zur bestätigten Serverantwort werden keine Kapazitäten angenommen.</p></div> }
-            @if (agentOperationalError) { <div class="warning-box" role="status"><strong>Betriebsdiagnose nicht aktuell</strong><p>{{ agentOperationalError }}</p></div> }
+            @if (agentOperationalError) { <div class="warning-box" role="status"><strong>Betriebsdiagnose nicht aktuell</strong><p>{{ agentOperationalError }} <ng-container *ngTemplateOutlet="diagnosticLink" /></p></div> }
           </article>
 
           <article class="panel agent-recovery-console" data-testid="agent-recovery-console" aria-labelledby="agent-recovery-heading">
@@ -1662,12 +1674,12 @@
                     </section>
                   }
                   @if (['queued', 'running', 'waiting_for_gate'].includes(orchestration.status)) { <div class="orchestration-cancel"><label class="explicit-confirmation"><input type="checkbox" [(ngModel)]="agentOrchestrationCancelConfirmed"><span>Orchestrierung in exakt Revision {{ orchestration.revision }} abbrechen.</span></label><button class="danger-button" type="button" (click)="cancelAgentOrchestration()" [disabled]="agentOrchestrationBusy || !agentOrchestrationCancelConfirmed">Revisionsgebunden abbrechen</button></div> }
-                  @if (orchestration.failureReason) { <div class="warning-box" role="status" data-testid="agent-center-notices"><strong>Hinweis</strong><p>{{ agentOrchestrationFailureLabel(orchestration) }} — fertige Schritte bleiben erhalten; betroffene Schritte lassen sich in der Liste einzeln wiederholen.</p></div> }
+                  @if (orchestration.failureReason) { <div class="warning-box" role="status" data-testid="agent-center-notices"><strong>Hinweis</strong><p>{{ agentOrchestrationFailureLabel(orchestration) }}. Fertige Schritte bleiben erhalten. Du kannst einzelne Schritte wiederholen.</p><ng-container *ngTemplateOutlet="diagnosticLink" /></div> }
                 </article>
               }
             </div>
           </div>
-          @if (agentOrchestrationError) { <p class="approval-block-reason orchestration-error" role="alert">{{ agentOrchestrationError }}</p> }
+          @if (agentOrchestrationError) { <p class="approval-block-reason orchestration-error" role="alert">{{ agentOrchestrationError }} <ng-container *ngTemplateOutlet="diagnosticLink" /></p> }
         </section>
 
         <section class="agent-workspace">
@@ -1722,7 +1734,7 @@
                   } @else if (agentPreflightLoading) {
                     <p class="preflight-pending" role="status">Serverseitige Startprüfung läuft …</p>
                   } @else if (agentPreflightError) {
-                    <p class="preflight-blocking-reason" role="alert"><strong>Startprüfung nicht verfügbar:</strong> {{ agentPreflightError }}</p>
+                    <p class="preflight-blocking-reason" role="alert"><strong>Startprüfung nicht verfügbar:</strong> {{ agentPreflightError }} <ng-container *ngTemplateOutlet="diagnosticLink" /></p>
                   } @else {
                     <p class="preflight-pending">Gib zuerst einen konkreten Auftrag ein. Danach prüft der Server Provider, Runtime, Workspace, Datenumfang, Tools, Netzwerk und Limits ohne einen Agenten oder die Jobsuche zu starten.</p>
                   }
@@ -1832,7 +1844,7 @@
                 </section>
               }
 
-              @if (run.output || run.error) { <section class="agent-result" [class.result-error]="!!run.error"><div class="panel-head"><span class="kicker">{{ run.error ? 'FEHLER' : 'ERGEBNIS' }}</span><button class="text-button" type="button" (click)="copyAgentResult(run)">Ergebnis redigiert kopieren</button></div><pre>{{ run.error || run.output }}</pre>@if (run.output) { <div class="artifact-proposal"><span class="status">PROPOSAL-ONLY</span><p id="agent-artifact-promotion-reason">{{ agentArtifactPromotionReason() }}</p><button class="secondary compact" type="button" [disabled]="!agentArtifactPromotionAvailable(run)" aria-describedby="agent-artifact-promotion-reason">In validierte Dokumentrevision übernehmen</button></div> }</section> }
+              @if (run.output || run.error) { <section class="agent-result" [class.result-error]="!!run.error"><div class="panel-head"><span class="kicker">{{ run.error ? 'FEHLER' : 'ERGEBNIS' }}</span><button class="text-button" type="button" (click)="copyAgentResult(run)">Ergebnis redigiert kopieren</button></div><pre>{{ run.error || run.output }}</pre>@if (run.error) { <ng-container *ngTemplateOutlet="diagnosticLink" /> }@if (run.output) { <div class="artifact-proposal"><span class="status">PROPOSAL-ONLY</span><p id="agent-artifact-promotion-reason">{{ agentArtifactPromotionReason() }}</p><button class="secondary compact" type="button" [disabled]="!agentArtifactPromotionAvailable(run)" aria-describedby="agent-artifact-promotion-reason">In validierte Dokumentrevision übernehmen</button></div> }</section> }
               @if (agentExportPreview) { <section class="agent-export"><div class="panel-head"><div><span class="kicker">EXPORT & REPLAY</span><h3>Portable, redigierte Run-Akte</h3></div><button class="text-button" type="button" (click)="agentExportPreview = undefined">Schließen</button></div><p>Die Vorschau enthält Run-Konfiguration, redigierte Events, Entscheidungen, Nutzung und Provenienz. Ein Replay startet nie automatisch.</p><pre>{{ agentExportPreview | json }}</pre></section> }
             } @else {
               <div class="empty agent-detail-empty"><span>⌘</span><h3>Run auswählen</h3><p>Wähle links einen bestehenden Lauf oder starte einen neuen. Ausgabe, Toolereignisse und Freigaben erscheinen dann hier.</p></div>

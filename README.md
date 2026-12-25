@@ -70,6 +70,24 @@ bei Bedarf anhaken. Für die öffentliche Suche ist kein Login nötig.
 
 [Schritt für Schritt für Windows, WSL, macOS und Linux, mit Fehlerhilfe](docs/setup-job-search-mcp.md)
 
+## Technik & Tests
+
+Im gleichnamigen Menüpunkt zeigt **Neu erkennen** die lokale MCP-Verbindung und die
+installierten Agenten. Die beiden Live-Tests starten erst auf Knopfdruck.
+
+- **Suche testen** fragt das gewählte Portal über den eingerichteten MCP-Server nach
+  „Projekt“. Die App speichert weder Treffer noch einen Suchlauf. Eine leere Antwort
+  wird getrennt von einem Fehler angezeigt.
+- **Modell testen** startet die gewählte Agenteninstallation mit dem gespeicherten
+  Modell oder dessen Standard. Sie muss einen zufälligen Prüfcode als JSON zurückgeben.
+  Dafür werden keine Bewerbungsdaten mitgeschickt. Der Anbieter kann Kosten berechnen.
+  API-Schlüssel werden pro Anbieter eingerichtet. Ein erfolgreicher direkter
+  OpenRouter-Test bestätigt daher keine separate OpenCode-Anmeldung.
+
+Bei einer Störung führen die Schaltflächen an der Fehlermeldung zu den Tests.
+Unter **Installation & Fehlerhilfe** stehen die Befehle für die Basisinstallation,
+den optionalen Browser und die lokale Diagnose.
+
 ## Vom Lebenslauf zur Suche
 
 Öffne **Jobsuche**. **Mein Profil** übernimmt aus dem gültigen Kandidatenprofil zuerst

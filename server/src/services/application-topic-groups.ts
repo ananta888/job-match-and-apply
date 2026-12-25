@@ -80,11 +80,12 @@ export class TopicRequestError extends Error {
 
 export function topicErrorCode(error: unknown): string {
   const known = ['openrouter_output_truncated', 'timed_out', 'rate_limit', 'provider_auth_failed',
-    'provider_unavailable', 'invalid_response', 'emergency_stop', 'budget_exceeded'];
+    'provider_unavailable', 'invalid_response', 'emergency_stop', 'budget_exceeded', 'provider_reported_error',
+    'model_unavailable', 'insufficient_credit'];
   return error instanceof TopicRequestError && known.includes(error.code) ? error.code : 'agent_unavailable';
 }
 
-export async function runTopicRequest(api: AgentApiDependencies, request: AgentRunRequest, signal: AbortSignal) {
+export async function runPrivateAnalysis(api: AgentApiDependencies, request: AgentRunRequest, signal: AbortSignal) {
   const store = api.store as AgentRunStore & { deleteRuns?: (ids: string[]) => Promise<unknown> };
   if (api.emergencyStop.enabled) throw new TopicRequestError('emergency_stop');
   if (!store.deleteRuns || signal.aborted) throw new Error('agent_unavailable');
@@ -96,10 +97,21 @@ export async function runTopicRequest(api: AgentApiDependencies, request: AgentR
       if (run?.state === 'succeeded') {
         const messages = (await api.center.events(id)).filter(e => e.kind === 'agent_message_completed')
           .map(e => (e.data as Record<string, unknown>).text).filter((text): text is string => typeof text === 'string');
-        return messages.join('');
+        return { text: messages.join(''), protocol: run.capabilities?.protocolVersion,
+          adapter: run.capabilities?.adapterVersion };
       }
       if (!run || !['queued', 'starting', 'running'].includes(run.state)) {
-        throw new TopicRequestError(run?.failure?.code ?? run?.state ?? 'agent_unavailable');
+        const code = run?.failure?.code ?? run?.state ?? 'agent_unavailable';
+        if (code === 'provider_reported_error' || code === 'provider_unavailable') {
+          const messages = (await api.center.events(id)).filter(event => event.kind === 'error')
+            .map(event => String(event.data['message'] ?? '')).join(' ');
+          if (/\b(?:401|403|unauthorized|authentication|api[ _-]?key|key|anmeldung)\b/i.test(messages)) {
+            throw new TopicRequestError('provider_auth_failed');
+          }
+          if (/\b(?:402|insufficient credits?)\b/i.test(messages)) throw new TopicRequestError('insufficient_credit');
+          if (/\b(?:404|model not found|unknown model)\b/i.test(messages)) throw new TopicRequestError('model_unavailable');
+        }
+        throw new TopicRequestError(code);
       }
       await delay(250, undefined, { signal });
     }

@@ -1,4 +1,13 @@
-export type Section = 'overview' | 'search' | 'jobs' | 'identity' | 'cv' | 'sources' | 'applications' | 'crm' | 'agents' | 'operations';
+export type Section = 'overview' | 'search' | 'jobs' | 'identity' | 'cv' | 'sources' | 'applications' | 'crm' | 'agents' | 'operations' | 'diagnostics';
+
+export interface DiagnosticResult {
+  code: string;
+  elapsedMs?: number;
+  count?: number;
+  model?: string;
+  protocol?: string;
+  adapter?: string;
+}
 export type WorkModel = 'remote' | 'hybrid' | 'onsite' | 'unknown';
 export type EmploymentType = 'full_time' | 'part_time' | 'contract' | 'freelance' | 'internship' | 'unknown';
 

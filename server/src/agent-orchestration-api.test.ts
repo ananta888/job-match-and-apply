@@ -27,6 +27,17 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
+it('reports a CLI authentication failure without returning private process output', async () => {
+  const provider = new FakeAgentProvider({
+    steps: [{ kind: 'error', data: { code: 'APIError', message: 'invalid API key: private details' } }],
+    outcome: { state: 'failed', failure: { code: 'provider_reported_error', message: 'CLI error', retryable: false } }
+  });
+  const { app } = await apiFixture({ provider, isolated: true });
+  const reply = await request(app).post('/api/diagnostics/agent').send({ providerId: 'fake', runtimeTarget }).expect(200);
+  expect(reply.body.code).toBe('provider_auth_failed');
+  expect(reply.text).not.toContain('private details');
+});
+
 it('groups topics with the selected tool-free provider and only returns eligible reference IDs', async () => {
   const output = {
     groups: [{ title: 'Auslieferung und Betrieb', items: [0, 1], question: { item: 1, text: 'Welche Anlagen hast du betrieben?' } }],
@@ -59,6 +70,30 @@ it('reports a truncated topic answer without exposing provider response details'
   expect(reply.text).not.toContain('private raw data');
   expect(await dependencies.store.list()).toEqual([]);
 }, 15000);
+
+it('requires a fresh JSON proof through the actual selected adapter and discards the diagnostic run', async () => {
+  class Probe extends FakeAgentProvider {
+    override async start(context: ProviderRunContext): Promise<AgentRunHandle> {
+      expect(context.request.task).not.toContain(realIdentity.fullName);
+      expect(context.request.metadata?.requiredRootMcpTools).toEqual([]);
+      const text = context.request.task.slice(context.request.task.indexOf('{'));
+      return new FakeAgentProvider({ steps: [{ kind: 'agent_message_completed', data: { text } }] }).start(context);
+    }
+  }
+  const { app, dependencies } = await apiFixture({ provider: new Probe(), isolated: true });
+  const body = { providerId: 'fake', runtimeTarget };
+  await request(app).post('/api/diagnostics/agent').send({ ...body, prompt: 'custom input' }).expect(400);
+  const reply = await request(app).post('/api/diagnostics/agent').send(body).expect(200);
+  expect(reply.body.code).toBe('ok');
+  expect(reply.body).not.toHaveProperty('text');
+  expect(await dependencies.store.list()).toEqual([]);
+});
+
+it('does not count a successful process with a wrong answer as a working model', async () => {
+  const { app } = await apiFixture({ provider: new FakeAgentProvider(), isolated: true });
+  const reply = await request(app).post('/api/diagnostics/agent').send({ providerId: 'fake', runtimeTarget }).expect(200);
+  expect(reply.body.code).toBe('invalid_response');
+});
 
 const runtimeTarget = FAKE_RUNTIME_TARGET;
 const digest = (value: string): string => createHash('sha256').update(value).digest('hex');

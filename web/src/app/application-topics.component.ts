@@ -10,7 +10,10 @@ function topicFailure(code: unknown, status: number): string {
   switch (code) {
     case 'openrouter_output_truncated': return 'Die Antwort wurde abgeschnitten. Versuche es erneut oder wähle ein anderes Modell.';
     case 'invalid_response': return 'Die KI hat keine verwendbaren Themen geliefert. Versuche den Abgleich erneut.';
-    case 'provider_auth_failed': return 'Der Anbieter hat die Anmeldung abgelehnt. Prüfe den API-Key unter „KI einrichten“.';
+    case 'provider_auth_failed': return 'Die Anmeldung ist fehlgeschlagen. Prüfe den API-Key des gewählten Anbieters.';
+    case 'provider_reported_error': return 'Der Agent ist gestartet, meldet aber einen Fehler beim Modellaufruf.';
+    case 'model_unavailable': return 'Die Modellkennung oder die API-Adresse ist ungültig.';
+    case 'insufficient_credit': return 'Das Guthaben beim Anbieter reicht für den Modellaufruf nicht aus.';
     case 'rate_limit': return 'Der Anbieter begrenzt gerade die Anfragen. Versuche es in einigen Minuten erneut.';
     case 'timed_out': return 'Die KI hat zu lange gebraucht. Versuche es erneut oder wähle ein schnelleres Modell.';
     case 'provider_unavailable': return 'Die Anfrage ist beim Anbieter fehlgeschlagen. Prüfe Modell, Guthaben und Verbindung.';
@@ -37,6 +40,7 @@ export class ApplicationTopicsComponent implements OnChanges, OnDestroy {
   @Input() providerName = '';
   @Input() installation?: AgentProviderInstallation;
   readonly setup = output<void>();
+  readonly diagnostics = output<void>();
   readonly question = questionFor;
   groups: TopicGroup[] = [];
   grouping = false;

@@ -1,4 +1,5 @@
-import { runTopicRequest, topicRequest, topicErrorCode } from './services/application-topic-groups.js';
+import { testJobSearch } from './services/technical-diagnostics.js';
+import { runPrivateAnalysis, topicRequest, topicErrorCode } from './services/application-topic-groups.js';
 import { maskPrompt } from './agents/prompt-privacy.js';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
@@ -71,7 +72,7 @@ import { EncryptedAgentRunStore } from './agents/encrypted-run-store.js';
 import { FakeAgentProvider } from './agents/fake-agent-provider.js';
 import { ClaudeCliAgentAdapter, CodexExecAgentAdapter, OpenCodeAgentAdapter } from './agents/provider-adapters.js';
 import { AcpAgentAdapter } from './agents/acp-adapter.js';
-import { completionEndpoint, OpenRouterHttpAgentAdapter } from './agents/openrouter-http-adapter.js';
+import { completionEndpoint, OPENROUTER_DEFAULT_MODEL, OpenRouterHttpAgentAdapter } from './agents/openrouter-http-adapter.js';
 import { AgentRuntimeDiscovery } from './agents/runtime-discovery.js';
 import {
   JsonVersionApprovalStore, MemoryVersionApprovalStore, VersionApprovalConflictError, VersionApprovalNotFoundError,
@@ -4171,6 +4172,51 @@ export function createApp(
     response.json(draft);
   }));
 
+  app.post('/api/diagnostics/search', asyncRoute(async (request, response) => {
+    response.setHeader('cache-control', 'no-store');
+    const { sourceId } = z.object({ sourceId: z.string().regex(/^[a-z0-9-]{1,80}$/) }).strict().parse(request.body);
+    const start = Date.now();
+    const config = await store.load();
+    const result = await testJobSearch(config, sourceFor(config), sourceId);
+    response.json({ ...result, sourceId, elapsedMs: Date.now() - start });
+  }));
+
+  app.post('/api/diagnostics/agent', asyncRoute(async (request, response) => {
+    response.setHeader('cache-control', 'no-store');
+    const payload = orchestrationCreateSchema.pick({
+      providerId: true, runtimeTarget: true, wslDistribution: true, installation: true,
+    }).strict().parse(request.body);
+    const start = Date.now();
+    const cancelled = new AbortController();
+    response.once('close', () => cancelled.abort());
+    const provider = await resolveAnalysisProvider('topics', payload.providerId, payload.runtimeTarget,
+      payload.wslDistribution, payload.installation);
+    const model = provider.providerProfile?.model || (payload.providerId === 'openrouter' ? OPENROUTER_DEFAULT_MODEL : undefined);
+    if (payload.providerId === 'acp' && model) {
+      response.json({ code: 'model_unsupported', model, elapsedMs: Date.now() - start });
+      return;
+    }
+    const marker = randomBytes(6).toString('hex');
+    try {
+      const result = await runPrivateAnalysis(agentApi, {
+        provider: payload.providerId, runtimeTarget: payload.runtimeTarget, wslDistribution: payload.wslDistribution,
+        workspaceRoot: await prepareCvAiWorkspace(applicationPipeline.workRoot, agentApi.workspaceRoot),
+        model, sandbox: 'read-only', network: 'disabled', approvalMode: 'deny',
+        task: 'Verbindungstest. Keine Werkzeuge, keine Dateien. Gib ausschließlich dieses JSON zurück: {"probe":"' + marker + '"}',
+        limits: { wallTimeMs: Math.min(60000, provider.profile?.budgets.maxRunDurationMs ?? 60000) },
+        metadata: { workflowId: 'connection-test', ownerId: 'local-user', requiredRootMcpTools: [],
+          expectedProviderVersion: provider.installation.version, expectedProviderExecutable: provider.installation.executable,
+          reasoning: 'off', maxOutputTokens: 1024 }
+      }, cancelled.signal);
+      let valid = false;
+      try { valid = JSON.parse(result.text.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ''))?.probe === marker; } catch { valid = false; }
+      response.json({ code: valid ? 'ok' : 'invalid_response', protocol: result.protocol, adapter: result.adapter,
+        model, elapsedMs: Date.now() - start });
+    } catch (error) {
+      response.json({ code: topicErrorCode(error), model, elapsedMs: Date.now() - start });
+    }
+  }));
+
   app.post('/api/applications/topic-groups', asyncRoute(async (request, response) => {
     response.setHeader('cache-control', 'no-store');
     const payload = orchestrationCreateSchema.pick({
@@ -4198,7 +4244,7 @@ export function createApp(
       ...(contact.success ? contact.data : {}) }).flatMap(([field, value]) => typeof value === 'string' ? [{ field, value }] : []);
     try {
       const prepared = topicRequest(analysis.matchMatrix.matches, evidence);
-      const text = await runTopicRequest(agentApi, {
+      const { text } = await runPrivateAnalysis(agentApi, {
         provider: payload.providerId, runtimeTarget: payload.runtimeTarget, wslDistribution: payload.wslDistribution,
         workspaceRoot: await prepareCvAiWorkspace(applicationPipeline.workRoot, agentApi.workspaceRoot),
         model: provider.providerProfile?.model, sandbox: 'read-only', network: 'disabled', approvalMode: 'deny',

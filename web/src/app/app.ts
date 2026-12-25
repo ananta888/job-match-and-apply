@@ -1,3 +1,4 @@
+import { TechnicalDiagnosticsComponent } from './technical-diagnostics.component';
 import { ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -86,7 +87,7 @@ function emptyMailAccount() {
 
 @Component({
   selector: 'app-root',
-  imports: [CommonModule, FormsModule, CvFactsEditorComponent, OverviewHomeComponent, ApplicationTopicsComponent, SearchProfileComponent],
+  imports: [CommonModule, FormsModule, CvFactsEditorComponent, OverviewHomeComponent, ApplicationTopicsComponent, SearchProfileComponent, TechnicalDiagnosticsComponent],
   templateUrl: './app.html',
   styleUrl: './app.scss'
 })
@@ -364,6 +365,7 @@ export class App implements OnInit, OnDestroy {
     { id: 'sources', label: 'Quellen & MCP', icon: 'M3 3h6v6H3z M15 15h6v6h-6z M6 9v9h9 M15 3h6v6h-6z M18 9v6' },
     { id: 'applications', label: 'Bewerbung', icon: 'M3 11 21 3l-8 18-3-7z M10 14 21 3' },
     { id: 'crm', label: 'Firmen & Antworten', icon: 'M3 4h18v13H9l-6 4z M7 9h10 M7 13h6' },
+    { id: 'diagnostics', label: 'Technik & Tests', icon: 'M2 12h5l3-8 4 16 3-8h5' },
     { id: 'agents', label: 'Agent Center', icon: 'M3 4h18v16H3z M7 9l3 3-3 3 M13 15h4' },
     { id: 'operations', label: 'Daten & Betrieb', icon: 'M20 6a8 3 0 1 1-16 0 8 3 0 1 1 16 0 M4 6v12a8 3 0 0 0 16 0V6 M4 12a8 3 0 0 0 16 0' }
   ];
@@ -653,12 +655,39 @@ export class App implements OnInit, OnDestroy {
     return url && /^https?:\/\//i.test(url) ? url : undefined;
   }
 
+  diagnosticArea: 'search' | 'agent' = 'search';
+  diagnosticProvider = '';
+  diagnosticInstallation?: AgentProviderInstallation;
+
+  diagnosticsAction(action: 'sources' | 'agents' | 'ai' | 'refresh') {
+    if (action === 'ai') { this.openAiSetup(); return; }
+    if (action !== 'refresh') { this.select(action); return; }
+    this.error = '';
+    this.refreshSources();
+    this.loadAgentConfigProfile();
+    this.loadAgentProviders(true);
+  }
+
   select(section: Section): void {
+    if (section === 'diagnostics') {
+      this.diagnosticArea = ['agents', 'applications', 'cv'].includes(this.section) || this.aiSetupOpen ? 'agent' : 'search';
+      this.diagnosticProvider = this.section === 'agents' ? this.agentRunForm.providerId : this.agentOrchestrationForm.providerId;
+      this.diagnosticInstallation = this.section === 'agents' ? this.selectedAgentInstallation() : this.selectedAgentOrchestrationInstallation();
+      const cv = this.section === 'cv' ? this.cvAiSelectedInstallation() : undefined;
+      if (cv) {
+        this.diagnosticProvider = cv.providerId;
+        this.diagnosticInstallation = this.agentProviders.find(p => p.id === cv.providerId)?.installations?.find(i =>
+          i.runtimeTarget === cv.installation.runtimeTarget && i.distribution === cv.installation.wslDistribution);
+      }
+      this.aiSetupOpen = false;
+      this.aiKey = '';
+    }
     this.section = section; this.notice = ''; this.error = '';
     if (section !== 'agents' && section !== 'cv' && section !== 'applications') this.stopAgentPolling();
     if (section !== 'agents') { this.stopAgentStream(); this.closeAgentRecoveryDialog(); }
     if (section !== 'cv') this.stopCvAiPolling();
     this.settingsOpen = false;
+    if (section === 'diagnostics') this.diagnosticsAction('refresh');
     if (section === 'overview') this.loadOverview();
     if (section === 'jobs') this.loadJobs();
     // The status from page load can be missing or outdated, e.g. when the server was still starting.

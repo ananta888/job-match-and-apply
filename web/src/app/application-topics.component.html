@@ -11,7 +11,7 @@
   @if (loading) {
     <p role="status">Die Anforderungen werden mit deinem Profil abgeglichen …</p>
   } @else if (failed) {
-    <p role="status">Der Profilabgleich ist gerade nicht verfügbar. <button class="link" type="button" (click)="load()">Erneut versuchen</button></p>
+    <p role="status">Der Profilabgleich ist gerade nicht verfügbar. <button class="link" type="button" (click)="load()">Erneut versuchen</button> <button type="button" class="link" (click)="diagnostics.emit()">Technik &amp; Tests öffnen</button></p>
   } @else {
     @if (plan.answers.size) {
       <div class="presets" role="group" aria-label="Rückfragen und Vorschläge">
@@ -35,7 +35,7 @@
         } @else {
           <button type="button" class="link" (click)="setup.emit()">KI einrichten</button>
         }
-        @if (groupError) { <p role="status">{{ groupError }}</p> }
+        @if (groupError) { <p role="status">{{ groupError }} <button type="button" class="link" (click)="diagnostics.emit()">Technik &amp; Tests öffnen</button></p> }
       </div>
       @for (group of groups; track group.members[0]?.requirement_id) {
         <details class="group" #panel>

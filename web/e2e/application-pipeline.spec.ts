@@ -120,6 +120,8 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
       await expect(topics.getByRole('status')).toContainText('Auswahl bleibt erhalten');
       await expect(sql).toHaveValue('link');
       await expectAxeClean(page, '[data-testid="application-topics"]');
+      await topics.getByRole('button', { name: 'Technik & Tests öffnen' }).click();
+      await expect(page.getByRole('heading', { name: 'Agent & Modell' })).toBeVisible();
     });
   }
 

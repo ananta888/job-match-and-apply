@@ -35,7 +35,7 @@ const workflowTools: Readonly<Record<string, readonly string[]>> = {
 };
 
 export function isPrivateAnalysis(workflowId: unknown): boolean {
-  return workflowId === 'cv-ai-structuring' || workflowId === 'application-topic-groups';
+  return workflowId === 'cv-ai-structuring' || workflowId === 'application-topic-groups' || workflowId === 'connection-test';
 }
 
 export function allowedRootDomainTools(input: Pick<AgentRunRequest, 'applicationCaseId' | 'metadata'>): string[] {

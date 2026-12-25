@@ -1,0 +1,102 @@
+<section class="intro">
+  <div><h2>Was funktioniert schon?</h2>
+    <p>Die Erkennung läuft lokal. Erst ein Test fragt das gewählte Portal oder Modell an.</p>
+  </div>
+  <button class="outline" type="button" (click)="refresh()" [disabled]="!!active() || loading">{{ loading ? 'Erkennung läuft …' : 'Neu erkennen' }}</button>
+</section>
+<div class="tests">
+  <article [class.first]="focusArea === 'search'" aria-labelledby="search-title">
+    <div class="top"><span class="symbol" aria-hidden="true">⌕</span>
+      <div><small>JOB-SEARCH-MCP</small><h2 id="search-title">Jobsuche</h2></div>
+    </div>
+    <dl>
+      <div><dt>Startpfad</dt><dd [class.good]="runtime?.launchValidated">{{ demo ? 'Demo aktiv' : runtime?.launchValidated ? (runtime?.distribution || runtimeName(runtime?.runtimeTarget)) : runtime ? 'Ungültig' : 'Nicht geprüft' }}</dd></div>
+      <div><dt>Verbindung</dt><dd [class.good]="!demo && !!capabilities?.compatible">{{ demo ? 'Demoquelle' : capabilities?.compatible ? 'MCP ' + capabilities?.contractVersion : 'Nicht bestätigt' }}</dd></div>
+      <div><dt>StepStone</dt><dd>{{ demo ? 'Optional' : browserMissing ? 'Browser fehlt · optional' : stepStoneState }}</dd></div>
+    </dl>
+    @if (demo) { <p class="hint">Für eine echte Suche unter „Quellen &amp; MCP“ die Laufzeit wählen, Demo ausschalten und den Portalzugriff freigeben.</p> }
+    @else if (!searchReady) { <p class="hint">Prüfe den Startpfad und das Basissetup unten. {{ runtime?.note }}</p> }
+    <label>Quelle für die Probesuche
+      <select [(ngModel)]="portal" (ngModelChange)="clear('search')" [disabled]="!searchReady || !!active()">
+        @if (demo || !portals.length) { <option value="arbeitsagentur">Arbeitsagentur</option> }
+        @else { @for (p of portals; track p.id) { <option [value]="p.id">{{ p.name }}</option> } }
+      </select>
+    </label>
+    <p>Sendet „Projekt“ ohne Standort oder Profil. Es werden keine Stellen gespeichert.</p>
+    <div class="buttons">
+      <button type="button" (click)="test('search')" [disabled]="!!active() || !searchReady">{{ active() === 'search' ? 'Suche läuft …' : 'Suche testen' }}</button>
+      <button type="button" class="link" (click)="open.emit('sources')">Quellen &amp; MCP</button>
+    </div>
+    @if (results().search; as r) {
+      <div class="result" [class.ok]="r.code === 'ok'" role="status">
+        <strong>{{ r.code === 'ok' ? 'Suche erfolgreich · ' + r.count + ' Treffer' : r.code === 'empty' ? 'Keine Treffer' : 'Suche fehlgeschlagen' }}</strong>
+        @if (r.code !== 'ok') { <p>{{ guidance[r.code] || guidance['portal_error'] }}</p> }
+        @if (r.elapsedMs !== undefined) { <p>{{ r.elapsedMs }} ms · {{ portal }}</p> }
+      </div>
+    }
+  </article>
+  <article [class.first]="focusArea === 'agent'" aria-labelledby="agent-title">
+    <div class="top"><span class="symbol" aria-hidden="true">✦</span>
+      <div><small>KI-ANBINDUNG</small><h2 id="agent-title">Agent &amp; Modell</h2></div>
+    </div>
+    <dl>
+      <div><dt>Erkennung</dt><dd>{{ loading ? 'Läuft …' : readyCount + ' von ' + targets.length + ' testbar' }}</dd></div>
+      <div><dt>Anbindung</dt><dd>{{ target?.provider?.transport || target?.installation?.version || 'Nicht erkannt' }}</dd></div>
+      <div><dt>Modell</dt><dd>{{ target ? settings(target)?.model || 'Anbieterstandard' : 'Keine Auswahl' }}</dd></div>
+    </dl>
+    <label>Agent und Laufzeit
+      <select [(ngModel)]="targetKey" (ngModelChange)="clear('agent')" [disabled]="!!active() || loading || !targets.length">
+        @for (t of targets; track t.key) { <option [value]="t.key">{{ name(t) }}{{ t.installation.version ? ' · ' + t.installation.version : '' }}{{ blocker(t) ? ' · prüfen' : '' }}</option> }
+        @empty { <option value="">Keine Installation erkannt</option> }
+      </select>
+    </label>
+    @if (target && blocker(target)) { <p class="hint">{{ blocker(target) }}. {{ target.installation.note }}</p> }
+    <p>Sendet nur einen zufälligen Prüfcode und prüft die JSON-Antwort. Beim Anbieter können Kosten entstehen.</p>
+    <div class="buttons">
+      <button type="button" (click)="test('agent')" [disabled]="!!active() || loading || !target || !!blocker(target)">{{ active() === 'agent' ? 'Prüfe Antwort …' : 'Modell testen' }}</button>
+      <button type="button" class="link" (click)="open.emit('ai')">KI einrichten</button>
+      <button type="button" class="link" (click)="open.emit('agents')">Agent Center</button>
+    </div>
+    @if (results().agent; as r) {
+      <div class="result" [class.ok]="r.code === 'ok'" role="status">
+        <strong>{{ r.code === 'ok' ? 'Modell antwortet · Prüfcode korrekt' : 'Modelltest fehlgeschlagen' }}</strong>
+        @if (r.code !== 'ok') { <p>{{ guidance[r.code] || guidance['agent_unavailable'] }}</p> }
+        <p>{{ r.model }} {{ r.protocol }} @if (r.adapter) { · Adapter {{ r.adapter }} } @if (r.elapsedMs !== undefined) { · {{ r.elapsedMs }} ms }</p>
+      </div>
+    }
+  </article>
+</div>
+<section class="help">
+  <h2>Installation &amp; Fehlerhilfe</h2>
+  <details [open]="demo || runtime?.state === 'invalid'">
+    <summary>Jobsuche ohne Browser einrichten</summary>
+    <p>Git, Python 3.12 und Node.js 22 ab 22.22.3 oder 24 ab 24.15 installieren. Im Projektordner die laufende App mit Strg+C beenden. Unter Windows PowerShell bei Bedarf npm.cmd verwenden.</p>
+    <pre>git submodule update --init --recursive
+npm run setup:integrations
+npm run dev</pre>
+    <p>Unter „Quellen &amp; MCP“ die passende Laufzeit wählen. Demo ausschalten, „Portalzugriff freigeben“ wählen und hier die Arbeitsagentur testen. Für die öffentlichen Quellen brauchst du weder KI noch ein StepStone-Konto.</p>
+  </details>
+  <details><summary>StepStone mit Browser ergänzen</summary>
+    <p>App beenden und im Projektordner ausführen. Der Befehl enthält die Basisinstallation und den Browsertest.</p>
+    <pre>npm run setup:stepstone
+npm run dev</pre>
+    <p>Bei einem fehlgeschlagenen Browserdownload Internetzugang, Speicherplatz und angezeigte Systembibliotheken prüfen. Die übrigen Quellen funktionieren unabhängig davon.</p>
+  </details>
+  <details><summary>KI-Anbieter und lokale Agenten einrichten</summary>
+    <p>Unter „KI einrichten“ OpenRouter, DeepSeek oder eine eigene API auswählen. Modellkennung und passenden API-Key speichern. Für eigene APIs die HTTPS-Basis-URL angeben. Dann „Neu erkennen“ und „Modell testen“ wählen.</p>
+    <p>Bei einer lokalen CLI den Agenten in der gewählten Umgebung installieren, dort anmelden und im Terminal die Version prüfen. Bei WSL dieselbe Distribution verwenden. Für OpenCode, Codex und Claude kannst du die Installation jeweils mit dem passenden Befehl prüfen.</p>
+    <pre>opencode --version
+codex --version
+claude --version</pre>
+    <p>Der Schlüssel der direkten API gilt nur für diese Verbindung. Ein lokaler Agent braucht seine eigene Anmeldung oder einen eigenen Eintrag unter „API-Keys pro Provider“. Unter „Agent Center“ die Version, Laufzeit und Modellkennung prüfen.</p>
+    @for (provider of providers; track provider.id) {
+      <div class="provider"><strong>{{ provider.name }}</strong><span>{{ provider.version || provider.note || 'Keine Installation erkannt' }}</span></div>
+    }
+  </details>
+  <details><summary>Startprobleme im Terminal prüfen</summary>
+    <p>Im Projektordner prüfen, ob alle Komponenten vorhanden sind und der lokale Suchdienst startet.</p>
+    <pre>npm run diagnose
+npm run job-mcp:smoke</pre>
+    <p>Bei einem Fehler zuerst den genannten Installationsschritt wiederholen. Danach die App neu starten und „Neu erkennen“ wählen.</p>
+  </details>
+</section>

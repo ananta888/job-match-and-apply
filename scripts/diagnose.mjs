@@ -14,7 +14,8 @@ const command = (id, executable, args, options = {}, required = true) => {
   return check;
 };
 command('node', process.execPath, ['--version']);
-const configuredPython = command('python', process.env.PYTHON_EXECUTABLE || 'python', ['--version'], {}, false);
+const pythonExecutable = process.env.PYTHON_EXECUTABLE || (process.platform === 'win32' ? 'python' : 'python3');
+const configuredPython = command('python', pythonExecutable, ['--version'], {}, false);
 const version = configuredPython.detail.match(/Python (\d+)\.(\d+)/);
 if (!version || Number(version[1]) < 3 || (Number(version[1]) === 3 && Number(version[2]) < 12)) {
   const native312 = command('python-3.12', 'python3.12', ['--version'], {}, false);
@@ -56,8 +57,8 @@ for (const [id, path] of [
   ['style-profile', '.local-data/profiles/style-profile.yaml']
 ]) checks.push({ id, ok: existsSync(resolve(root, path)), required: !id.endsWith('-profile'), detail: path });
 
-const setupCommand = process.platform === 'linux' ? 'npm run setup:integrations:linux' : 'npm run setup:integrations';
-const nativeMcpExecutable = resolve(root, process.platform === 'linux'
+const setupCommand = 'npm run setup:integrations';
+const nativeMcpExecutable = resolve(root, process.platform !== 'win32'
   ? 'integrations/job-search-mcp/.venv/bin/job-search-mcp' : 'integrations/job-search-mcp/.venv/Scripts/job-search-mcp.exe');
 const nativeMcpReady = existsSync(nativeMcpExecutable);
 checks.push({
@@ -80,7 +81,7 @@ if (process.platform === 'win32') {
     } else wslMcpDetail = `WSL-Pfadabbildung fuer ${distribution} ist fehlgeschlagen.`;
   } else wslMcpDetail = 'JOB_MCP_WSL_DISTRIBUTION ist ungueltig.';
 }
-checks.push({ id: 'job-search-mcp-wsl-runtime', ok: wslMcpReady, required: false, detail: wslMcpDetail });
+if (process.platform === 'win32') checks.push({ id: 'job-search-mcp-wsl-runtime', ok: wslMcpReady, required: false, detail: wslMcpDetail });
 
 let configuredMcpMode = 'demo';
 const localConfigPath = resolve(root, '.local-data/config.json');
@@ -111,7 +112,7 @@ if (existsSync(mcpLaunchSpecPath)) {
         const smoke = await runOfflineJobSearchMcpSmoke({ projectRoot: root, launchPath: mcpLaunchSpecPath });
         offlineMcpSmoke = smoke.status === 'ok';
         offlineMcpSmokeDetail = offlineMcpSmoke
-          ? `MCP-Handshake, tools/list, capabilities und StepStone-Vertrag erfolgreich; ${smoke.portalNetwork}; kein Such-/Login-Werkzeug aufgerufen.`
+          ? `MCP-Basis bereit (Browser separat prüfen); ${smoke.portalNetwork}; kein Such-/Login-Werkzeug aufgerufen.`
           : 'Offline-MCP-Smoke lieferte keinen Erfolgsstatus.';
       } catch (error) {
         offlineMcpSmokeDetail = `Offline-MCP-Smoke fehlgeschlagen: ${error instanceof Error ? error.message : String(error)}`;
@@ -135,7 +136,7 @@ checks.push({
   id: 'job-search-mcp-activation', ok: mcpRuntimeReady, required: configuredMcpMode === 'stdio',
   detail: mcpRuntimeReady
     ? `${configuredMcpMode === 'stdio' ? 'Konfigurierter Startvertrag und gebundener Runtimepfad validiert' : 'Installierter MCP-Runtimepfad vorhanden'}; konfigurierter Modus: ${configuredMcpMode}.`
-    : `Nur Demoquelle startbereit; fuer StepStone/stdio zuerst ${setupCommand} ausfuehren. Konfigurierter Modus: ${configuredMcpMode}.`
+    : `Nur Demoquelle startbereit; fuer die Basissuche zuerst ${setupCommand} ausfuehren. Konfigurierter Modus: ${configuredMcpMode}.`
 });
 const languageTool = process.env.LANGUAGETOOL_URL;
 const hunspell = spawnSync(process.platform === 'win32' ? 'where.exe' : 'which', ['hunspell'], { encoding: 'utf8', windowsHide: true });

@@ -12,6 +12,7 @@ type SourceSearchFailure = { sourceId: string; category: string; retryable: bool
 
 const JOB_MCP_BASE_ENVIRONMENT_KEYS = [
   'SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA',
+  'DISPLAY', 'WAYLAND_DISPLAY', 'XDG_RUNTIME_DIR', 'XAUTHORITY',
   'LANG', 'LC_ALL', 'PATH', 'Path'
 ] as const;
 
@@ -187,12 +188,14 @@ export class McpJobSourceAdapter implements JobSourcePort {
     const capabilities = await this.capabilities();
     let statusById = new Map<string, Record<string, unknown>>();
     let liveProbe = false;
-    try {
-      const result = await this.call('browser_status', {}, 4_000) as Record<string, unknown>;
-      const portals = Array.isArray(result.portale) ? result.portale as Record<string, unknown>[] : [];
-      statusById = new Map(portals.map((portal) => [String(portal.portal_id), portal]));
-      liveProbe = true;
-    } catch { /* Live driver status unavailable; report the catalog with unknown live status. */ }
+    if (capabilities.sources.some(source => source.enabled && source.supportsLogin)) {
+      try {
+        const result = await this.call('browser_status', {}, 4_000) as Record<string, unknown>;
+        const portals = Array.isArray(result.portale) ? result.portale as Record<string, unknown>[] : [];
+        statusById = new Map(portals.map((portal) => [String(portal.portal_id), portal]));
+        liveProbe = true;
+      } catch { /* Live driver status unavailable; report the catalog with unknown live status. */ }
+    }
     return capabilities.sources.filter((source) => source.enabled).map((source) => {
       const portal = statusById.get(source.id);
       return {
@@ -202,6 +205,7 @@ export class McpJobSourceAdapter implements JobSourcePort {
       enabled: source.enabled,
       connected: source.supportsLogin ? Boolean(portal?.treiber_verfuegbar) : true,
       supportsLogin: source.supportsLogin,
+      browserAvailable: typeof portal?.treiber_verfuegbar === 'boolean' ? portal.treiber_verfuegbar : undefined,
       sessionAvailable: Boolean(portal?.sitzung_vorhanden),
       note: Array.isArray(portal?.anmerkungen) ? portal.anmerkungen.map(String).join(' ')
         : liveProbe ? `${source.access}; Policy: ${source.policyStatus}`

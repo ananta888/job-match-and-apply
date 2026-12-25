@@ -649,15 +649,10 @@ describe('App', () => {
   it('changes portal access only through the dedicated confirmed endpoint', async () => {
     const fixture = TestBed.createComponent(App); fixture.detectChanges(); await fixture.whenStable();
     const component = fixture.componentInstance;
-    component.openPortalPermissionDialog('enable');
-    expect(component.portalPermissionIntent).toBe('enable');
-    component.confirmPortalPermission();
-    expect(apiMock['setMcpPortalAccess']).not.toHaveBeenCalled();
-    component.portalPermissionConfirmed = true;
-    component.confirmPortalPermission();
+    component.setPortalAccess('enable');
     expect(apiMock['setMcpPortalAccess']).toHaveBeenCalledWith(true, 0);
     expect(apiMock['saveConfig']).not.toHaveBeenCalled();
-    expect(component.notice).toContain('ALLOW_EXTERNAL_PORTALS=1');
+    expect(component.notice).toContain('Portalzugriff freigegeben');
     expect(component.config?.mcp.env).toEqual({ ALLOW_EXTERNAL_PORTALS: '', JOB_MCP_STATE_DIR: '' });
     fixture.destroy();
   });
@@ -669,9 +664,8 @@ describe('App', () => {
     }));
     const fixture = TestBed.createComponent(App); fixture.detectChanges(); await fixture.whenStable();
     const component = fixture.componentInstance;
-    component.openPortalPermissionDialog('enable');
-    expect(component.portalPermissionIntent).toBeUndefined();
-    expect(component.error).toContain('validierten oder verbundenen');
+    component.setPortalAccess('enable');
+    expect(component.error).toContain('MCP-Server');
     expect(apiMock['setMcpPortalAccess']).not.toHaveBeenCalled();
     fixture.destroy();
   });
@@ -2320,6 +2314,27 @@ describe('App', () => {
     expect(component.cvAiElapsedLabel(run, Date.parse('2026-01-01T10:02:05.000Z'))).toContain('Läuft seit 2:05 Minuten');
     expect(component.cvAiFailureLabel('agent_run_timed_out')).toContain('nicht rechtzeitig');
     expect(component.cvAiFailureLabel('etwas_neues')).toBe('Der KI-Lauf ist fehlgeschlagen.');
+  });
+
+  it('keeps feeds usable with a missing optional StepStone browser in an older profile', async () => {
+    apiMock['search'] = vi.fn().mockReturnValue(of({ runId: 'run-1', matches: [], partialFailures: [] }));
+    const fixture = TestBed.createComponent(App); fixture.detectChanges(); await fixture.whenStable();
+    const component = fixture.componentInstance;
+    component.sources = [{ id: 'stepstone', kind: 'mcp', name: 'StepStone', supportsLogin: true,
+      browserAvailable: false, connected: false, enabled: true, note: '' }];
+    component.config!.searchProfile.sourceIds = ['stepstone'];
+    component.runSearch();
+    expect(apiMock['search']).not.toHaveBeenCalled();
+    expect(component.error).toContain('npm run setup:stepstone');
+    component.config!.searchProfile.sourceIds = ['stepstone', 'arbeitnow'];
+    component.runSearch();
+    expect(apiMock['search']).toHaveBeenCalledWith(expect.objectContaining({ sourceIds: ['arbeitnow'] }), false);
+    expect(component.config!.searchProfile.sourceIds).toEqual(['stepstone', 'arbeitnow']);
+    expect(component.notice).toContain('StepStone wurde ausgelassen');
+    component.sources[0]!.browserAvailable = true;
+    component.runSearch();
+    expect(apiMock['search']).toHaveBeenLastCalledWith(expect.objectContaining({ sourceIds: ['stepstone', 'arbeitnow'] }), false);
+    fixture.destroy();
   });
 
   it('remembers the last search and explains the portal lock once instead of per portal', async () => {

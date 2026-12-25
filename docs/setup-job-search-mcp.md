@@ -1,84 +1,110 @@
-# Job-Search-MCP als Trusted Host
+# Jobsuche einrichten, mit oder ohne StepStone
 
-## Ziel und Sicherheitsgrenze
+Für Arbeitsagentur, Arbeitnow, Remotive und We Work Remotely reicht die Basis.
+StepStone lässt sich sofort mitinstallieren oder später ergänzen.
+Du brauchst für die Jobsuche weder einen KI-Schlüssel noch ein StepStone-Konto.
 
-Der echte `job-search-mcp` besitzt Browser-, Sitzungs- und Portalverantwortung. Er wird deshalb
-vom Root-Server als separater, vertrauenswuerdiger stdio-Prozess gestartet und niemals als
-Kindprozess einer Codex-, OpenCode-, Claude-, Bubblewrap-, Container- oder Netzwerk-Sandbox.
-Agenten erhalten nur normalisierte Root-Daten beziehungsweise schmale Root-Werkzeuge; sie starten
-den Portal-MCP nicht selbst.
+## 1. Projekt vorbereiten
 
-Der private Startvertrag ist `.local-data/job-search-mcp-launch.json`. Er ist ignoriert, enthaelt
-lokale absolute Pfade und wird atomar ohne UTF-8-BOM geschrieben. Das oeffentliche Schema liegt in
-`contracts/v1/job-search-mcp-launch.schema.json`.
-
-## Voraussetzungen
-
-- Windows mit WSL2 und einer Distribution `Ubuntu`
-- Python 3.12 in dieser Distribution
-- Node.js 22, npm und installierte Root-/Server-Abhaengigkeiten
-- initialisierte Git-Submodules
-
-Die Distribution kann ueber `-Distribution <Name>` oder `JOB_MCP_WSL_DISTRIBUTION` gewaehlt
-werden. Namen werden strikt validiert und nie an eine Shell uebergeben.
-
-## Reproduzierbares Setup
-
-```powershell
-npm.cmd install
-npm.cmd --prefix server install
-powershell -ExecutionPolicy Bypass -File scripts/setup-integrations.ps1 `
-  -RuntimeTarget wsl -Distribution Ubuntu
-```
-
-Der npm-Kurzbefehl verwendet dieselben sicheren Standardwerte:
-
-```powershell
-npm.cmd run setup:integrations
-```
-
-Das Setup:
-
-1. initialisiert nur die gepinnten Submodules;
-2. erzeugt oder prueft `integrations/job-search-mcp/.venv-wsl` mit Python 3.12;
-3. installiert das gepinnte Submodule editierbar in genau diese Venv;
-4. laedt das Camoufox-Browserpaket, ohne ein Jobportal aufzurufen;
-5. erzeugt den privaten WSL-Startvertrag mit `ALLOW_EXTERNAL_PORTALS=0`;
-6. validiert `wsl.exe`, die Pfadabbildung, Venv- und Executable-Realpfade;
-7. prueft die enge WSL-Umgebungsbruecke;
-8. startet den MCP kurz direkt ueber stdio und ruft nur `tools/list` und `capabilities` auf;
-9. verlangt eine kompatible StepStone-Capability mit Loginunterstuetzung.
-
-Der WSL-argv hat exakt diese Form:
-
-```text
-C:\Windows\System32\wsl.exe -d Ubuntu -- /.../.venv-wsl/bin/job-search-mcp
-```
-
-`bash`, `sh`, `env`, Bubblewrap, Container und andere Wrapper sind nicht Teil des Startpfads und
-werden vom Vertragsparser abgelehnt. `WSLENV` ist fest auf
-`ALLOW_EXTERNAL_PORTALS:JOB_MCP_STATE_DIR` begrenzt; andere Server- oder Provider-Secrets werden
-nicht vererbt.
-
-## Natives Linux (auch ein Projekt innerhalb von WSL)
-
-Liegt das Projekt direkt unter Linux, wird weder PowerShell noch `wsl.exe` gebraucht. Voraussetzung
-sind Python ab 3.12, Node.js 22 und installierte Root-/Server-Abhaengigkeiten:
+Installiere Git, Python 3.12 und Node.js mit npm (22 ab 22.22.3 oder 24 ab 24.15).
+Öffne ein Terminal im Projektordner. In Windows PowerShell kannst du statt
+`npm` durchgehend `npm.cmd` schreiben. Bei einer frischen Kopie einmal ausführen:
 
 ```bash
-npm run setup:integrations:linux
+git submodule update --init --recursive
+npm ci
+npm --prefix server ci
+npm --prefix web ci
 ```
 
-Das Skript legt `integrations/job-search-mcp/.venv` an, installiert das gepinnte Submodule, laedt den
-Camoufox-Browser (abschaltbar mit `-- --skip-browser-fetch`) und schreibt den Startvertrag mit
-`runtimeTarget: linux` erst nach bestandenem Offline-Smoke. Root-Rechte sind nicht noetig: Fehlt
-`ensurepip`, wird ein gepinntes, per SHA-256 geprueftes pip-Paket verwendet. Der Start ist genau das
-Executable `.venv/bin/job-search-mcp` ohne Argumente; Links aus Venv oder Zustandsordner hinaus
-werden abgelehnt.
+## 2. Einen Weg wählen
+
+**Ohne StepStone** installiert dieser Befehl den Suchdienst ohne Browserdownload.
+
+```bash
+npm run setup:integrations
+```
+
+**Mit StepStone** genügt dieser Befehl allein. Du kannst ihn auch nach dem
+Basissetup ausführen. Beende vorher die laufende App mit Strg+C.
+
+```bash
+npm run setup:stepstone
+```
+
+Das Setup prüft zuerst die Basis und speichert den Startbefehl. Danach installiert es
+Playwright und Camoufox in derselben Python-Umgebung. Der erste Browserdownload
+ist groß (unter Linux rund 1,3 GB). Halte mehrere GB zum Entpacken frei.
+**StepStone bereit** bedeutet, dass der Browser lokal eine Testseite öffnen
+konnte. Dabei findet keine Suche und keine Anmeldung statt.
+
+## 3. Die erste Suche starten
+
+1. Starte die App mit `npm run dev` und öffne <http://localhost:4201>.
+   Der Server startet den MCP-Dienst selbst.
+2. Öffne **Jobsuche → MCP einrichten**. Bei einer neuen Installation wird die
+   eingerichtete Laufzeit automatisch übernommen. Ist sie noch nicht aktiv,
+   klicke bei der verfügbaren Laufzeit auf **Diese Runtime verwenden**.
+3. Klicke einmal auf **Portalzugriff freigeben**. Bei einer Suche erhalten die
+   gewählten Portale deine Suchanfrage. **Portalzugriff sperren** schaltet
+   die Verbindung wieder aus.
+4. Über **Zur Jobsuche** einen Suchbegriff eingeben, Quellen anhaken und
+   **Suche starten**. Für StepStone den Haken bei **StepStone** setzen.
+   Entferne ihn für eine Suche nur über die anderen Quellen. Die installierte
+   Erweiterung und deine Profile bleiben dabei erhalten.
+
+**Optionaler Login** für Kontofunktionen unter **MCP einrichten → StepStone →
+Sichtbaren Login öffnen**. Dafür brauchst du eine grafische Oberfläche, in WSL
+zum Beispiel WSLg. Schließe Anmeldung, Captcha und Zwei-Faktor-Abfrage selbst
+im Fenster ab. Die öffentliche Suche funktioniert ohne gespeicherte Sitzung.
+
+## Hinweise zum Betriebssystem
+
+- **Linux oder Terminal innerhalb von WSL** verwendet Python ab 3.12 und
+  `integrations/job-search-mcp/.venv`. Führe Installation und App im selben
+  Terminalsystem aus.
+- **macOS** benötigt Python 3.12, zum Beispiel über `brew install python@3.12`.
+  Über `PYTHON312` kannst du den Pfad zum Interpreter vorgeben.
+- **Windows PowerShell** prüft zuerst die WSL-Distribution Ubuntu auf Python 3.12.
+  Fehlt es dort, sucht das Setup ein natives Python 3.12, auch über `py -3.12`.
+  Unter Ubuntu kann für die virtuelle Umgebung das Paket `python3.12-venv` nötig sein.
+  WSL nutzt `.venv-wsl`, Windows nativ nutzt `.venv`.
+
+Wenn du unter Windows eine bestimmte Umgebung möchtest, wähle genau eine
+der folgenden Varianten. Nutze beim Nachrüsten dieselbe Umgebung und ersetze
+`setup:integrations` durch `setup:stepstone`.
+
+```powershell
+npm.cmd run setup:integrations -- -RuntimeTarget windows
+npm.cmd run setup:integrations -- -RuntimeTarget wsl -Distribution Ubuntu
+```
+
+## Wenn etwas fehlt
+
+| Problem | Nächster Schritt |
+| --- | --- |
+| Angular meldet eine zu alte Node-Version | Aktualisiere Node oder starte die App einmalig mit `npx --yes --package=node@24.15.0 -c "npm run dev"`. Das lässt die globale Installation unverändert. |
+| Weiterhin Demo oder keine Laufzeit verfügbar | App nach dem Setup neu starten. `npm run diagnose` und `npm run job-mcp:smoke` im Projektordner ausführen. |
+| Portalzugriff gesperrt | Unter **MCP einrichten** die aktive Laufzeit prüfen und **Portalzugriff freigeben** anklicken. |
+| StepStone ausgegraut oder Browserdownload abgebrochen | Die Basis kann nach erfolgreicher MCP-Prüfung weiterlaufen. Internetverbindung, Speicherplatz und im Fehler genannte Systembibliotheken prüfen. `npm run setup:stepstone` erneut ausführen, App neu starten und **Status aktualisieren** wählen. |
+| Kein sichtbares Loginfenster | Grafische Sitzung in der gewählten Umgebung prüfen. Für die öffentliche Suche den Login überspringen. |
+
+## Was die Prüfung abdeckt
+
+`npm run job-mcp:smoke` prüft den privaten Startvertrag
+`.local-data/job-search-mcp-launch.json`, die ausführbare Datei in der
+virtuellen Umgebung, den stdio-Handshake, `tools/list` und `capabilities`.
+Der Test läuft mit `ALLOW_EXTERNAL_PORTALS=0`. Die Erreichbarkeit von
+Jobportalen und der Browserstart gehören nicht zu diesem Test.
+
+Der Suchdienst läuft als eigener vertrauenswürdiger Hostprozess außerhalb
+der Agenten-Sandbox. Die WSL-Brücke überträgt nur `ALLOW_EXTERNAL_PORTALS`
+und `JOB_MCP_STATE_DIR`. Profile, Sitzungen und Startvertrag bleiben lokal.
+Weitere technische Details stehen unter [Lokaler Betrieb](operations.md).
 
 ## Jobsuche direkt in Claude Code nutzen
 
-Der Ordner `claude-jobsuche/` meldet denselben Suchdienst als `jobsuche` bei Claude Code an. Nach dem
+Der Ordner `claude-jobsuche/` meldet denselben Suchdienst als `jobsuche` bei Claude Code an. Mit der Unix-Umgebung `.venv/bin/job-search-mcp` nach dem
 Setup dort `claude` starten (nicht im Projektordner) und die Rueckfrage zum Projekt-MCP bestaetigen.
 Claude nutzt die eigene Anmeldung; ein API-Schluessel ist nicht noetig. Anders als in der App ist der
 Portalzugriff hier eingeschaltet (`ALLOW_EXTERNAL_PORTALS=1`), sonst waere keine Suche moeglich.
@@ -87,74 +113,3 @@ Portalzugriff hier eingeschaltet (`ALLOW_EXTERNAL_PORTALS=1`), sonst waere keine
 Die Dateien duerfen nicht in den Projektordner selbst: App-Agenten arbeiten dort und duerfen den
 Suchdienst nie selbst starten. Der Server bricht deren Start sonst mit
 `trusted_host_job_mcp_must_not_run_in_agent_sandbox` ab.
-
-## Offline-Verifikation
-
-Der positive Protokoll-Smoke kann jederzeit wiederholt werden:
-
-```powershell
-npm.cmd run job-mcp:smoke
-npm.cmd run diagnose
-```
-
-Er bricht ab, wenn Portalzugriff im privaten Vertrag nicht `0` ist. Ein Erfolg weist nach:
-
-- realer MCP-Handshake ueber stdio;
-- Werkzeugkatalog des gepinnten Submodules;
-- kompatibler `job-search-mcp`-Vertrag Major 1;
-- StepStone aktiviert und `supports_login=true`;
-- direkte Trusted-Host-argv ohne Sandboxwrapper;
-- kanonisches Executable innerhalb `.venv-wsl`;
-- keine aufgerufene Suche, kein Login und keine Portalnavigation.
-
-## StepStone bewusst aktivieren
-
-Ein gültiger privater Launch wird bei einer frischen Demo-Konfiguration beim nächsten Laden
-automatisch als effektiver `stdio`-Modus übernommen. Das aktiviert ausdrücklich noch kein
-Portalnetz. In Angular unter **Quellen & MCP**:
-
-1. den validierten `stdio`-Runtime-Status kontrollieren;
-2. den separaten Dialog **Portalzugriff freigeben** bestätigen;
-3. erst danach **Sichtbaren Login öffnen** verwenden;
-4. Captcha und 2FA selbst im sichtbaren Fenster abschließen.
-
-`npm run dev:linux` gibt den Portalzugriff bei einer frischen Einrichtung frei
-(`JOB_MATCH_PORTAL_ACCESS_DEFAULT=1`); eine gespeicherte Sperre bleibt erhalten. Mit
-`JOB_MATCH_PORTAL_ACCESS_DEFAULT=0 npm run dev:linux` gilt die gesperrte Vorgabe.
-
-Nur der dedizierte Serverendpunkt darf `ALLOW_EXTERNAL_PORTALS` von `0` auf `1` setzen. Normales
-Konfigurationsspeichern kann weder Pfade noch Environment-Werte injizieren. Zum erneuten Sperren
-wird derselbe bestaetigte Dialog verwendet. Gespeicherte Credentials und Sitzungen verbleiben im
-privaten `JOB_MCP_STATE_DIR` und werden nicht an Agenten weitergegeben.
-
-## Alternative Runtime und CI
-
-Ein natives Windows-Setup muss explizit gewaehlt werden:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts/setup-integrations.ps1 -RuntimeTarget windows
-```
-
-`-RuntimeTarget auto` prueft zuerst WSL und faellt nur bei fehlender WSL-Python-3.12-Runtime auf
-natives `python3.12` zurueck. `-SkipBrowserFetch` ist nur fuer Umgebungen gedacht, die den
-Protokollvertrag testen, aber noch keinen sichtbaren Login ausfuehren sollen. Der Offline-MCP-Smoke
-bleibt in allen Varianten obligatorisch.
-
-## Fehlerdiagnose
-
-- `job_search_mcp_wsl_realpath_invalid`: Nur das kanonische Windows-System-`wsl.exe` ist erlaubt.
-- `job_search_mcp_wsl_root_mapping_invalid`: Windows-Pfad konnte nicht eindeutig nach WSL
-  abgebildet werden; Distribution und Mount pruefen.
-- `job_search_mcp_wsl_venv_realpath_invalid`: `.venv-wsl` ist ein Link oder zeigt nicht auf den
-  erwarteten Integrationspfad.
-- `job_search_mcp_executable_outside_allowed_venv`: Executable liegt ausserhalb der verwalteten
-  Venv oder wurde umgebogen.
-- `job_search_mcp_smoke_wsl_environment_bridge_failed`: WSL hat eine der beiden erlaubten
-  Variablen nicht exakt uebernommen.
-- `job_search_mcp_smoke_requires_portals_disabled`: Offline-Smoke verweigert einen Vertrag mit
-  freigeschaltetem Portalnetz; erst wieder sperren.
-- `job_search_mcp_smoke_stepstone_capability_missing`: Submodule-/Vertragsdrift; nicht durch
-  Aktivieren des Portalnetzes umgehen.
-
-Der Startvertrag kann sicher neu erzeugt werden, indem das Setup erneut ausgefuehrt wird. Es
-ueberschreibt keine vorhandenen Kandidaten- oder Stilprofile und veraendert keinen Submodule-Pin.

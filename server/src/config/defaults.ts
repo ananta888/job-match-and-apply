@@ -12,7 +12,7 @@ export const defaultConfig: AppConfig = {
     niceToHave: ['Angular', 'Python', 'Automatisierung'],
     exclude: ['Arbeitnehmerüberlassung', 'unbezahlt'],
     minSalary: 60000,
-    sourceIds: ['stepstone', 'arbeitnow', 'remotive', 'arbeitsagentur', 'linkedin-profile']
+    sourceIds: ['arbeitnow', 'remotive', 'arbeitsagentur', 'linkedin-profile']
   },
   identities: [
     {

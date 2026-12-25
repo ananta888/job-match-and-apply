@@ -2,8 +2,7 @@
 # Einrichtung der echten Jobsuche (job-search-mcp) auf macOS und Linux.
 # Gegenstück zu setup-integrations.ps1 (Windows/WSL).
 #
-#   npm run setup:integrations:mac            # komplett, inkl. Camoufox-Browser
-#   SKIP_BROWSER_FETCH=1 npm run setup:integrations:mac
+#   npm run setup:integrations (Basis) oder npm run setup:stepstone
 #
 # Ergebnis: integrations/job-search-mcp/.venv, .local-data/job-search-mcp-launch.json
 # Externe Portale bleiben gesperrt (ALLOW_EXTERNAL_PORTALS=0), bis du sie in der
@@ -63,13 +62,6 @@ echo "→ job-search-mcp installieren"
 # Die Skill-Skripte des Bewerbungs-Assistenten (Lebenslauf-Import, Profile) nutzen dieselbe venv.
 "$venv/bin/python" -m pip --disable-pip-version-check install --no-input -q pyyaml
 
-if [[ "${SKIP_BROWSER_FETCH:-0}" != "1" ]]; then
-  echo "→ Camoufox-Browser laden (für StepStone)"
-  # Ab v159 heißt der Browser-Build "camoucat"; camoufox 0.5.4 findet ihn nicht
-  # (properties.json fehlt in Camoufox.app). Daher die letzte Version unter altem Namen.
-  "$venv/bin/python" -m camoufox set "${CAMOUFOX_VERSION:-official/stable/158.0.1-beta.41}"
-  "$venv/bin/python" -m camoufox fetch
-fi
 [[ -x "$venv/bin/job-search-mcp" ]] || { echo "job-search-mcp wurde nicht installiert." >&2; exit 1; }
 
 tmp_spec="$launch_spec.tmp"
@@ -95,12 +87,17 @@ JSON
 echo "→ Offline-Test (ohne Suche, ohne Login)"
 npm --prefix "$server_root" run job-mcp:smoke -- --launch-contract "$tmp_spec"
 mv -f "$tmp_spec" "$launch_spec"
+if [[ "${1:-}" == "--stepstone" ]]; then
+  "$venv/bin/python" "$mcp_root/scripts/setup_stepstone.py"
+else
+  echo "Basissuche eingerichtet. Optional: npm run setup:stepstone"
+fi
 
 cat <<EOF
 
 Fertig. Startvertrag: $launch_spec
 Nächste Schritte:
   1. npm run dev neu starten
-  2. In der Oberfläche "Quellen & MCP" → Runtime "Nativ (macOS)" wählen
+  2. In der Oberfläche "Quellen & MCP" → native Runtime wählen
   3. Portalzugriff dort bewusst freigeben
 EOF

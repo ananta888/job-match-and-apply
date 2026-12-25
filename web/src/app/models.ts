@@ -73,7 +73,7 @@ export interface JobSourceCapabilities {
 
 export interface SourceStatus {
   id: string; name: string; kind: 'mcp' | 'profile' | 'demo'; enabled: boolean; connected: boolean;
-  supportsLogin: boolean; sessionAvailable?: boolean; note: string;
+  supportsLogin: boolean; browserAvailable?: boolean; sessionAvailable?: boolean; note: string;
 }
 
 export interface AppConfig {

@@ -305,6 +305,7 @@ export interface SourceStatus {
   enabled: boolean;
   connected: boolean;
   supportsLogin: boolean;
+  browserAvailable?: boolean;
   sessionAvailable?: boolean;
   note: string;
 }

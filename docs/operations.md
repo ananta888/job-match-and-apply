@@ -2,11 +2,11 @@
 
 ## Windows und WSL2
 
-Fuer die Angular-/Node-Anwendung werden Node.js 22 und npm benoetigt. Der Job-Search-MCP
-benoetigt Python 3.12. `setup:integrations` bevorzugt die explizite Ubuntu-WSL2-Distribution und
-richtet dort `.venv-wsl` ein. Nur mit `-RuntimeTarget windows` beziehungsweise
-`JOB_MCP_RUNTIME_TARGET=windows` wird eine native Windows-3.12-Installation gewaehlt; `auto`
-erlaubt den dokumentierten Fallback. Die WSL-Venv bleibt ueber das lokale Submodule-Git-Exclude
+[Die Schritt-für-Schritt-Anleitung](setup-job-search-mcp.md) beschreibt die Voraussetzungen.
+Unter Windows bevorzugt das Setup Ubuntu unter WSL2 mit Python 3.12 und richtet
+dort `.venv-wsl` ein. Fehlt Python 3.12 dort, wird eine native Installation
+gesucht. Mit `-RuntimeTarget windows` beziehungsweise `JOB_MCP_RUNTIME_TARGET=windows`
+wählst du Windows direkt. Die WSL-Venv bleibt ueber das lokale Submodule-Git-Exclude
 unversioniert, ohne die getrackte Upstream-`.gitignore` zu aendern. Der resultierende
 Startvertrag liegt privat unter `.local-data/job-search-mcp-launch.json`. Er wird validiert und bei
 einer noch frischen Demo-Konfiguration beim nächsten Laden automatisch als effektiver
@@ -27,9 +27,8 @@ Portalzugriffsroute geändert werden; der private Startvertrag entsteht durch
 `setup:integrations` außerhalb des Browsers.
 
 Der Job-Search-MCP läuft ausdrücklich als `trusted-host`-stdio-Dienst und **nicht** in der
-Agenten-, Bubblewrap-, Container- oder Netzwerksandbox. Er besitzt die Portalverantwortung und
-benötigt daher den sichtbaren Browser, StepStone-Login und den bewusst freigegebenen
-Portalzugriff. Die Agenten-CLIs bleiben davon getrennte Prozesse und erreichen die Jobsuche nur
+Agenten-, Bubblewrap-, Container- oder Netzwerksandbox. Er verwaltet den Portalzugriff. Nur die optionale
+StepStone-Erweiterung benötigt einen Browser. Die Agenten-CLIs bleiben davon getrennte Prozesse und erreichen die Jobsuche nur
 über den schmalen MCP-Vertrag. Bekannte Sandbox- und Shell-Wrapper werden im MCP-Startvertrag
 fail-closed abgelehnt.
 
@@ -48,8 +47,9 @@ versionierte Root-Startvertrag darf den Job-Search-MCP aktivieren.
 
 ```powershell
 git clone --recurse-submodules <repository-url>
-npm.cmd install
-npm.cmd --prefix server install
+npm.cmd ci
+npm.cmd --prefix server ci
+npm.cmd --prefix web ci
 npm.cmd run setup:integrations
 npm.cmd run job-mcp:smoke
 npm.cmd test
@@ -57,17 +57,16 @@ npm.cmd run build
 npm.cmd run diagnose
 ```
 
-Der Setup-Lauf installiert auch das Camoufox-Browserpaket. Dieser Download verwendet die
-Camoufox-Paketquellen, fuehrt aber keine Jobportal-Anfrage aus. Fuer einen CI-/Diagnoselauf ohne
-Browserdownload kann bewusst `-SkipBrowserFetch` gesetzt werden; ein sichtbarer StepStone-Login
-ist dann erst nach einem spaeteren Browser-Fetch betriebsbereit.
+Nur `npm.cmd run setup:stepstone` installiert zusätzlich den Camoufox-Browser
+und öffnet eine lokale Testseite. `npm.cmd run setup:integrations` reicht für die
+öffentlichen Feeds und setzt keinen Browser voraus.
 
 Der Demo-Modus verwendet nur synthetische Offline-Daten. Ein validierter privater Launch aktiviert
 den effektiven `stdio`-Modus, aber niemals das Portalnetz. Externe Portale bleiben ohne
-`ALLOW_EXTERNAL_PORTALS=1` gesperrt. Die Reihenfolge für StepStone ist: Setup und Offline-Smoke,
-den automatisch übernommenen Runtime-Status in **Quellen & MCP** kontrollieren, Portalzugriff über
-den eigenen Bestätigungsdialog freigeben und erst dann **Sichtbaren Login öffnen**. Login, Captcha und 2FA
-erfordern sichtbare Interaktion. Das System umgeht keine Portalrichtlinie oder Schutzmassnahme.
+`ALLOW_EXTERNAL_PORTALS=1` gesperrt. Für StepStone nach der Installation die App neu starten,
+unter **Jobsuche → MCP einrichten** auf **Portalzugriff freigeben** klicken und
+in der Jobsuche **StepStone** auswählen. **Sichtbaren Login öffnen** ist nur für
+Kontofunktionen nötig. Login, Captcha und 2FA erfordern sichtbare Interaktion. Das System umgeht keine Portalrichtlinie oder Schutzmassnahme.
 
 Ausfuehrliche Setup-, Diagnose- und Fehlerhinweise stehen in
 [Job-Search-MCP als Trusted Host](setup-job-search-mcp.md).

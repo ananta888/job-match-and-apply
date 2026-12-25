@@ -22,7 +22,7 @@ async function openSources(page: Page): Promise<void> {
 }
 
 test.describe('Agent Center – offline browser contract', () => {
-  test('keeps redacted MCP settings read-only and changes portal access only through the confirmed gate', async ({ page, agentApi }) => {
+  test('keeps redacted MCP settings read-only and changes portal access with one explicit click', async ({ page, agentApi }) => {
     agentApi.seedReadyMcpRuntime();
     await openSources(page);
 
@@ -45,37 +45,16 @@ test.describe('Agent Center – offline browser contract', () => {
     expect(agentApi.configSaveRequests[0].mcp.configuredEnvironmentKeys).toEqual(['ALLOW_EXTERNAL_PORTALS', 'JOB_MCP_STATE_DIR']);
 
     const portalTrigger = panel.getByRole('button', { name: 'Portalzugriff freigeben', exact: true });
-    await portalTrigger.click();
-    let dialog = page.getByRole('dialog');
-    const confirmation = dialog.locator('input[type="checkbox"]');
-    await expect(confirmation).toBeFocused();
-    const cancel = dialog.getByRole('button', { name: 'Abbrechen', exact: true });
-    const confirm = dialog.getByRole('button', { name: 'Portalzugriff verbindlich freigeben', exact: true });
-    await expect(confirm).toBeDisabled();
+    const setup = page.getByRole('region', { name: 'MCP einrichten' });
+    await expect(setup).toContainText('npm run setup:integrations');
+    await expect(setup).toContainText('npm run setup:stepstone');
     expect(agentApi.portalAccessRequests).toHaveLength(0);
-    const dialogA11y = await new AxeBuilder({ page }).include('.portal-permission-dialog').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
-    expect(dialogA11y.violations, dialogA11y.violations.map((item) => `${item.id}: ${item.help}`).join('\n')).toEqual([]);
-    await confirmation.check();
-    await confirmation.focus();
-    await page.keyboard.press('Tab');
-    await expect(cancel).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(confirm).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(confirmation).toBeFocused();
-    await page.keyboard.press('Escape');
-    await expect(dialog).toHaveCount(0);
-    await expect(portalTrigger).toBeFocused();
-
     await portalTrigger.click();
-    dialog = page.getByRole('dialog');
-    await expect(dialog.locator('input[type="checkbox"]')).toBeFocused();
-    await dialog.locator('input[type="checkbox"]').check();
-    await dialog.getByRole('button', { name: 'Portalzugriff verbindlich freigeben', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect.poll(() => agentApi.portalAccessRequests.length).toBe(1);
     expect(agentApi.portalAccessRequests[0]).toEqual({ enabled: true, confirmed: true, expectedRevision: 1 });
     expect(agentApi.configSaveRequests).toHaveLength(1);
-    await expect(page.getByRole('status').filter({ hasText: 'ALLOW_EXTERNAL_PORTALS=1' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Portalzugriff freigegeben' })).toBeVisible();
   });
 
   test('uses the runtime endpoint fail-closed when a stdio start path is invalid', async ({ page, agentApi }) => {

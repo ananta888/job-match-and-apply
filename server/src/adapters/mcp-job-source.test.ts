@@ -13,6 +13,7 @@ const native: AppConfig['mcp'] = {
 
 describe('job-search MCP process boundary', () => {
   it('uses only portal ids in the default search profile that the upstream service knows', async () => {
+    expect(defaultConfig.searchProfile.sourceIds).not.toContain('stepstone');
     const catalog = await readFile(new URL('../../../integrations/job-search-mcp/src/job_search_mcp/infrastructure/portal_config.py', import.meta.url), 'utf8');
     const profiles = new URL('../../../integrations/job-search-mcp/src/job_search_mcp/resources/profiles/portals/', import.meta.url);
     const known = (await Promise.all((await readdir(profiles)).map((name) => readFile(new URL(name, profiles), 'utf8')))).join('\n');
@@ -48,6 +49,11 @@ describe('job-search MCP process boundary', () => {
     );
     expect(environment).toEqual({ PATH: '/usr/bin', TEMP: '/tmp', ALLOW_EXTERNAL_PORTALS: '1', JOB_MCP_STATE_DIR: '/safe/state' });
     expect(environment).not.toHaveProperty('ROOT_APP_SECRET');
+  });
+
+  it('passes the graphical session for a visible login without inheriting provider secrets', () => {
+    const display = { DISPLAY: ':1', WAYLAND_DISPLAY: 'wayland-0', XDG_RUNTIME_DIR: '/run/user/1000', XAUTHORITY: '/tmp/xauth' };
+    expect(buildTrustedHostMcpEnvironment({}, { ...display, PROVIDER_KEY: 'secret' })).toEqual(display);
   });
 
   it('accepts direct native and direct WSL trusted-host launches', () => {

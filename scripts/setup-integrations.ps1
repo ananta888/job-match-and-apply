@@ -1,10 +1,12 @@
 param(
     [string]$RuntimeTarget = '',
     [string]$Distribution = '',
-    [switch]$SkipBrowserFetch
+    [switch]$SkipBrowserFetch,
+    [switch]$WithStepStone
 )
 
 $ErrorActionPreference = 'Stop'
+if ($WithStepStone -and $SkipBrowserFetch) { throw 'WithStepStone und SkipBrowserFetch widersprechen sich.' }
 
 function Invoke-Checked {
     param([string]$Command, [string[]]$Arguments, [string]$Description)
@@ -47,7 +49,7 @@ $stateRoot = Join-Path $runtimeRoot 'mcp-state'
 $launchSpecPath = Join-Path $runtimeRoot 'job-search-mcp-launch.json'
 
 if (-not $RuntimeTarget) {
-    $RuntimeTarget = if ($env:JOB_MCP_RUNTIME_TARGET) { $env:JOB_MCP_RUNTIME_TARGET } else { 'wsl' }
+    $RuntimeTarget = if ($env:JOB_MCP_RUNTIME_TARGET) { $env:JOB_MCP_RUNTIME_TARGET } else { 'auto' }
 }
 if ($RuntimeTarget -notin @('wsl', 'windows', 'auto')) {
     throw 'RuntimeTarget beziehungsweise JOB_MCP_RUNTIME_TARGET muss wsl, windows oder auto sein.'
@@ -113,9 +115,6 @@ if ($wslPythonReady) {
         '-d', $Distribution, '--', $wslVenvPython, '-m', 'pip',
         '--disable-pip-version-check', 'install', '--no-input', '-e', $wslMcpRoot
     ) 'Installation des job-search-mcp in der WSL-Venv'
-    if (-not $SkipBrowserFetch) {
-        Invoke-Checked $wsl.Source @('-d', $Distribution, '--', $wslVenvPython, '-m', 'camoufox', 'fetch') 'Camoufox-Browserinstallation'
-    }
     Invoke-Checked $wsl.Source @('-d', $Distribution, '--', 'test', '-x', $wslMcpExecutable) 'job-search-mcp-Executable-Probe'
 
     $launchSpec = [ordered]@{
@@ -135,22 +134,27 @@ if ($wslPythonReady) {
     if ($RuntimeTarget -eq 'wsl') {
         throw "WSL2 mit Python 3.12 ist in der Distribution $Distribution nicht verfuegbar."
     }
-    $nativePython = Get-Command python3.12 -ErrorAction SilentlyContinue
-    if (-not $nativePython) {
-        throw 'Weder die angeforderte WSL-Python-3.12-Runtime noch natives python3.12 wurde gefunden.'
-    }
     $venvRoot = Join-Path $mcpRoot '.venv'
     $venvPython = Join-Path $venvRoot 'Scripts\python.exe'
     $mcpExecutable = Join-Path $venvRoot 'Scripts\job-search-mcp.exe'
     if (-not (Test-Path -LiteralPath $venvPython)) {
-        Invoke-Checked $nativePython.Source @('-m', 'venv', $venvRoot) 'Native Python-Venv'
+        $nativePython = $null
+        foreach ($candidate in @('python3.12.exe', 'py.exe', 'python.exe')) {
+            $command = Get-Command $candidate -CommandType Application -ErrorAction SilentlyContinue
+            if (-not $command) { continue }
+            $prefix = @()
+            if ($candidate -eq 'py.exe') { $prefix = @('-3.12') }
+            try {
+                $version = Invoke-CheckedCapture $command.Source ($prefix + @('--version')) 'Python-Version'
+                if ($version -match '^Python 3\.12(?:\.|$)') { $nativePython = $command; break }
+            } catch { continue }
+        }
+        if (-not $nativePython) { throw 'Bitte Python 3.12 unter Windows oder in WSL installieren.' }
+        Invoke-Checked $nativePython.Source ($prefix + @('-m', 'venv', $venvRoot)) 'Native Python-Venv'
     }
     Invoke-Checked $venvPython @(
         '-m', 'pip', '--disable-pip-version-check', 'install', '--no-input', '-e', $mcpRoot
     ) 'Installation des job-search-mcp in der nativen Venv'
-    if (-not $SkipBrowserFetch) {
-        Invoke-Checked $venvPython @('-m', 'camoufox', 'fetch') 'Camoufox-Browserinstallation'
-    }
     if (-not (Test-Path -LiteralPath $mcpExecutable -PathType Leaf)) {
         throw 'Das native job-search-mcp-Executable wurde nicht installiert.'
     }
@@ -190,4 +194,12 @@ Move-Item -LiteralPath $temporaryLaunchSpec -Destination $launchSpecPath -Force
 
 Write-Host "Integrationen sind installiert. Der private Startvertrag liegt unter $launchSpecPath."
 Write-Host 'Der MCP wurde direkt als trusted-host-stdio ohne Sandbox getestet; ALLOW_EXTERNAL_PORTALS bleibt 0.'
-Write-Host 'Waehle erst danach bewusst stdio-MCP. StepStone-Zugriff und sichtbarer Login bleiben eigene bestaetigte Schritte in der Oberflaeche.'
+if ($WithStepStone) {
+    if ($wslPythonReady) {
+        Invoke-Checked $wsl.Source @('-d', $Distribution, '--', $wslVenvPython, "$wslMcpRoot/scripts/setup_stepstone.py") 'StepStone in WSL'
+    } else {
+        Invoke-Checked $venvPython @((Join-Path $mcpRoot 'scripts\setup_stepstone.py')) 'StepStone unter Windows'
+    }
+} else {
+    Write-Host 'Basissuche eingerichtet. Optional: npm.cmd run setup:stepstone'
+}

@@ -90,8 +90,8 @@ npm.cmd run diagnose
 
 `npm.cmd run job-mcp:smoke` ist zusätzlich offline bezüglich Jobportalen: Es führt nur MCP-
 Handshake, `tools/list` und `capabilities` aus. Es setzt aber einen zuvor eingerichteten, gültigen
-privaten Launchvertrag und die Python-/Camoufox-Installation voraus. `setup:integrations` selbst ist
-ohne vorbereiteten Python-/Browserpaket-Cache kein Offline-Bootstrap.
+privaten Launchvertrag und die Python-Installation voraus. Das Basissetup lädt
+Python-Pakete. Nur `npm run setup:stepstone` benötigt zusätzlich den Browserdownload.
 
 ## Rollback-Reihenfolge
 

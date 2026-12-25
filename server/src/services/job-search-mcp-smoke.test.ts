@@ -19,6 +19,18 @@ const capabilityResult = {
 };
 
 describe('offline trusted-host MCP smoke', () => {
+  it.each(['oeffentliche_api', 'rss_feed'])('accepts %s without browser or login tools', (access) => {
+    const requiredTools = ['capabilities', 'mehrportal_suche'];
+    const result = assertOfflineMcpCapabilities({ tools: requiredTools.map(name => ({ name })) }, {
+      content: [{ type: 'text', text: JSON.stringify({
+        contract: 'job-search-mcp', contract_version: '1.0',
+        sources: [{ id: 'feed', enabled: true, access }]
+      }) }]
+    });
+    expect(result.requiredTools).toEqual(requiredTools);
+    expect(result.stepStone).toBeUndefined();
+  });
+
   it('accepts the real StepStone/tool capability surface without invoking a portal tool', () => {
     expect(assertOfflineMcpCapabilities({ tools: tools.map((name) => ({ name })) }, capabilityResult)).toMatchObject({
       contract: 'job-search-mcp', contractVersion: '1.0',

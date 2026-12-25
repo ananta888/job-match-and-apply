@@ -213,8 +213,6 @@ export class App implements OnInit, OnDestroy {
   error = '';
   documentType: 'cv' | 'cover_letter' | 'email' = 'cover_letter';
   revealSensitiveIdentity = false;
-  portalPermissionIntent?: 'enable' | 'disable';
-  portalPermissionConfirmed = false;
   dataInventory?: DataInventory;
   schedules: SearchSchedule[] = [];
   exportPreview?: Record<string, unknown>;
@@ -314,7 +312,6 @@ export class App implements OnInit, OnDestroy {
   private agentEventTypesCache?: { source: AgentRunEvent[]; types: string[] };
   private agentMotionMedia?: MediaQueryList;
   private agentRecoveryReturnFocus?: HTMLElement;
-  private portalPermissionReturnFocus?: HTMLElement;
   private readonly agentMotionListener = (event: MediaQueryListEvent): void => {
     this.prefersReducedMotion = event.matches;
     if (event.matches) this.agentAutoScroll = false;
@@ -324,8 +321,6 @@ export class App implements OnInit, OnDestroy {
   @ViewChild('agentTimelineList') private agentTimelineList?: ElementRef<HTMLOListElement>;
   @ViewChild('agentRecoveryDialogElement') private agentRecoveryDialogElement?: ElementRef<HTMLDialogElement>;
   @ViewChild('agentRecoveryConfirm') private agentRecoveryConfirm?: ElementRef<HTMLInputElement>;
-  @ViewChild('portalPermissionDialogElement') private portalPermissionDialogElement?: ElementRef<HTMLDialogElement>;
-  @ViewChild('portalPermissionConfirm') private portalPermissionConfirm?: ElementRef<HTMLInputElement>;
 
   /** Simple view (default) shows the everyday areas only; technical areas and details on demand. */
   technicalView = (() => { try { return globalThis.localStorage?.getItem('jobmatch.technicalView') === '1'; } catch { return false; } })();
@@ -2401,50 +2396,25 @@ export class App implements OnInit, OnDestroy {
     if (!this.config) return 'Konfiguration ist noch nicht geladen.';
     if (intent === 'enable' && !this.mcpRuntime) return 'Der Status der Jobsuche wird noch geprüft. Das dauert einen Moment; lade die Seite neu, falls sich nichts ändert.';
     if (intent === 'enable' && !this.mcpRuntime?.connected && this.mcpRuntime?.state !== 'ready_to_connect') {
-      return 'Portalzugriff kann erst freigegeben werden, wenn GET /api/sources/runtime einen validierten oder verbundenen trusted-host-Startpfad meldet.';
+      return 'Richte zuerst den MCP-Server ein und wähle eine verfügbare Laufzeit.';
     }
     return undefined;
   }
-  openPortalPermissionDialog(intent: 'enable' | 'disable', returnFocus?: HTMLElement): void {
+  setPortalAccess(intent: 'enable' | 'disable'): void {
+    if (this.busy || !this.config) return;
     const unavailable = this.portalPermissionUnavailableReason(intent);
     if (unavailable) { this.error = unavailable; this.notice = ''; this.refreshView(); return; }
-    this.portalPermissionIntent = intent;
-    this.portalPermissionConfirmed = false;
-    this.portalPermissionReturnFocus = returnFocus;
-    this.error = '';
-    this.refreshView();
-    setTimeout(() => this.openNativeDialog(this.portalPermissionDialogElement, this.portalPermissionConfirm));
-  }
-  closePortalPermissionDialog(): void {
-    const returnFocus = this.portalPermissionReturnFocus;
-    this.closeNativeDialog(this.portalPermissionDialogElement);
-    this.portalPermissionIntent = undefined;
-    this.portalPermissionConfirmed = false;
-    this.portalPermissionReturnFocus = undefined;
-    this.refreshView();
-    this.restoreDialogFocus(returnFocus);
-  }
-  cancelPortalPermissionDialog(event: Event): void {
-    event.preventDefault();
-    this.closePortalPermissionDialog();
-  }
-  confirmPortalPermission(): void {
-    const intent = this.portalPermissionIntent;
-    if (!intent || !this.portalPermissionConfirmed || !this.config) return;
-    const unavailable = this.portalPermissionUnavailableReason(intent);
-    if (unavailable) { this.error = unavailable; this.closePortalPermissionDialog(); return; }
-    this.busy = true; this.error = '';
+    this.busy = true; this.error = ''; this.notice = '';
     this.api.setMcpPortalAccess(intent === 'enable', this.config.revision).subscribe({
       next: (config) => {
         this.config = this.normalizeConfigForUi(config);
         this.busy = false;
-        this.closePortalPermissionDialog();
         this.notice = intent === 'enable'
-          ? 'Externer Portalzugriff wurde ausschließlich über ALLOW_EXTERNAL_PORTALS=1 freigegeben.'
-          : 'Externer Portalzugriff wurde ausschließlich über ALLOW_EXTERNAL_PORTALS=0 gesperrt.';
+          ? 'Portalzugriff freigegeben. Du kannst jetzt die Jobsuche starten.'
+          : 'Portalzugriff gesperrt.';
         this.refreshSources(); this.refreshView();
       },
-      error: (error) => { this.busy = false; this.error = this.message(error); this.closePortalPermissionDialog(); }
+      error: (error) => { this.busy = false; this.error = this.message(error); this.refreshView(); }
     });
   }
 
@@ -2529,14 +2499,23 @@ export class App implements OnInit, OnDestroy {
     // profile) would only produce a validation warning per search.
     const known = new Set(this.capabilities?.sources.map((source) => source.id) ?? []);
     if (known.size) this.config.searchProfile.sourceIds = this.config.searchProfile.sourceIds.filter((id) => known.has(id));
+    const skipped = this.stepStoneMissing() && this.sourceSelected('stepstone');
+    const profile = this.config.searchProfile;
+    const sourceIds = skipped ? profile.sourceIds.filter(id => id !== 'stepstone') : profile.sourceIds;
+    if (skipped && !sourceIds.some(id => id !== 'linkedin-profile')) {
+      this.busy = false;
+      this.error = 'Wähle eine weitere Quelle oder installiere StepStone mit npm run setup:stepstone.';
+      return;
+    }
     // Preview only (fold=false): results are adopted into "Meine Jobs" via the
     // explicit deduplicated button below, not silently on every search.
-    this.api.search(this.config.searchProfile, false).subscribe({
+    this.api.search({ ...profile, sourceIds }, false).subscribe({
       next: ({ runId, matches, partialFailures }) => {
         this.matches = matches; this.selectedMatch = matches[0]; this.busy = false; this.section = 'search';
         this.rememberSearchProfile();
         this.searchFailures = partialFailures; this.lastSearchRunId = runId; this.lastSearchAdopted = false;
         this.notice = `${matches.length} Stellen bewertet${partialFailures.length ? `; ${partialFailures.length} Quelle(n) mit Teilausfall` : ''}. Mit „In ‚Meine Jobs' übernehmen" dubletten-frei speichern.`;
+        if (skipped) this.notice += ' StepStone wurde ausgelassen, weil der Browser fehlt.';
         this.refreshView();
       },
       error: (error) => this.fail(error)
@@ -5253,6 +5232,10 @@ export class App implements OnInit, OnDestroy {
     const selected = new Set(this.config.searchProfile.sourceIds);
     enabled ? selected.add(sourceId) : selected.delete(sourceId);
     this.config.searchProfile.sourceIds = [...selected];
+  }
+
+  stepStoneMissing(): boolean {
+    return this.sources.some(source => source.id === 'stepstone' && source.kind === 'mcp' && source.browserAvailable === false);
   }
 
   sourceSelected(sourceId: string): boolean { return this.config?.searchProfile.sourceIds.includes(sourceId) ?? false; }

@@ -72,20 +72,6 @@ async function installPip(venvPython) {
   }
 }
 
-// The browser is only needed for browser portals such as StepStone. Its download is
-// larger than 1 GB: buffer it on disk, because /tmp is often backed by RAM. Upstream
-// exits with 0 even after a broken download, so the installation is checked separately.
-async function installBrowser(venvPython, localData) {
-  const directory = await mkdtemp(join(localData, 'browser-download-'));
-  try {
-    spawnSync(venvPython, ['-m', 'camoufox', 'fetch'], { stdio: 'inherit', env: { ...process.env, TMPDIR: directory } });
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-  return spawnSync(venvPython, ['-c', 'from camoufox.pkgman import camoufox_path, launch_path; camoufox_path(download_if_missing=False); launch_path()'],
-    { stdio: 'ignore' }).status === 0;
-}
-
 async function copyIfMissing(source, target) {
   await copyFile(source, target, constants.COPYFILE_EXCL)
     .catch((error) => { if (error.code !== 'EEXIST') throw error; });
@@ -93,7 +79,7 @@ async function copyIfMissing(source, target) {
 
 async function main() {
   if (process.platform !== 'linux') throw new Error('Dieses Setup ist für Linux. Unter Windows: npm run setup:integrations');
-  const skipBrowser = process.argv.includes('--skip-browser-fetch');
+  const withStepStone = process.argv.includes('--stepstone');
   const projectRoot = resolve(import.meta.dirname, '..');
   const integrations = join(projectRoot, 'integrations');
   const mcpRoot = join(integrations, 'job-search-mcp');
@@ -102,7 +88,9 @@ async function main() {
   const localData = join(projectRoot, '.local-data');
   const contract = buildLinuxLaunchContract(projectRoot);
 
-  if (!await exists(join(mcpRoot, 'pyproject.toml'))) {
+  const templates = join(integrations, 'bewerbungs-schreib-assistent');
+  if (!await exists(join(mcpRoot, 'pyproject.toml')) || !await exists(join(templates, 'candidate-profile.example.yaml'))
+    || (withStepStone && !await exists(join(mcpRoot, 'scripts', 'setup_stepstone.py')))) {
     run('git', ['-C', projectRoot, 'submodule', 'update', '--init', '--recursive'], 'Laden der Teilprojekte');
   }
   if (!await exists(venvPython)) run(findPython(), ['-m', 'venv', '--without-pip', venv], 'Anlegen der Python-Umgebung');
@@ -113,8 +101,6 @@ async function main() {
   const profiles = join(localData, 'profiles');
   await mkdir(contract.env.JOB_MCP_STATE_DIR, { recursive: true, mode: 0o700 });
   await mkdir(profiles, { recursive: true, mode: 0o700 });
-  const browserReady = skipBrowser || await installBrowser(venvPython, localData);
-  const templates = join(integrations, 'bewerbungs-schreib-assistent');
   await copyIfMissing(join(templates, 'candidate-profile.example.yaml'), join(profiles, 'candidate-profile.yaml'));
   await copyIfMissing(join(templates, 'style-profile.example.yaml'), join(profiles, 'style-profile.yaml'));
 
@@ -126,11 +112,9 @@ async function main() {
   await rename(temporary, target);
   console.log(`\nFertig. Der Startvertrag liegt unter ${target}.`);
   console.log('Jobportale bleiben gesperrt, bis du sie in der App unter "Quellen & MCP" freigibst.');
-  if (!browserReady) {
-    console.error('\nAchtung: Der Browser für StepStone ist nicht startbereit. Alle Portale ohne Browser funktionieren trotzdem.');
-    console.error('Brach der Download ab, starte den Befehl noch einmal. Sonst passen Camoufox-Paket und Browser-Version nicht zusammen.');
-    process.exitCode = 2;
-  }
+  if (withStepStone) {
+    run(venvPython, [join(mcpRoot, 'scripts', 'setup_stepstone.py')], 'StepStone-Erweiterung');
+  } else console.log('Basissuche eingerichtet. Optional: npm run setup:stepstone');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

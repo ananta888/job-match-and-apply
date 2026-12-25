@@ -33,16 +33,31 @@ und behalten ihre eigene Historie.
 
 ## Start
 
-Voraussetzungen: Node.js 22+ und npm.
+Git, npm und Node.js 22 ab 22.22.3 oder 24 ab 24.15 installieren.
+Im Projektordner einmal die Abhängigkeiten installieren. In Windows PowerShell
+kannst du für alle Befehle `npm.cmd` verwenden.
 
-```powershell
-npm.cmd install
-npm.cmd --prefix server install
-npm.cmd run dev
+```bash
+npm ci
+npm --prefix server ci
+npm --prefix web ci
 ```
 
-Danach: <http://localhost:4201>. Port 4200 bleibt für andere lokale Anwendungen frei. Der Demo-Modus benötigt weder echte Accounts noch externe
-Portalzugriffe.
+**Für echte Stellen** brauchst du Python 3.12. Wähle einen der beiden Wege.
+Für die Offline-Demo kannst du direkt mit `npm run dev` starten.
+
+| Jobsuche | Einmal im Projektordner ausführen |
+| --- | --- |
+| Öffentliche Quellen wie Arbeitsagentur, Arbeitnow und Remotive ohne Browser | `npm run setup:integrations` |
+| Dieselben Quellen plus StepStone mit lokalem Browsertest | `npm run setup:stepstone` |
+
+StepStone lässt sich jederzeit mit dem zweiten Befehl nachrüsten.
+Starte die App danach mit `npm run dev` und öffne <http://localhost:4201>.
+Unter **Jobsuche → MCP einrichten** auf **Portalzugriff freigeben** klicken.
+Dann **Zur Jobsuche**, Quellen auswählen und **Suche starten**. StepStone
+bei Bedarf anhaken. Für die öffentliche Suche ist kein Login nötig.
+
+[Schritt für Schritt für Windows, WSL, macOS und Linux, mit Fehlerhilfe](docs/setup-job-search-mcp.md)
 
 ## KI einrichten
 
@@ -70,19 +85,6 @@ werden die lokalen Systempakete `poppler-utils` (`pdftotext`, `pdftoppm`) und
 Textimport erhalten; Bildscans werden verständlich abgelehnt statt still falsch
 eingelesen.
 
-Für `job-search-mcp` wird Python 3.12 benötigt. Das Setup bevorzugt die vorhandene
-Ubuntu/WSL2-Runtime; native Windows-Ausführung muss bewusst gewählt werden:
-
-```powershell
-npm.cmd run setup:integrations
-```
-
-Liegt das Projekt direkt unter Linux (auch innerhalb von WSL), stattdessen:
-
-```bash
-npm run setup:integrations:linux
-```
-
 Das Setup schreibt den erkannten, lokalen Startvertrag nach
 `.local-data/job-search-mcp-launch.json`; die API übernimmt daraus nur validierte `command`-,
 `args`-, `env`-, `runtimeTarget`- und gegebenenfalls `distribution`-Werte sowie die feste Grenze
@@ -100,10 +102,10 @@ mit `ALLOW_EXTERNAL_PORTALS=0` gesperrt. Sie werden ausschließlich über die be
 Portalzugriffsaktion in **Quellen & MCP** freigegeben. **Sichtbaren Login öffnen** startet danach
 den Camoufox-Ablauf; Captchas, 2FA und Portalrichtlinien werden nicht umgangen.
 
-Das Setup endet mit einem echten Offline-stdio-Smoke (`tools/list` und `capabilities`) und prüft
-dabei StepStone, Realpfade, die enge WSL-Environment-Brücke und den wrapperfreien Trusted-Host-
-Start. Es ruft keine Suche und keinen Login auf. Der Smoke ist mit `npm.cmd run job-mcp:smoke`
-wiederholbar; Details stehen unter [Job-Search-MCP als Trusted Host](docs/setup-job-search-mcp.md).
+Beide Varianten prüfen den MCP-Start über stdio mit `tools/list` und
+`capabilities`. Diese Prüfung lässt sich mit `npm run job-mcp:smoke` wiederholen.
+Nur die StepStone-Erweiterung startet zusätzlich den Browser mit einer lokalen
+Testseite. Beide Prüfungen kommen ohne Portalabfrage und Anmeldung aus.
 
 Beim frischen Klonen können die Submodules direkt mitgeladen werden:
 

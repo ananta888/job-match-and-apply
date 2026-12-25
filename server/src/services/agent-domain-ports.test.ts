@@ -82,6 +82,7 @@ describe('run-bound domain ports', () => {
 
   it('uses only the validated trusted-host read port and keeps portal capabilities and credentials behind the proxy', async () => {
     const configValue = structuredClone(defaultConfig);
+    configValue.searchProfile.sourceIds = ['stepstone'];
     configValue.mcp = {
       mode: 'stdio', executionIsolation: 'trusted-host', runtimeTarget: 'wsl', distribution: 'Ubuntu',
       command: 'C:\\Windows\\System32\\wsl.exe',

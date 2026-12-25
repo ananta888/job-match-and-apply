@@ -57,7 +57,6 @@ export function assertOfflineMcpCapabilities(listed, capabilityResult) {
     fail('job_search_mcp_smoke_tool_list_invalid');
   }
   const toolNames = new Set(listed.tools.map((tool) => tool && typeof tool === 'object' ? tool.name : undefined));
-  for (const tool of REQUIRED_TOOLS) if (!toolNames.has(tool)) fail(`job_search_mcp_smoke_tool_missing:${tool}`);
 
   const payload = toolPayload(capabilityResult);
   if (!payload || typeof payload !== 'object' || payload.contract !== 'job-search-mcp'
@@ -66,20 +65,23 @@ export function assertOfflineMcpCapabilities(listed, capabilityResult) {
   }
   const sources = Array.isArray(payload.sources) ? payload.sources : [];
   const stepStone = sources.find((source) => source && typeof source === 'object' && source.id === 'stepstone');
-  if (!stepStone || stepStone.enabled !== true || stepStone.supports_login !== true) {
+  const hasFeed = sources.some(source => source?.enabled === true && ['oeffentliche_api', 'rss_feed'].includes(source.access));
+  const requiredTools = stepStone?.enabled ? REQUIRED_TOOLS : ['capabilities', 'mehrportal_suche'];
+  for (const tool of requiredTools) if (!toolNames.has(tool)) fail(`job_search_mcp_smoke_tool_missing:${tool}`);
+  if (stepStone?.enabled ? stepStone.supports_login !== true : !hasFeed) {
     fail('job_search_mcp_smoke_stepstone_capability_missing');
   }
   return {
     contract: payload.contract,
     contractVersion: payload.contract_version,
     toolCount: toolNames.size,
-    requiredTools: [...REQUIRED_TOOLS],
-    stepStone: {
+    requiredTools: [...requiredTools],
+    stepStone: stepStone?.enabled ? {
       enabled: true,
       supportsLogin: true,
       loginRequiredForSearch: Boolean(stepStone.login_required_for_search),
       policyStatus: String(stepStone.policy_status ?? 'unknown')
-    }
+    } : undefined
   };
 }
 

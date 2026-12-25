@@ -1,0 +1,62 @@
+name: Native MCP and app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/native-mcp.yml'
+      - 'scripts/setup-integrations*'
+      - 'server/scripts/test-native-mcp.ts'
+      - 'server/src/services/job-search-mcp*'
+      - 'server/src/adapters/mcp-job-source*'
+      - 'integrations/job-search-mcp'
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      JOB_MCP_RUNTIME_TARGET: ${{ matrix.os == 'windows-latest' && 'windows' || '' }}
+      ALLOW_EXTERNAL_PORTALS: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.15.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Identify native host
+        run: node -e "console.log(require('node:os').version(), process.platform, process.arch)"
+      - run: npm ci
+      - run: npm --prefix server ci
+      - run: npm --prefix web ci
+      - name: Install base without a browser
+        id: base
+        run: npm run setup:integrations
+      - name: Check browser-free MCP
+        working-directory: server
+        run: node --import tsx scripts/test-native-mcp.ts base
+      - name: Install and launch the optional StepStone browser locally
+        if: ${{ !cancelled() && steps.base.outcome == 'success' }}
+        run: npm run setup:stepstone
+      - name: Check upgraded MCP
+        if: ${{ !cancelled() && steps.base.outcome == 'success' }}
+        working-directory: server
+        run: node --import tsx scripts/test-native-mcp.ts stepstone
+      - name: Run application tests
+        if: ${{ !cancelled() && steps.base.outcome == 'success' }}
+        run: npm test
+      - name: Build server and web app
+        if: ${{ !cancelled() && steps.base.outcome == 'success' }}
+        run: npm run build

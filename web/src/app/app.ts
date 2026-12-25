@@ -927,7 +927,7 @@ export class App implements OnInit, OnDestroy {
 
   /** Curated from the live OpenRouter catalog (Dec 2026); suggestions, not test proof. */
   readonly openRouterModelPresets = [
-    'deepseek/deepseek-v4.1-flash-1017', 'deepseek/deepseek-v4.1-flash', 'deepseek/deepseek-pro-latest',
+    'deepseek/deepseek-v4.1-flash-1214', 'deepseek/deepseek-v4.1-flash-1017', 'deepseek/deepseek-v4.1-flash', 'deepseek/deepseek-pro-latest',
     'xiaomi/mimo-v2.6-pro', 'xiaomi/mimo-v2.6-pro-ultraspeed', 'xiaomi/mimo-v2.6-flash',
     'qwen/qwen4-max', 'qwen/qwen3.8-max-0902', 'qwen/qwen3.8-flash',
     'mistralai/mistral-large-4-0', 'mistralai/mistral-medium-3-5', 'mistralai/mistral-small-2603',
@@ -944,7 +944,7 @@ export class App implements OnInit, OnDestroy {
   aiKey = '';
   aiPrivacy = { name: true, address: true, contact: true, extra: '' };
   readonly aiPresets = [
-    { label: 'OpenRouter', base: 'https://openrouter.ai/api/v1', model: 'deepseek/deepseek-v4.1-flash' },
+    { label: 'OpenRouter', base: 'https://openrouter.ai/api/v1', model: this.openRouterModelPresets[0]! },
     { label: 'DeepSeek direkt', base: 'https://api.deepseek.com', model: 'deepseek-flash' },
     { label: 'Eigene OpenAI-kompatible API', base: '', model: '' },
   ];

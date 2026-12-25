@@ -20,7 +20,7 @@ import { providerCredentialEnv } from './provider-credentials.js';
 export const OPENROUTER_PROVIDER_ID = 'openrouter';
 export const OPENROUTER_ADAPTER_VERSION = '1.0.0';
 export const OPENROUTER_DEFAULT_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
-export const OPENROUTER_DEFAULT_MODEL = 'deepseek/deepseek-v4.1-flash';
+export const OPENROUTER_DEFAULT_MODEL = 'deepseek/deepseek-v4.1-flash-1214';
 const OPENROUTER_MODELS_ENDPOINT = 'https://openrouter.ai/api/v1/models';
 const MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,191}$/;
 const MAX_CORRECTION_ROUNDS = 2;

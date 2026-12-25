@@ -17,6 +17,7 @@ for (const width of [390, 1440]) {
     await page.goto('/');
     await page.getByRole('button',{name:'KI einrichten'}).click();
     const form = page.locator('.ai-setup');
+    await expect(form.getByLabel('Modell')).toHaveValue('deepseek/deepseek-v4.1-flash-1214');
     await form.getByLabel('Anbieter').selectOption({label:'DeepSeek direkt'});
     await expect(form.getByLabel('Modell')).toHaveValue('deepseek-flash');
     await expect(form.getByLabel('Basis-URL')).toHaveValue('https://api.deepseek.com');

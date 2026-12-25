@@ -44,7 +44,6 @@ function harness(responses: Array<Response | Error | 'hang'>, key = 'sk-test-not
   const adapter = new OpenRouterHttpAgentAdapter({
     fetchImpl,
     credentialEnv: () => (key ? { OPENROUTER_API_KEY: key } : {}),
-    defaultModel: 'deepseek/deepseek-v4.1-flash',
   });
   const context = (overrides: Partial<ProviderRunContext['request']> = {}): ProviderRunContext => ({
     runId: 'run-http-1',
@@ -64,6 +63,13 @@ function harness(responses: Array<Response | Error | 'hang'>, key = 'sk-test-not
 }
 
 describe('OpenRouterHttpAgentAdapter', () => {
+  it('uses the December Flash release when no model was selected', async () => {
+    const { adapter, calls, context } = harness([jsonResponse({ choices: [{ message: { content: '{}' } }] })]);
+    const handle = await adapter.start(context());
+    expect((await handle.completion).state).toBe('succeeded');
+    expect(calls[0]?.body.model).toBe('deepseek/deepseek-v4.1-flash-1214');
+  });
+
   it('delivers the final HTML and reports provider-reported usage and costs cumulatively', async () => {
     const { adapter, events, calls, context } = harness([
       jsonResponse({ choices: [{ message: { content: FINAL_HTML } }], usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150, cost: 0.001 } }),

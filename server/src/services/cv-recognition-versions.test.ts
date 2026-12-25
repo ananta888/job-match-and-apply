@@ -224,6 +224,24 @@ describe('CV recognition versions', () => {
     expect(created.recognitionVersionCount).toBe(2);
   });
 
+  it('restarts AI recognition in a separate draft without changing adopted evidence', async () => {
+    const { service, record } = await fixture();
+    const reviewed = await service.confirmActiveRecognitionVersion(record.id, record.revision, record.sha256, record.activeRecognitionVersionId!, true);
+    const original = await service.adopt(record.id, reviewed.revision, reviewed.sha256);
+    await expect(service.loadAiSource(original.id)).rejects.toMatchObject({ statusCode: 409 });
+    await expect(service.createReviewDraft(original.id, reviewed.revision, reviewed.sha256)).rejects.toMatchObject({ statusCode: 409 });
+    const draft = await service.createReviewDraft(original.id, original.revision, original.sha256);
+    expect(draft.id).not.toBe(original.id);
+    expect(draft.adoption).toBeUndefined();
+    expect(draft.proposal).toBeUndefined();
+    expect(draft.facts).toEqual(original.facts);
+    expect((await service.loadAiSource(draft.id))?.sourceSha256).toBe(original.source.sha256);
+    const result = await service.createAiRecognitionVersion(await aiInput(service, draft));
+    expect(result.recognitionVersionCount).toBe(2);
+    expect(await service.get(original.id)).toEqual(original);
+    await expect(service.createReviewDraft(record.id, original.revision, '0'.repeat(64))).rejects.toMatchObject({ statusCode: 409 });
+  });
+
   it('creates a deterministic version and atomically replaces it with a redacted, idempotent AI version', async () => {
     const { service, record } = await fixture();
     expect(record.recognitionVersions).toHaveLength(1);

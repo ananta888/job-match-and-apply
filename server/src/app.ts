@@ -1169,6 +1169,36 @@ export function createApp(
     response.json(await loadAgentConfigProfile());
   }));
 
+  app.put('/api/config/mode', asyncRoute(async (request, response) => {
+    const expectedRevision = z.number().int().nonnegative();
+    const input = z.union([
+      z.object({ expectedRevision, identityId: z.string().min(1).max(120) }).strict(),
+      z.object({ expectedRevision, demo: z.boolean() }).strict(),
+    ]).parse(request.body);
+    const saved = await store.compareAndSave(input.expectedRevision, async config => {
+      if ('identityId' in input) {
+        if (!config.identities.some(identity => identity.id === input.identityId)) {
+          throw Object.assign(new Error('Dieses Profil ist nicht mehr verfügbar.'), { statusCode: 409 });
+        }
+        return { ...config, activeIdentityId: input.identityId };
+      }
+      const mcp: AppConfig['mcp'] = { ...config.mcp, mode: input.demo ? 'demo' : 'stdio' };
+      if (!input.demo && (await inspectTrustedHostMcpRuntime(mcp)).state !== 'ready_to_connect') {
+        throw Object.assign(new Error('Richte zuerst unter „Quellen & MCP“ die lokale Jobsuche ein.'), { statusCode: 409 });
+      }
+      return { ...config, mcp };
+    });
+    response.setHeader('cache-control', 'no-store');
+    response.json(publicConfigView(saved.config, saved.revision));
+  }));
+
+  app.post('/api/cv-imports/:importId/review-draft', asyncRoute(async (request, response) => {
+    const id = z.string().uuid().parse(request.params.importId);
+    const { expectedRevision, expectedSha256 } = cvCasSchema.omit({ confirmed: true }).parse(request.body);
+    response.setHeader('cache-control', 'no-store');
+    response.status(201).json(publicCvImportRecord(await (await cvImports()).createReviewDraft(id, expectedRevision, expectedSha256)));
+  }));
+
   app.put('/api/agents/config-profile', asyncRoute(async (request, response) => {
     if (!agentApi.configProfiles) throw Object.assign(new Error('Agenten-Konfigurationsprofile sind nicht persistent konfiguriert.'), { statusCode: 503 });
     const payload = z.object({
@@ -3245,6 +3275,10 @@ export function createApp(
   app.post('/api/mail/accounts/:accountId/test', asyncRoute(async (request, response) => {
     const accountId = z.string().uuid().parse(request.params.accountId); z.object({ confirmed: z.literal(true) }).parse(request.body);
     response.json(await testImapAccount(mailVault, accountId));
+  }));
+  app.get('/api/mail/summary', asyncRoute(async (_request, response) => {
+    const messages = await mailVault.listMessages();
+    response.json({ replies: messages.filter(item => item.correlation.applicationCaseId).length });
   }));
   app.get('/api/mail/messages', asyncRoute(async (_request, response) => { response.json(await mailVault.listMessages()); }));
   app.post('/api/mail/import-eml', asyncRoute(async (request, response) => {

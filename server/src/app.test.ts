@@ -4,9 +4,35 @@ import { createApp } from './app.js';
 import { MemoryConfigStore } from './services/config-store.js';
 import { MemoryAuditLogger } from './services/audit-logger.js';
 import { MemoryWorkspaceStore } from './services/workspace-store.js';
+import { EncryptedMailVault } from './services/mail-vault.js';
 import { defaultConfig } from './config/defaults.js';
 
 describe('API', () => {
+  it('only returns a reply count for the overview', async () => {
+    const messages = vi.spyOn(EncryptedMailVault.prototype, 'listMessages').mockResolvedValue([]);
+    try {
+      await request(createApp(new MemoryConfigStore())).get('/api/mail/summary').expect(200, { replies: 0 });
+    } finally { messages.mockRestore(); }
+  });
+
+  it('switches demo jobs and identities independently with a revision check and no credential changes', async () => {
+    const store = new MemoryConfigStore();
+    const api = request(createApp(store));
+    const incognito = (await store.load()).activeIdentityId;
+    const real = await api.post('/api/identities/real').send({}).expect(201);
+    const existing = await store.loadSnapshot();
+    const url = '/api/config/mode';
+    await api.put(url).send({ expectedRevision: existing.revision, identityId: 'missing' }).expect(409);
+    await api.put(url).send({ expectedRevision: existing.revision, demo: true, env: {} }).expect(400);
+    const demo = await api.put(url).send({ expectedRevision: existing.revision, demo: true }).expect(200);
+    expect(demo.body.activeIdentityId).toBe(real.body.id);
+    expect(demo.body.mcp.env.ALLOW_EXTERNAL_PORTALS).toBe('');
+    await api.put(url).send({ expectedRevision: existing.revision, identityId: incognito }).expect(409);
+    const switched = await api.put(url).send({ expectedRevision: demo.body.revision, identityId: incognito }).expect(200);
+    expect(switched.body.activeIdentityId).toBe(incognito);
+    expect((await store.load()).mcp).toEqual(existing.config.mcp);
+  });
+
   it('creates a safe incognito identity', async () => {
     const response = await request(createApp(new MemoryConfigStore()))
       .post('/api/identities/incognito')

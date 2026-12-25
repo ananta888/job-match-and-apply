@@ -318,6 +318,14 @@ describe('CV import API', () => {
       expectedRevision: confirmed.body.revision, expectedSha256: confirmed.body.sha256, confirmed: true,
     }).expect(200);
     expect(adopted.body.status).toBe('adopted');
+    const copy = await request(adoptedSetup.server).post(`/api/cv-imports/${imported.id}/review-draft`).send({
+      expectedRevision: adopted.body.revision, expectedSha256: adopted.body.sha256
+    }).expect(201);
+    expect(copy.body.id).not.toBe(imported.id);
+    expect(copy.body.status).toBe('facts_reviewed');
+    expect(copy.body).not.toHaveProperty('normalizationArtifact');
+    expect(copy.body).not.toHaveProperty('adoption');
+    expect(copy.headers['cache-control']).toBe('no-store');
     for (const action of ['activate', 'confirm']) {
       await request(adoptedSetup.server)
         .post(`/api/cv-imports/${imported.id}/recognition-versions/${versionId}/${action}`)

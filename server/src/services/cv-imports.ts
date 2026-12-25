@@ -422,6 +422,26 @@ export class CvImportService implements CvAiStructuringImportPort {
   async list(limit = 100) { return this.repository.list(limit); }
   async delete(id: string, expectedRevision: number, expectedSha256: string) { return this.repository.compareAndDelete(id, expectedRevision, expectedSha256); }
 
+  async createReviewDraft(id: string, expectedRevision: number, expectedSha256: string): Promise<CvImportRecord> {
+    const current = materializeRecognitionRecord(await this.require(id));
+    assertCas(current, expectedRevision, expectedSha256);
+    if (!current.adoption && current.status !== 'adopted' && current.status !== 'proposal_ready') {
+      conflict('Dieser Lebenslauf kann bereits direkt bearbeitet werden.');
+    }
+    const { adoption, proposal, sha256, ...base } = current;
+    const active = activeRecognitionVersion(current);
+    const original = deterministicRecognitionVersion(current);
+    const now = new Date().toISOString();
+    const draft = {
+      ...base, id: randomUUID(), revision: 1, createdAt: now, updatedAt: now,
+      status: recognitionStatus(active),
+      recognitionVersions: active.id === original.id ? [original] : [original, { ...active, ordinal: 2 }],
+    };
+    const record = materializeRecognitionRecord({ ...draft, sha256: recordHash(draft) });
+    await this.repository.create(record);
+    return record;
+  }
+
   async recognitionVersions(id: string) {
     return publicCvRecognitionVersionList(await this.require(id));
   }
@@ -633,7 +653,7 @@ export class CvImportService implements CvAiStructuringImportPort {
     const current = await this.repository.get(id);
     if (!current) return undefined;
     if (current.adoption || current.status === 'adopted' || current.status === 'proposal_ready') {
-      conflict('KI-Strukturierung ist nur vor der Uebernahme in das Kandidatenprofil moeglich. Korrekturen erfordern einen neuen Import.');
+      conflict('Wähle „Erneut bearbeiten“, um eine Kopie dieses Lebenslaufs mit KI zu strukturieren.');
     }
     // Every AI run is rooted in the original deterministic import. An active AI version must
     // never recursively become the proposal/line-manifest base for another provider run.
@@ -788,7 +808,7 @@ export class CvImportService implements CvAiStructuringImportPort {
     const current = await this.require(id);
     assertCas(current, expectedRevision, expectedSha256);
     if (current.adoption || current.status === 'adopted' || current.status === 'proposal_ready') {
-      conflict('Bereits uebernommene Lebenslauffakten sind unveraenderlich. Korrekturen erfordern einen neuen Import.');
+      conflict('Wähle „Erneut bearbeiten“, um eine Kopie dieses Lebenslaufs zu korrigieren.');
     }
     const facts = current.facts.map((fact) => structuredClone(fact));
     const newRecordIds = new Map<string, string>();

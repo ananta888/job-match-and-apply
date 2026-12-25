@@ -795,6 +795,7 @@ export interface ProviderModelCatalog {
 }
 
 export interface AgentConfigProfile {
+  privacy?: { name: boolean; address: boolean; contact: boolean; extra: string };
   schemaVersion: 2;
   profileId: string;
   updatedAt: string;

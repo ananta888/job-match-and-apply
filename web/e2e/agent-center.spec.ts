@@ -4,6 +4,7 @@ import { expect, test } from './support/agent-api.fixture';
 
 async function openAgentCenter(page: Page): Promise<void> {
   await page.goto('/');
+  if (await page.locator('.shell.simple-mode').count()) await page.locator('.mode-toggle').click();
   const navigation = page.locator('nav[aria-label="Hauptnavigation"] button').filter({ hasText: 'Agent Center' });
   await expect(navigation).toBeVisible();
   await navigation.click();
@@ -13,6 +14,7 @@ async function openAgentCenter(page: Page): Promise<void> {
 
 async function openSources(page: Page): Promise<void> {
   await page.goto('/');
+  if (await page.locator('.shell.simple-mode').count()) await page.locator('.mode-toggle').click();
   const navigation = page.locator('nav[aria-label="Hauptnavigation"] button').filter({ hasText: 'Quellen & MCP' });
   await expect(navigation).toBeVisible();
   await navigation.click();
@@ -105,7 +107,7 @@ test.describe('Agent Center – offline browser contract', () => {
     await profile.getByTestId('agent-config-cost-currency').fill('EUR');
     await expect(profile).toContainText('12.345.678 Währungs-Mikroeinheiten');
     await profile.getByTestId('codex-app-server-toggle').check();
-    await profile.getByTestId('agent-config-save-confirmation').check();
+    await expect(profile.getByTestId('agent-config-save-confirmation')).toHaveCount(0);
     await expect(profile.getByTestId('save-agent-config-profile')).toBeDisabled();
     await profile.getByTestId('codex-app-server-opt-in').check();
     await expect(profile.getByTestId('save-agent-config-profile')).toBeEnabled();
@@ -138,12 +140,12 @@ test.describe('Agent Center – offline browser contract', () => {
     await expect(profile).toContainText('Last Known Good aktiv');
     await expect(profile).toContainText('Synthetisches Primärprofil ist ungültig');
     await profile.getByTestId('multi-agent-toggle').uncheck();
-    await profile.getByTestId('agent-config-save-confirmation').check();
+    await expect(profile.getByTestId('agent-config-save-confirmation')).toHaveCount(0);
     await profile.getByTestId('save-agent-config-profile').click();
     await expect.poll(() => agentApi.agentConfigProfileSaveRequests.length).toBe(1);
     await expect(profile.getByRole('alert')).toContainText('zwischenzeitlich geändert');
     await expect(profile.getByTestId('multi-agent-toggle')).not.toBeChecked();
-    await expect(profile.getByTestId('agent-config-save-confirmation')).not.toBeChecked();
+    await expect(profile.getByTestId('agent-config-save-confirmation')).toHaveCount(0);
     expect(agentApi.providerRefreshRequests).toHaveLength(0);
     await page.waitForTimeout(250);
     expect(agentApi.agentConfigProfileSaveRequests).toHaveLength(1);
@@ -159,9 +161,9 @@ test.describe('Agent Center – offline browser contract', () => {
     await expect(start).toBeDisabled();
 
     const profile = page.getByTestId('agent-config-profile');
-    const provider = profile.locator('[data-provider-config="fake-interactive"]');
+    const provider = profile.locator('[data-provider-config="codex-exec"]');
     await provider.locator('input[type="checkbox"]').first().check();
-    await profile.getByTestId('agent-config-save-confirmation').check();
+    await expect(profile.getByTestId('agent-config-save-confirmation')).toHaveCount(0);
     await profile.getByTestId('save-agent-config-profile').click();
     await expect.poll(() => agentApi.providerRefreshRequests.length).toBe(1);
     await expect(preflight).not.toContainText('im aktiven lokalen Sicherheitsprofil deaktiviert');
@@ -172,7 +174,7 @@ test.describe('Agent Center – offline browser contract', () => {
     await openAgentCenter(page);
     const profile = page.getByTestId('agent-config-profile');
     await profile.getByTestId('multi-agent-toggle').uncheck();
-    await profile.getByTestId('agent-config-save-confirmation').check();
+    await expect(profile.getByTestId('agent-config-save-confirmation')).toHaveCount(0);
     await profile.getByTestId('save-agent-config-profile').click();
     await expect.poll(() => agentApi.agentConfigProfileSaveRequests.length).toBe(1);
 
@@ -198,10 +200,10 @@ test.describe('Agent Center – offline browser contract', () => {
   });
 
   test('starts a profile-approved WSL run and renders live events', async ({ page, agentApi }) => {
-    agentApi.seedAgentProviderRuntime('fake-interactive', 'wsl', 'E2E-Ubuntu');
+    agentApi.seedAgentProviderRuntime('codex-exec', 'wsl', 'E2E-Ubuntu');
     await openAgentCenter(page);
 
-    await page.locator('select[name="agentRuntime"]').selectOption('wsl:E2E-Ubuntu');
+    await page.locator('select[name="agentRuntime"]').selectOption('wsl:E2E-Ubuntu:1.0.0:');
     await page.locator('textarea[name="agentPrompt"]').fill('Synthetischen Agentenlauf kontrolliert starten');
     const start = page.getByRole('button', { name: 'Run kontrolliert starten', exact: true });
     await expect(start).toBeEnabled();
@@ -210,7 +212,7 @@ test.describe('Agent Center – offline browser contract', () => {
 
     await expect.poll(() => agentApi.createRequests.length).toBe(1);
     expect(agentApi.createRequests[0]).toEqual({
-      providerId: 'fake-interactive', prompt: 'Synthetischen Agentenlauf kontrolliert starten',
+      providerId: 'codex-exec', prompt: 'Synthetischen Agentenlauf kontrolliert starten',
       runtimeTarget: 'wsl', wslDistribution: 'E2E-Ubuntu', workspaceMode: 'read_only', network: false,
       budget: { wallTimeMinutes: 30, maxOutputMiB: 10 }
     });
@@ -221,9 +223,9 @@ test.describe('Agent Center – offline browser contract', () => {
   });
 
   test('shows the complete server-owned guided preflight without starting tools or network access', async ({ page, agentApi }) => {
-    agentApi.seedAgentProviderRuntime('fake-interactive', 'wsl', 'E2E-Ubuntu');
+    agentApi.seedAgentProviderRuntime('codex-exec', 'wsl', 'E2E-Ubuntu');
     await openAgentCenter(page);
-    await page.locator('select[name="agentRuntime"]').selectOption('wsl:E2E-Ubuntu');
+    await page.locator('select[name="agentRuntime"]').selectOption('wsl:E2E-Ubuntu:1.0.0:');
     await page.locator('select[name="agentWorkflow"]').selectOption('guided-job-analysis');
     const prompt = 'Synthetische Stellen vor dem Start sicher analysieren';
     await page.locator('textarea[name="agentPrompt"]').fill(prompt);
@@ -259,7 +261,7 @@ test.describe('Agent Center – offline browser contract', () => {
 
     await expect.poll(() => agentApi.preflightRequests.length).toBe(1);
     expect(agentApi.preflightRequests[0]).toEqual({
-      providerId: 'fake-interactive', prompt,
+      providerId: 'codex-exec', prompt,
       runtimeTarget: 'wsl', wslDistribution: 'E2E-Ubuntu', workspaceMode: 'read_only', network: false,
       workflowId: 'guided-job-analysis', budget: { wallTimeMinutes: 30, maxOutputMiB: 10 }
     });
@@ -288,7 +290,7 @@ test.describe('Agent Center – offline browser contract', () => {
     await expect.poll(() => agentApi.orchestrationCreateRequests.length).toBe(1);
     expect(agentApi.orchestrationCreateRequests[0]).toEqual({
       workflowId: 'evidence-application-package', providerId: 'codex-exec',
-      prompt: 'Getrennte Evidence- und Finalizer-Rollen synthetisch ausführen', runtimeTarget: 'windows', applicationCaseId: application.id
+      clarifications: true, prompt: 'Getrennte Evidence- und Finalizer-Rollen synthetisch ausführen', runtimeTarget: 'windows', applicationCaseId: application.id
     });
     await expect(center).toContainText('evidence_reviewer');
     await expect(center.locator('.orchestration-nodes > li')).toHaveCount(5);
@@ -623,6 +625,8 @@ test.describe('Agent Center – offline browser contract', () => {
     expect(await page.evaluate(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
     await page.goto('/');
     expect(await page.evaluate(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
+    await page.locator('.mode-toggle').click();
+    await page.reload();
     await page.keyboard.press('Tab');
     await expect(page.locator('.skip-link')).toBeFocused();
     await page.keyboard.press('Enter');

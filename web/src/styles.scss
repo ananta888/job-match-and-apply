@@ -455,8 +455,8 @@ main .agent-operations-grid > .panel > .description { color: #4d586b; }
 .simple-mode .cv-facts-editor__technical,
 .simple-mode .cv-ai-run-meta,
 .simple-mode [data-testid=cv-adoption-proof] code { display: none !important; }
-.mode-toggle { margin: 10px 0 0; width: 100%; padding: 8px 10px; border: 1px dashed #c9c3f2; border-radius: 9px; background: transparent; color: #5b4bd6; font-size: 10px; font-weight: 700; cursor: pointer; text-align: left; }
-.mode-toggle:hover, .mode-toggle:focus-visible { background: #f2f0fd; }
+.mode-toggle { margin: 10px 0 0; width: 100%; padding: 8px 10px; border: 1px dashed #c9c3f2; border-radius: 9px; background: transparent; color: #ddd9ff; font-size: 12px; font-weight: 700; cursor: pointer; text-align: left; }
+.mode-toggle:hover, .mode-toggle:focus-visible { background: #f2f0fd; color: #40358a; }
 
 /* Rückfragen des Finalizers: eine Frage pro Block, Antwortfeld in voller Breite. */
 .finalizer-questions { display: grid; gap: 14px; padding: 18px 20px; background: #fffaf0; border: 1px solid #f1dfb8; border-radius: 12px; }
@@ -469,3 +469,12 @@ main .agent-operations-grid > .panel > .description { color: #4d586b; }
 .finalizer-question textarea { width: 100%; box-sizing: border-box; min-height: 64px; font: inherit; font-size: 12px; padding: 8px 10px; border: 1px solid #d9dce4; border-radius: 8px; resize: vertical; }
 .finalizer-questions .explicit-confirmation { margin: 4px 0 0; }
 .finalizer-questions button.primary { justify-self: start; }
+
+.ai-setup {
+  margin-bottom: 1.25rem;
+  fieldset { border: 0; padding: 0; min-width: 0; margin: 1rem 0; }
+  .ai-filter { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; }
+  legend { font-weight: 650; margin-bottom: .65rem; }
+  textarea { width: 100%; }
+  p { font-size: .9rem; line-height: 1.5; margin: .85rem 0; }
+}

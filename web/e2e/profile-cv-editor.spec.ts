@@ -89,6 +89,8 @@ test.describe('Profil & Identität – Mein erkannter Lebenslauf', () => {
     const technical = panel.locator('.cv-facts-editor__record details.cv-fact-technical').first();
     await expect(technical.locator('summary')).toHaveText('Technische Details');
     await expect(technical).not.toHaveAttribute('open', '');
+    await expect(technical).toBeHidden();
+    await page.locator('.mode-toggle').click();
     await technical.locator('summary').click();
     await expect(technical).toContainText('fact-employer');
 

@@ -4,6 +4,7 @@ import { expect, test } from './support/agent-api.fixture';
 
 async function openSection(page: Page, label: string): Promise<void> {
   await page.goto('/');
+  if (label === 'Agent Center' && await page.locator('.shell.simple-mode').count()) await page.locator('.mode-toggle').click();
   const navigation = page.locator('nav[aria-label="Hauptnavigation"] button').filter({ hasText: label });
   await expect(navigation).toBeVisible();
   await navigation.click();
@@ -11,7 +12,7 @@ async function openSection(page: Page, label: string): Promise<void> {
 
 async function openPipelineWorkbench(page: Page): Promise<void> {
   await openSection(page, 'Bewerbung');
-  await page.getByRole('button', { name: 'Werkstatt öffnen', exact: true }).click();
+  await page.locator('.application-docs button.compact').first().click();
   await expect(page.getByTestId('case-pipeline-workbench')).toBeVisible();
 }
 
@@ -31,16 +32,16 @@ const VALID_ITERATION_MANIFEST = JSON.stringify({
 });
 
 test.describe('Bewerbungspipeline – offline browser contract', () => {
-  test('initializes local candidate and style templates only after explicit confirmation', async ({ page, agentApi }) => {
+  test('initializes local candidate and style templates with one action', async ({ page, agentApi }) => {
     agentApi.seedMissingProfileSetup();
-    await openSection(page, 'Profil & Identität');
+    await openSection(page, 'Mein Profil');
     const setup = page.getByTestId('application-profile-setup');
     await expect(setup).toContainText('Kandidatenprofil');
     await expect(setup).toContainText('Fehlt');
     await expect(setup).toContainText('Nur leere Vorlagen');
-    const initialize = setup.getByRole('button', { name: 'Profile ausdrücklich initialisieren', exact: true });
-    await expect(initialize).toBeDisabled();
-    await setup.locator('input[type="checkbox"]').check();
+    const initialize = setup.getByRole('button', { name: 'Profile anlegen', exact: true });
+    await expect(initialize).toBeEnabled();
+    await expect(setup.locator('input[type="checkbox"]')).toHaveCount(0);
     await initialize.click();
     await expect.poll(() => agentApi.profileSetupRequests.length).toBe(1);
     expect(agentApi.profileSetupRequests[0]).toEqual({ confirmed: true });
@@ -53,7 +54,7 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
     await style.locator('summary').filter({ hasText: 'Wortschatz und Muster' }).click();
     await style.getByTestId('style-vocabulary-prefer').fill('umgesetzt\nbelegt\nnachgewiesen');
     await style.getByTestId('style-avoid-patterns').fill('Übertriebene Superlative\nUnbelegte Behauptung');
-    await style.getByTestId('style-save-confirmation').check();
+    await expect(style.getByTestId('style-save-confirmation')).toHaveCount(0);
     await style.getByTestId('save-style-profile').click();
     await expect.poll(() => agentApi.styleProfileUpdateRequests.length).toBe(1);
     const styleRequest = agentApi.styleProfileUpdateRequests[0];
@@ -63,7 +64,7 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
       avoidPatterns: ['Übertriebene Superlative', 'Unbelegte Behauptung']
     });
     expect(JSON.stringify(styleRequest)).not.toMatch(/styleProfilePath|candidateProfilePath|local_server|yaml/i);
-    await expect(style).toContainText('Revision 4');
+    await expect(style).toContainText(/Revision\s*4/);
     await expectAxeClean(page, '[data-testid="application-profile-setup"]');
     await expectAxeClean(page, '[data-testid="style-profile-editor"]');
   });
@@ -94,7 +95,7 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
     await expect(revision).toContainText('1 Sprachhinweis(e)');
     await expect(revision).toContainText('Vorbereitung gebunden: Stellenanalyse · valide Match-Matrix · Fragenreview');
     await expect(revision).not.toContainText('1'.repeat(64));
-    await revision.locator('input[type="checkbox"]').check();
+    await expect(revision.locator('input[type="checkbox"]')).toHaveCount(0);
     await revision.getByRole('button', { name: 'Exakte Revision freigeben', exact: true }).click();
     await expect.poll(() => agentApi.artifactReviewRequests.length).toBe(1);
     expect(agentApi.artifactReviewRequests[0]).toEqual({
@@ -109,7 +110,7 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
       body: { state: 'approved', revisionId: '22222222-2222-4222-8222-222222222222', expectedSha256: 'a'.repeat(64), confirmed: true }
     });
     await expect(workbench).toContainText('Exportformat');
-    await approved.locator('.artifact-export input[type="checkbox"]').check();
+    await expect(approved.locator('.artifact-export input[type="checkbox"]')).toHaveCount(0);
     const download = page.waitForEvent('download');
     await approved.getByRole('button', { name: 'Hashgebundene Revision exportieren', exact: true }).click();
     expect((await download).suggestedFilename()).toBe('synthetische-bewerbung.pdf');
@@ -164,14 +165,14 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
     await expect(artifacts).toContainText('application-pipeline-package');
     await expect(artifacts).toContainText(artifact.sha256);
     const card = artifacts.locator('.agent-artifact').filter({ hasText: artifact.id });
-    await card.locator('input[type="checkbox"]').check();
+    await expect(card.locator('input[type="checkbox"]')).toHaveCount(0);
     await card.getByRole('button', { name: 'Revision freigeben', exact: true }).click();
     await expect.poll(() => agentApi.agentArtifactReviewRequests.length).toBe(1);
     expect(agentApi.agentArtifactReviewRequests[0]).toEqual({
       runId: 'fixture-agent-package', artifactId: artifact.id,
       body: { decision: 'approved', expectedRevision: 1, confirmed: true }
     });
-    await card.locator('input[type="checkbox"]').check();
+    await expect(card.locator('input[type="checkbox"]')).toHaveCount(0);
     await card.getByRole('button', { name: 'In Pipeline erneut prüfen und als Vorschlag übernehmen', exact: true }).click();
     await expect.poll(() => agentApi.agentArtifactAdoptionRequests.length).toBe(1);
     expect(agentApi.agentArtifactAdoptionRequests[0]).toEqual({
@@ -213,7 +214,7 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
 
     const center = page.getByTestId('agent-orchestration-center');
     await expect(center.locator('select[name="orchestrationWorkflow"]')).toHaveValue('employer-response-triage');
-    await expect(center.locator('select[name="orchestrationProvider"]')).toHaveValue('fake-interactive');
+    await expect(center.locator('select[name="orchestrationProvider"]')).toHaveValue('codex-exec');
     await expect(center.locator('select[name="orchestrationCase"]')).toHaveValue(application.id);
     await expect(center).toContainText(message.id);
     await expect(center).not.toContainText(message.text);
@@ -221,7 +222,7 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
 
     await expect.poll(() => agentApi.orchestrationCreateRequests.length).toBe(1);
     expect(agentApi.orchestrationCreateRequests[0]).toMatchObject({
-      workflowId: 'employer-response-triage', providerId: 'fake-interactive', runtimeTarget: 'windows',
+      workflowId: 'employer-response-triage', providerId: 'codex-exec', runtimeTarget: 'windows',
       applicationCaseId: application.id, mailId: message.id
     });
     const submitted = JSON.stringify(agentApi.orchestrationCreateRequests[0]);
@@ -259,7 +260,7 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
     const center = page.getByTestId('agent-orchestration-center');
     await expect(center).toContainText('application_coordinator');
     await expect(center).toContainText('quellen- und confidence-gebundene nächste Schritte');
-    await center.getByRole('button', { name: 'Proposal im Node-Run prüfen', exact: true }).click();
+    await center.getByRole('button', { name: 'Quell-Run prüfen', exact: true }).click();
     const artifacts = page.locator('.agent-artifact-list');
     await expect(artifacts).toContainText(artifact.kind);
     await artifacts.getByRole('button', { name: 'Inhalt bewusst anzeigen', exact: true }).click();
@@ -281,7 +282,7 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
     ];
     for (const viewport of viewports) {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
-      await openSection(page, 'Profil & Identität');
+      await openSection(page, 'Mein Profil');
       await expect(page.getByTestId('style-profile-editor')).toContainText('Schreibstil sicher konfigurieren');
       await expect(page).toHaveScreenshot(`application-style-profile-${viewport.name}.png`, { fullPage: true });
       await openPipelineWorkbench(page);

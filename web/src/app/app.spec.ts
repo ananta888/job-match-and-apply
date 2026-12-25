@@ -554,7 +554,7 @@ describe('App', () => {
     component.setAgentConfigCostAmount('7,000001');
     component.setAgentConfigCostCurrency('eur');
     component.setCodexAppServerEnabled(true);
-    component.agentConfigProfileConfirmed = true;
+
     component.saveAgentConfigProfile();
     expect(apiMock['saveAgentConfigProfile']).not.toHaveBeenCalled();
     expect(component.agentConfigProfileError).toContain('zweite ausdrückliche Opt-in-Bestätigung');
@@ -580,13 +580,12 @@ describe('App', () => {
     const component = fixture.componentInstance;
     component.select('agents'); fixture.detectChanges(); await fixture.whenStable();
     component.agentConfigProfileDraft!.features.multiAgentExperimental = false;
-    component.agentConfigProfileConfirmed = true;
+
     component.saveAgentConfigProfile();
     expect(apiMock['saveAgentConfigProfile']).toHaveBeenCalledTimes(1);
     expect(component.agentConfigProfileDraft?.features.multiAgentExperimental).toBe(false);
     expect(component.agentConfigProfile?.profile.features.multiAgentExperimental).toBe(true);
     expect(component.agentConfigProfileError).toContain('zwischenzeitlich geändert');
-    expect(component.agentConfigProfileConfirmed).toBe(false);
     expect(apiMock['agentProviders']).not.toHaveBeenCalledWith(true);
     fixture.destroy();
   });
@@ -940,7 +939,7 @@ describe('App', () => {
     fixture.destroy();
   });
 
-  it('initializes only empty application profiles after explicit onboarding confirmation', async () => {
+  it('initializes only empty application profiles on one onboarding action', async () => {
     apiMock['applicationPipelineSetup'].mockReturnValue(of({
       contract: 'application-profile-setup', contractVersion: '1.0', candidateProfile: 'missing', styleProfile: 'missing', initialized: false,
       containsCandidateFacts: false, note: 'Profile fehlen.'
@@ -950,17 +949,14 @@ describe('App', () => {
     component.select('identity'); fixture.detectChanges(); await fixture.whenStable();
     const panel = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="application-profile-setup"]') as HTMLElement;
     expect(panel.textContent).toContain('Nur leere Vorlagen');
-    component.initializeApplicationProfiles();
     expect(apiMock['initializeApplicationProfiles']).not.toHaveBeenCalled();
-    expect(component.error).toContain('ausdrücklich bestätigt');
-    component.profileSetupConfirmed = true;
     component.initializeApplicationProfiles();
     expect(apiMock['initializeApplicationProfiles']).toHaveBeenCalledTimes(1);
     expect(component.notice).toContain('Kandidatenfakten wurden nicht erfunden');
     fixture.destroy();
   });
 
-  it('updates the closed style profile contract only with CAS and explicit confirmation', async () => {
+  it('updates the closed style profile contract with CAS on save', async () => {
     const fixture = TestBed.createComponent(App); fixture.detectChanges(); await fixture.whenStable();
     const component = fixture.componentInstance;
     component.select('identity'); fixture.detectChanges(); await fixture.whenStable();
@@ -969,9 +965,7 @@ describe('App', () => {
     component.styleProfileDraft!.tone = 'präzise und ruhig';
     component.styleVocabularyPreferText = 'umgesetzt\nbelegt';
     component.styleAvoidPatternsText = 'Superlative\nUnbelegte Behauptung';
-    component.saveApplicationStyleProfile();
     expect(apiMock['saveApplicationStyleProfile']).not.toHaveBeenCalled();
-    component.styleProfileConfirmed = true;
     component.saveApplicationStyleProfile();
     expect(apiMock['saveApplicationStyleProfile']).toHaveBeenCalledTimes(1);
     const [current, profile] = apiMock['saveApplicationStyleProfile'].mock.calls[0];
@@ -982,7 +976,6 @@ describe('App', () => {
     });
     expect(JSON.stringify(profile)).not.toMatch(/styleProfilePath|languageQuality|local_server|yaml/i);
     expect(component.applicationStyleProfile).toMatchObject({ revision: 4, sha256: '9'.repeat(64) });
-    expect(component.styleProfileConfirmed).toBe(false);
     fixture.destroy();
   });
 
@@ -1019,7 +1012,7 @@ describe('App', () => {
     expect(apiMock['finalizeApplicationCase']).toHaveBeenCalledWith(
       applicationCaseFixture.id, 'Belegter finaler Inhalt', validIterationManifest
     );
-    component.artifactReviewConfirmed[artifactRevisionFixture.id] = true;
+
     component.reviewApplicationRevision(applicationCaseFixture, artifactRevisionFixture, 'approved');
     expect(apiMock['reviewApplicationArtifact']).toHaveBeenCalledWith(
       applicationCaseFixture.id, artifactRevisionFixture.id, 'approved', artifactRevisionFixture.sha256, 1
@@ -1028,7 +1021,7 @@ describe('App', () => {
     expect(apiMock['transitionApplicationCase']).toHaveBeenCalledWith(applicationCaseFixture.id, 'approved', {
       revisionId: approvedRevision.id, expectedSha256: approvedRevision.sha256
     });
-    component.artifactExportConfirmed[approvedRevision.id] = true;
+
     component.artifactExportFormat[approvedRevision.id] = 'pdf';
     component.exportApplicationRevision(approvedCase, approvedRevision);
     expect(apiMock['exportApplicationArtifact']).toHaveBeenCalledWith(applicationCaseFixture.id, approvedRevision.id, 'pdf');
@@ -1061,9 +1054,7 @@ describe('App', () => {
       ...packageArtifact, provenance: { ...packageArtifact.provenance, identityMode: 'incognito' }
     })).toContain('reale Identität');
     expect(component.agentArtifactAdoptionReason(packageArtifact)).toBe('');
-    component.adoptAgentArtifact(packageArtifact);
     expect(apiMock['adoptAgentArtifact']).not.toHaveBeenCalled();
-    component.agentArtifactAdoptionConfirmed[packageArtifact.id] = true;
     component.adoptAgentArtifact(packageArtifact);
     expect(apiMock['adoptAgentArtifact']).toHaveBeenCalledWith('run-1', packageArtifact.id, 2);
     expect(apiMock['applicationArtifacts']).toHaveBeenCalledWith(applicationCaseFixture.id);
@@ -1612,7 +1603,7 @@ describe('App', () => {
     fixture.destroy();
   });
 
-  it('starts optional AI structuring only after the combined explicit disclosure and leaves current facts unchanged', async () => {
+  it('starts optional AI structuring directly from the named provider notice and leaves current facts unchanged', async () => {
     const current = cvImportFixture();
     const queued = cvAiRunFixture(current, 'queued');
     apiMock['startCvAiStructuring'].mockReturnValue(of(queued));
@@ -1622,17 +1613,18 @@ describe('App', () => {
     component.cvAiOptions = cvAiOptionsFixture(current);
     const installation = component.cvAiInstallations()[0]!;
     component.cvAiInstallationKey = component.cvAiInstallationKeyFor(installation.providerId, installation.installation);
-    component.startCvAiStructuring();
+    component.loadCvAiStructuringState();
+    fixture.detectChanges();
+    const disclosure = fixture.nativeElement.querySelector('[data-testid="cv-ai-disclosure"]');
+    expect(disclosure.textContent).toContain(component.cvAiSelectedProviderLabel());
+    expect(disclosure.querySelector('input')).toBeNull();
     expect(apiMock['startCvAiStructuring']).not.toHaveBeenCalled();
-    expect(component.cvAiError).toContain('Weitergabe');
-    component.cvAiDisclosureConfirmed = true;
     component.startCvAiStructuring();
     expect(apiMock['startCvAiStructuring']).toHaveBeenCalledWith(current, {
       providerId: 'codex', runtimeTarget: 'windows', expectedVersion: '1.0'
     });
     expect(component.cvImport?.facts).toEqual(current.facts);
     expect(component.cvAiRun?.status).toBe('queued');
-    expect(component.cvAiDisclosureConfirmed).toBe(false);
     fixture.detectChanges();
     const content = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="cv-ai-assist"]')?.textContent ?? '';
     expect(content).toContain('Einfach prüfbar, nicht automatisch freigegeben');
@@ -1671,7 +1663,7 @@ describe('App', () => {
       expect(component.cvAiRunActive(legacy)).toBe(false);
       expect(component.cvAiRun?.proposal).toEqual(legacy.proposal);
       expect(clearIntervalSpy).toHaveBeenCalled();
-      component.cvAiDisclosureConfirmed = true;
+
       expect(component.cvAiStartUnavailableReason()).toBe('');
     } finally {
       fixture.destroy(); intervalSpy.mockRestore(); clearIntervalSpy.mockRestore();
@@ -1841,13 +1833,10 @@ describe('App', () => {
     const component = fixture.componentInstance;
     component.section = 'cv'; component.cvStep = 2; component.cvImport = current;
     component.cvRecognitionVersions = cvRecognitionVersionsFixture(current);
-    component.confirmCvRecognitionVersion();
     expect(apiMock['confirmCvRecognitionVersion']).not.toHaveBeenCalled();
-    component.cvRecognitionVersionConfirmed = true;
     component.confirmCvRecognitionVersion();
     expect(apiMock['confirmCvRecognitionVersion']).toHaveBeenCalledWith(current, CV_DETERMINISTIC_RECOGNITION_ID);
     expect(component.cvImport?.facts.map((fact) => fact.decision)).toEqual(['confirmed', 'rejected']);
-    expect(component.cvRecognitionVersionConfirmed).toBe(false);
     expect(component.cvRecognitionVersionNotice).toContain('Verworfene Fakten bleiben ausgeschlossen');
     fixture.destroy();
   });
@@ -1934,7 +1923,7 @@ describe('App', () => {
     fixture.destroy();
   });
 
-  it('reviews facts atomically by CAS, preserves a stale edit and adopts only after explicit confirmation', async () => {
+  it('reviews facts atomically by CAS, preserves a stale edit and adopts reviewed facts on click', async () => {
     const initial = cvImportFixture();
     const firstReviewed: CvImportRecord = {
       ...cvImportFixture(['confirmed', 'pending']), revision: 2, sha256: '8'.repeat(64), updatedAt: '2026-08-14T08:01:00Z'
@@ -1952,9 +1941,7 @@ describe('App', () => {
     expect(apiMock['reviewCvFacts']).toHaveBeenNthCalledWith(1, initial, [{ factId: 'fact-employment-company', action: 'confirm' }]);
     component.decideCvFact(firstReviewed.facts[1]!, 'reject');
     expect(apiMock['reviewCvFacts']).toHaveBeenNthCalledWith(2, firstReviewed, [{ factId: 'fact-employment-period', action: 'reject' }]);
-    component.adoptCvFacts();
     expect(apiMock['adoptCvFacts']).not.toHaveBeenCalled();
-    component.cvAdoptionConfirmed = true;
     component.adoptCvFacts();
     expect(apiMock['adoptCvFacts']).toHaveBeenCalledWith(fullyReviewed);
     expect(component.cvImport?.adoption?.adoptedClaimIds).toEqual(['claim-cv-employment-company']);
@@ -2012,7 +1999,7 @@ describe('App', () => {
     const component = fixture.componentInstance;
     component.select('cv'); fixture.detectChanges(); await fixture.whenStable();
     (component as unknown as { applyCvImport(record: CvImportRecord): void }).applyCvImport(adopted);
-    component.cvStep = 4; component.cvThemeConfirmed = true;
+    component.cvStep = 4;
     component.saveCvTheme();
     expect(apiMock['saveCvTheme']).toHaveBeenCalledWith(adopted, expect.objectContaining({ template: 'classic', font: 'Arial' }));
     component.applicationCases = [structuredClone(cvCase)]; component.cvSelectedApplicationCaseId = cvCase.id;
@@ -2148,7 +2135,7 @@ describe('App', () => {
     component.select('agents'); fixture.detectChanges(); await fixture.whenStable();
     expect(component.agentProviders.find(p => p.id === 'openrouter')?.available).toBe(false);
     apiMock['agentProviders'].mockReturnValue(of([provider(true)]));
-    component.agentCredentialDraft = { providerId: 'openrouter', envKey: 'OPENROUTER_API_KEY', envSecret: 'synthetic-openrouter-key', confirmed: true };
+    component.agentCredentialDraft = { providerId: 'openrouter', envKey: 'OPENROUTER_API_KEY', envSecret: 'synthetic-openrouter-key' };
     component.saveProviderCredentials();
     expect(component.agentProviders.find(p => p.id === 'openrouter')?.available).toBe(true);
     expect(component.agentCredentialDraft.envSecret).toBe('');
@@ -2188,7 +2175,7 @@ describe('App', () => {
     fixture.detectChanges(); await fixture.whenStable();
     expect(element.querySelector('[data-testid="agent-version-approved"]')).toBeTruthy();
 
-    component.agentCredentialDraft = { providerId: 'opencode', envKey: 'OPENAI_API_KEY', envSecret: secret, confirmed: true };
+    component.agentCredentialDraft = { providerId: 'opencode', envKey: 'OPENAI_API_KEY', envSecret: secret };
     expect(component.credentialSaveUnavailableReason()).toBe('');
     component.saveProviderCredentials();
     expect(apiMock['saveProviderCredentials']).toHaveBeenCalledWith('opencode', { OPENAI_API_KEY: secret });
@@ -2257,7 +2244,7 @@ describe('App', () => {
     expect(component.agentOrchestrationError).toContain('erlaubt fuer opencode nur wsl');
 
     // The fix action saves only the confirmed runtime/distribution change from the SAVED revision.
-    component.agentProfileRuntimeFixConfirmed = true;
+
     component.alignAgentProfileRuntimeTo();
     const savedProfile = apiMock['saveAgentConfigProfile'].mock.calls[0]?.[1];
     const expected = structuredClone(agentConfigProfileFixture.profile);
@@ -2407,7 +2394,7 @@ describe('App', () => {
     expect(component.cvFactCount('pending')).toBe(0);
 
     // 2) The confirmed facts are adopted into the candidate profile (separate step).
-    component.cvAdoptionConfirmed = true;
+
     component.adoptCvFacts();
     expect(apiMock['adoptCvFacts']).toHaveBeenCalled();
     fixture.detectChanges(); await fixture.whenStable();
@@ -2475,7 +2462,7 @@ describe('App', () => {
     expect(component.finalizerAnswerDrafts['q1']).toBeUndefined();
 
     component.setFinalizerAnswer('q1', 'Die Fähigkeit zur strukturierten Analyse.');
-    component.finalizerAnswersConfirmed = true;
+
     component.answerFinalizerQuestions();
     expect(apiMock['retryAgentOrchestrationNode']).toHaveBeenCalledWith(asked.id, 'finalizer', {
       instructions: '', includePreviousVersion: false,
@@ -2810,11 +2797,10 @@ describe('App', () => {
     const component = fixture.componentInstance;
     const provider = {provider: 'openrouter', enabled: true, runtimeTarget: 'linux', sandbox: 'read-only', network: 'disabled', approvalMode: 'deny'} as const;
     const draft = {...provider};
-    component.agentConfigProfileConfirmed = true;
+
     component.setCareerRoleSetting(draft, 'finalizer', 'reasoning', 'high');
     component.setCareerRoleSetting(draft, 'author', 'model', 'synthetic/model');
     expect((draft as import('./models').AgentProviderConfigProfile).roleSettings).toEqual({finalizer: {reasoning: 'high'}, author: {model: 'synthetic/model'}});
-    expect(component.agentConfigProfileConfirmed).toBe(false);
     fixture.destroy();
   });
 

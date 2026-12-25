@@ -347,8 +347,8 @@ export class ApiService {
   agentWslDistributions(): Observable<AgentWslDistributionsView> {
     return this.http.get<AgentWslDistributionsView>('/api/agents/wsl-distributions');
   }
-  saveProviderCredentials(providerId: string, env: Record<string, string>): Observable<ProviderCredentialSummary> {
-    return this.http.put<ProviderCredentialSummary>(`/api/agents/providers/${encodeURIComponent(providerId)}/credentials`, { confirmed: true, env });
+  saveProviderCredentials(providerId: string, env: Record<string, string>, expectedBaseUrl?: string): Observable<ProviderCredentialSummary> {
+    return this.http.put<ProviderCredentialSummary>(`/api/agents/providers/${encodeURIComponent(providerId)}/credentials`, { confirmed: true, env, expectedBaseUrl });
   }
   deleteProviderCredentials(providerId: string): Observable<ProviderCredentialSummary> {
     return this.http.delete<ProviderCredentialSummary>(`/api/agents/providers/${encodeURIComponent(providerId)}/credentials`, { body: { confirmed: true } });

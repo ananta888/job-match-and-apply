@@ -50,7 +50,7 @@ test.describe('Lebenslauf-Studio – vollständiger Offline-Vertrag', () => {
     expect(agentApi.cvFactReviewRequests[1]?.['operations']).toEqual([{ factId: 'fact-period', action: 'reject' }]);
     await expect(facts).toContainText('Bestätigt');
     await expect(facts).toContainText('Verworfen');
-    await facts.getByTestId('cv-adopt-confirmation').check();
+    await expect(page.getByTestId('cv-adopt-confirmation')).toHaveCount(0);
     await facts.getByTestId('cv-adopt').click();
     await expect.poll(() => agentApi.cvAdoptionRequests.length).toBe(1);
     await expect(page.getByTestId('cv-writing-style-step')).toContainText('Versioniertes Schreibstilprofil');
@@ -60,7 +60,7 @@ test.describe('Lebenslauf-Studio – vollständiger Offline-Vertrag', () => {
     const theme = page.getByTestId('cv-theme-step');
     await theme.getByTestId('cv-theme-template').selectOption('compact');
     await theme.getByTestId('cv-theme-accent').selectOption('#1d4ed8');
-    await theme.getByTestId('cv-theme-confirmation').check();
+    await expect(page.getByTestId('cv-theme-confirmation')).toHaveCount(0);
     await theme.getByTestId('cv-theme-save').click();
     await expect.poll(() => agentApi.cvThemeRequests.length).toBe(1);
     expect(agentApi.cvThemeRequests[0]).toMatchObject({
@@ -162,10 +162,10 @@ test.describe('Lebenslauf-Studio – vollständiger Offline-Vertrag', () => {
     await expect.poll(() => agentApi.cvRecognitionVersionListRequests.length).toBeGreaterThan(0);
     await expect.poll(() => agentApi.cvAiOptionsRequests.length).toBeGreaterThan(0);
     await expect.poll(() => agentApi.cvAiRunListRequests.length).toBeGreaterThan(0);
-    await expect(ai.getByTestId('cv-ai-start')).toBeDisabled();
-    await expect(ai.getByTestId('cv-ai-disclosure')).not.toBeChecked();
+    await expect(ai.getByTestId('cv-ai-start')).toBeEnabled();
+    await expect(ai.getByTestId('cv-ai-disclosure').locator('input')).toHaveCount(0);
 
-    await ai.getByTestId('cv-ai-disclosure').check();
+    await expect(ai.getByTestId('cv-ai-disclosure')).toContainText('Lebenslauftext');
     await expect(ai.getByTestId('cv-ai-start')).toBeEnabled();
     await ai.getByTestId('cv-ai-start').click();
     await expect.poll(() => agentApi.cvAiStartRequests.length).toBe(1);
@@ -178,7 +178,7 @@ test.describe('Lebenslauf-Studio – vollständiger Offline-Vertrag', () => {
         acknowledgeProviderControlPlaneNetwork: true
       }
     });
-    await expect(ai.getByTestId('cv-ai-disclosure')).not.toBeChecked();
+    await expect(ai.getByTestId('cv-ai-disclosure').locator('input')).toHaveCount(0);
     await expect(ai.getByTestId('cv-ai-status')).toContainText('Wartet');
     await expect(ai.getByTestId('cv-ai-result')).toContainText('Neuer KI-Erkennungsstand aktiv', { timeout: 12_000 });
     await expect(versions).toContainText('2 Erkennungsstände');
@@ -215,7 +215,7 @@ test.describe('Lebenslauf-Studio – vollständiger Offline-Vertrag', () => {
     await expect(versions.getByTestId('cv-recognition-version-select')).toHaveValue('recognition-2222222222222222');
     await expect(versions.getByTestId('cv-recognition-active')).toContainText('KI-Strukturierung');
 
-    await versions.getByTestId('cv-recognition-confirmation').check();
+    await expect(page.getByTestId('cv-recognition-confirmation')).toHaveCount(0);
     await versions.getByTestId('cv-recognition-confirm').click();
     await expect.poll(() => agentApi.cvRecognitionVersionConfirmationRequests.length).toBe(1);
     expect(agentApi.cvRecognitionVersionConfirmationRequests[0]).toEqual({
@@ -238,7 +238,7 @@ test.describe('Lebenslauf-Studio – vollständiger Offline-Vertrag', () => {
     const ai = page.getByTestId('cv-ai-assist');
     await expect(versions).toContainText('1 Erkennungsstand');
     agentApi.seedFailedCvAiStructuring();
-    await ai.getByTestId('cv-ai-disclosure').check();
+    await expect(ai.getByTestId('cv-ai-disclosure')).toContainText('Lebenslauftext');
     await ai.getByTestId('cv-ai-start').click();
     await expect(ai.getByTestId('cv-ai-status')).toContainText('Fehlgeschlagen', { timeout: 8_000 });
     await expect(ai.getByTestId('cv-ai-status')).toContainText('fixture_ai_failed');
@@ -256,7 +256,7 @@ test.describe('Lebenslauf-Studio – vollständiger Offline-Vertrag', () => {
     const versions = page.getByTestId('cv-recognition-versions');
     await expect.poll(() => agentApi.cvRecognitionVersionListRequests.length).toBeGreaterThan(0);
     await expect(versions.getByLabel('Aktiver Erkennungsstand')).toBeVisible();
-    await expect(versions.getByTestId('cv-recognition-confirmation')).toBeVisible();
+    await expect(versions.getByTestId('cv-recognition-confirm')).toBeVisible();
     const pageOverflows = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
     if (pageOverflows) {
       const offenders = await page.evaluate(() => {
@@ -279,7 +279,7 @@ test.describe('Lebenslauf-Studio – vollständiger Offline-Vertrag', () => {
     await expectAxeClean(page, '[data-testid="cv-facts-step"]');
   });
 
-  test('cancels an AI run by run-CAS and retries only after a fresh disclosure', async ({ page, agentApi }) => {
+  test('cancels an AI run by run-CAS and retries from the visible provider notice', async ({ page, agentApi }) => {
     test.setTimeout(20_000);
     await openCvStudio(page);
     await page.getByTestId('cv-file-input').setInputFiles({
@@ -287,7 +287,7 @@ test.describe('Lebenslauf-Studio – vollständiger Offline-Vertrag', () => {
       buffer: Buffer.from('<!doctype html><html><body><p>Synthetische CV-Fixture</p></body></html>')
     });
     const ai = page.getByTestId('cv-ai-assist');
-    await ai.getByTestId('cv-ai-disclosure').check();
+    await expect(ai.getByTestId('cv-ai-disclosure')).toContainText('Lebenslauftext');
     await ai.getByTestId('cv-ai-start').click();
     await ai.getByTestId('cv-ai-cancel').click();
     await expect.poll(() => agentApi.cvAiCancelRequests.length).toBe(1);
@@ -295,8 +295,8 @@ test.describe('Lebenslauf-Studio – vollständiger Offline-Vertrag', () => {
       expectedRunRevision: 1, expectedRunSha256: 'a'.repeat(64), confirmed: true
     });
     await expect(ai.getByTestId('cv-ai-status')).toContainText('Abgebrochen', { timeout: 5_000 });
-    await expect(ai.getByTestId('cv-ai-retry')).toBeDisabled();
-    await ai.getByTestId('cv-ai-disclosure').check();
+    await expect(ai.getByTestId('cv-ai-retry')).toBeEnabled();
+    await expect(ai.getByTestId('cv-ai-disclosure')).toContainText('Lebenslauftext');
     await expect(ai.getByTestId('cv-ai-retry')).toBeEnabled();
     await ai.getByTestId('cv-ai-retry').click();
     await expect.poll(() => agentApi.cvAiRetryRequests.length).toBe(1);
@@ -311,7 +311,7 @@ test.describe('Lebenslauf-Studio – vollständiger Offline-Vertrag', () => {
       }
     });
     await expect(ai.getByTestId('cv-ai-status')).toContainText(/Versuch\s*2/);
-    await expect(ai.getByTestId('cv-ai-disclosure')).not.toBeChecked();
+    await expect(ai.getByTestId('cv-ai-disclosure').locator('input')).toHaveCount(0);
   });
 
   test('keeps future steps disabled and reports an unsupported upload without a request', async ({ page, agentApi }) => {

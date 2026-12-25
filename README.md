@@ -44,19 +44,21 @@ npm.cmd run dev
 Danach: <http://localhost:4201>. Port 4200 bleibt für andere lokale Anwendungen frei. Der Demo-Modus benötigt weder echte Accounts noch externe
 Portalzugriffe.
 
-## OpenRouter in der Oberfläche einrichten
+## KI einrichten
 
-Unter **Agenten → Provider-Einrichtung → API-Keys pro Provider** den Provider
-**openrouter** auswählen. Der Schlüsselname **OPENROUTER_API_KEY** wird automatisch
-gesetzt. Den persönlichen API-Key in das Passwortfeld **Wert** eingeben, die Speicherung
-bestätigen und **API-Key speichern** wählen. Danach die Providerliste durch
-Neuladen der Seite aktualisieren.
+Oben **KI einrichten** öffnen, **DeepSeek direkt**, **OpenRouter** oder **Eigene
+OpenAI-kompatible API** auswählen, API-Key eintragen und speichern. Für eigene
+Anbieter HTTPS-Basis-URL und Modellkennung angeben. Der Server ergänzt
+`/chat/completions` und speichert den Schlüssel verschlüsselt in `.local-data/`.
+Bei einem Wechsel der Basis-URL den zugehörigen Schlüssel neu eingeben.
 
-Es wird kein Dateipfad benötigt. Der Browser übermittelt den Wert an die lokale
-API; der Server speichert ihn verschlüsselt unter dem ignorierten .local-data/.
-Der Wert wird nicht zurückgegeben und gehört weder in Git noch in eine URL.
-Im Sicherheitsprofil OpenRouter aktivieren, ein angebotenes Modell auswählen und
-anschließend für den Dokumentlauf den Provider **openrouter** wählen.
+Im selben Formular lassen sich Name, Adresse und Kontaktdaten aus den
+Auftragstexten und Folgeantworten herausfiltern, auch für Claude. Die Auswahl
+gilt nach dem Speichern. Der Filter nutzt gespeicherte Identitäten, beim
+CV-Import erkannte Felder und Textmuster. Weitere Schreibweisen, Firmennamen
+oder Adressen unter **Weitere Angaben** zeilenweise ergänzen. Diese Liste liegt
+im lokalen KI-Profil. Der Filter garantiert keine vollständige Anonymisierung
+und umfasst keine Dateien oder Werkzeugantworten.
 
 ## Echte Upstream-Integrationen
 

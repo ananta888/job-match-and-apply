@@ -461,7 +461,7 @@ export class AgentApiStub {
     };
   }
 
-  seedAgentProviderDisabled(providerId = 'fake-interactive'): void {
+  seedAgentProviderDisabled(providerId = 'codex-exec'): void {
     const provider = this.agentConfigProfileView.profile.providers.find((item) => item.provider === providerId);
     if (provider) provider.enabled = false;
   }
@@ -827,6 +827,12 @@ export class AgentApiStub {
       return this.json(route, { key: decodeURIComponent(jobInventoryAppliedMatch[1]!), category: 'inbox', status: { applied: body.applied, ...(body.applied ? { manualApplied: { at: FIXED_TIME, note: body.note } } : {}), cases: [], documents: [], appliedWith: [], tracking: [] } });
     }
     if (method === 'GET' && path === '/api/assistant/status') return this.json(route, { available: true, note: 'Synthetisches Offline-Fixture.' });
+    if (method === 'GET' && path === '/api/agents/version-approvals') return this.json(route, { schemaVersion: 1, updatedAt: null, approvals: [] });
+    if (method === 'GET' && path === '/api/agents/providers/credentials') return this.json(route, []);
+    if (method === 'GET' && path === '/api/application-cases/source-cv-candidates') return this.json(route, []);
+    if (method === 'GET' && path === '/api/agents/wsl-distributions') return this.json(route, {
+      contract: 'wsl-distributions', contractVersion: '1.0', available: false, distributions: []
+    });
     if (method === 'GET' && path === '/api/agents/config-profile') return this.json(route, this.agentConfigProfileView);
     if (method === 'PUT' && path === '/api/agents/config-profile') {
       const body = request.postDataJSON() as Record<string, unknown>;

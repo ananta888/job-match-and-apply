@@ -105,14 +105,12 @@ export class App implements OnInit, OnDestroy {
   selectedMatch?: JobMatch;
   draft?: ApplicationDraft;
   profileSetup?: ApplicationProfileSetupStatus;
-  profileSetupConfirmed = false;
   applicationStyleProfile?: ApplicationStyleProfileView;
   styleProfileDraft?: EditableApplicationStyleProfile;
   styleVocabularyPreferText = '';
   styleVocabularyAvoidText = '';
   stylePreferredPatternsText = '';
   styleAvoidPatternsText = '';
-  styleProfileConfirmed = false;
   styleProfileBusy = false;
   styleProfileError = '';
   readonly styleDocumentTypes: ApplicationStyleDocumentType[] = ['cv', 'cover_letter', 'email', 'linkedin'];
@@ -131,8 +129,6 @@ export class App implements OnInit, OnDestroy {
   pipelineIterationManifest = '';
   languageCheckResult?: LanguageCheckResult;
   languageCheckBusy = false;
-  artifactReviewConfirmed: Record<string, boolean> = {};
-  artifactExportConfirmed: Record<string, boolean> = {};
   artifactExportFormat: Record<string, 'docx' | 'pdf'> = {};
   applicationExportResult?: ApplicationExportResult;
   companies: CompanyCrm[] = [];
@@ -149,7 +145,6 @@ export class App implements OnInit, OnDestroy {
   cvRecognitionVersionBusy = false;
   cvRecognitionVersionError = '';
   cvRecognitionVersionNotice = '';
-  cvRecognitionVersionConfirmed = false;
   cvRecognitionSelectedVersionId = '';
   cvStep: CvStudioStep = 1;
   cvFactDrafts: Record<string, CvFactDraft> = {};
@@ -163,7 +158,6 @@ export class App implements OnInit, OnDestroy {
     template: 'classic', font: 'Arial', accentColor: '#1f2937', spacing: 'comfortable',
     sectionOrder: ['profile', 'employment', 'project', 'education', 'skill', 'certification', 'language', 'additional']
   };
-  cvAdoptionConfirmed = false;
   cvRevocableAdoptions: CvAdoptionLedgerEntry[] = [];
   cvProfileSnapshots: CvProfileSnapshotSummary[] = [];
   cvClaimManagementBusy = false;
@@ -172,7 +166,6 @@ export class App implements OnInit, OnDestroy {
   cvRevokeConfirmed = false;
   cvSnapshotConfirmed = false;
   cvSelectedSnapshotId = '';
-  cvThemeConfirmed = false;
   cvThemeVariant: 'ats' | 'original' = 'ats';
   cvThemePreviewUrl?: SafeResourceUrl;
   cvThemePreviewVariant?: 'ats' | 'original';
@@ -195,8 +188,6 @@ export class App implements OnInit, OnDestroy {
   cvAiRun?: CvAiStructuringPublicRun;
   cvAiInstallationKey = '';
   cvAiModelOverride = '';
-  cvAiDisclosureConfirmed = false;
-  cvAiApplyConfirmed = false;
   cvAiSuggestionSelections: Record<string, boolean> = {};
   cvAiAlternativeSelections: Record<string, string> = {};
   cvAiRejectedSuggestions: Record<string, boolean> = {};
@@ -234,7 +225,6 @@ export class App implements OnInit, OnDestroy {
   agentProviders: AgentProvider[] = [];
   agentConfigProfile?: AgentConfigProfileView;
   agentConfigProfileDraft?: AgentConfigProfile;
-  agentConfigProfileConfirmed = false;
   agentCodexAppServerOptInConfirmed = false;
   agentConfigCostAmount = '';
   agentConfigCostCurrency = 'EUR';
@@ -247,8 +237,8 @@ export class App implements OnInit, OnDestroy {
   agentOrchestrationInstallationKey = '';
   agentProviderSetupBusy = false;
   agentProviderSetupError = '';
-  agentCredentialDraft: { providerId: string; envKey: string; envSecret: string; confirmed: boolean } =
-    { providerId: '', envKey: 'OPENAI_API_KEY', envSecret: '', confirmed: false };
+  agentCredentialDraft: { providerId: string; envKey: string; envSecret: string } =
+    { providerId: '', envKey: 'OPENAI_API_KEY', envSecret: '' };
   readonly credentialKeyPresets = [
     'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'OPENROUTER_API_KEY',
     'DEEPSEEK_API_KEY', 'MISTRAL_API_KEY', 'GROQ_API_KEY', 'TOGETHER_API_KEY'
@@ -267,8 +257,6 @@ export class App implements OnInit, OnDestroy {
   agentArtifactContent?: AgentArtifactContent;
   employerResponseTriageProposal?: EmployerResponseTriageProposalProjection;
   applicationNextActionsProposal?: ApplicationNextActionsProposalProjection;
-  agentArtifactReviewConfirmed: Record<string, boolean> = {};
-  agentArtifactAdoptionConfirmed: Record<string, boolean> = {};
   adoptedDocumentRevisionId?: string;
   agentOrchestrations: AgentOrchestrationRecord[] = [];
   selectedAgentOrchestration?: AgentOrchestrationRecord;
@@ -540,7 +528,7 @@ export class App implements OnInit, OnDestroy {
       },
       error: (error) => {
         this.agentConfigProfileBusy = false;
-        this.agentConfigProfileConfirmed = false;
+
         this.agentCodexAppServerOptInConfirmed = false;
         this.agentConfigProfileError = this.message(error);
         this.refreshView();
@@ -650,7 +638,7 @@ export class App implements OnInit, OnDestroy {
   selectCredentialProvider(providerId: string): void {
     this.agentCredentialDraft = {
       providerId, envKey: providerId === 'openrouter' ? 'OPENROUTER_API_KEY' : 'OPENAI_API_KEY',
-      envSecret: '', confirmed: false
+      envSecret: ''
     };
   }
 
@@ -661,7 +649,6 @@ export class App implements OnInit, OnDestroy {
       return 'Der Schlüsselname erlaubt nur Großbuchstaben, Ziffern und Unterstriche, zum Beispiel OPENAI_API_KEY.';
     }
     if (!this.agentCredentialDraft.envSecret) return 'Gib den Wert des API-Keys ein.';
-    if (!this.agentCredentialDraft.confirmed) return 'Die Speicherung des Schlüssels muss bestätigt werden.';
     return '';
   }
 
@@ -677,7 +664,7 @@ export class App implements OnInit, OnDestroy {
         this.agentProviderCredentials = [
           ...this.agentProviderCredentials.filter((item) => item.providerId !== providerId), summary
         ].sort((left, right) => left.providerId.localeCompare(right.providerId));
-        this.agentCredentialDraft = { ...this.agentCredentialDraft, envSecret: '', confirmed: false };
+        this.agentCredentialDraft = { ...this.agentCredentialDraft, envSecret: '' };
         this.agentProviderSetupBusy = false;
         this.loadAgentProviders(true);
         this.refreshView();
@@ -704,7 +691,7 @@ export class App implements OnInit, OnDestroy {
   setAgentConfigProviderRuntime(provider: AgentProviderConfigProfile, runtimeTarget: AgentRuntimeTarget): void {
     provider.runtimeTarget = runtimeTarget;
     if (runtimeTarget !== 'wsl') provider.wslDistribution = undefined;
-    this.invalidateAgentConfigConfirmation();
+
   }
 
   /** Curated from the live OpenRouter catalog (Dec 2026); suggestions, not test proof. */
@@ -718,6 +705,106 @@ export class App implements OnInit, OnDestroy {
     'minimax/minimax-m3.1-flash', 'minimax/minimax-m3',
   ];
   /** Native OpenAI-compatible bases for the same model families. */
+  aiSetupOpen = false;
+  aiSetupBusy = false;
+  aiSetupError = '';
+  aiBase = '';
+  aiModel = '';
+  aiKey = '';
+  aiPrivacy = { name: true, address: true, contact: true, extra: '' };
+  readonly aiPresets = [
+    { label: 'OpenRouter', base: 'https://openrouter.ai/api/v1', model: 'deepseek/deepseek-v4.1-flash' },
+    { label: 'DeepSeek direkt', base: 'https://api.deepseek.com', model: 'deepseek-flash' },
+    { label: 'Eigene OpenAI-kompatible API', base: '', model: '' },
+  ];
+  aiPreset = '';
+
+  openAiSetup(): void {
+    if (this.aiSetupOpen) return;
+    this.aiSetupOpen = true;
+    this.aiSetupError = '';
+    this.aiKey = '';
+    if (this.agentConfigProfile) this.readAiSetup(this.agentConfigProfile.profile);
+    else this.loadAgentConfigProfile();
+    setTimeout(() => document.getElementById('ai-setup-heading')?.focus());
+  }
+
+  private readAiSetup(profile: AgentConfigProfile): void {
+    const rule = profile.providers.find(item => item.provider === 'openrouter');
+    this.aiBase = rule?.baseUrl || this.aiPresets[0]!.base;
+    const preset = this.aiPresets.find(item => item.base === this.aiBase);
+    this.aiPreset = preset?.base ?? '';
+    this.aiModel = rule?.model ?? preset?.model ?? '';
+    this.aiPrivacy = { ...(profile.privacy ?? {name: true, address: true, contact: true, extra: ''}) };
+  }
+
+  changeAiPreset(base: string): void {
+    this.aiPreset = this.aiBase = base;
+    this.aiModel = this.aiPresets.find(item => item.base === base)?.model ?? '';
+    this.aiKey = '';
+  }
+
+  saveAiSetup(): void {
+    const current = this.agentConfigProfile;
+    if (!current || this.aiSetupBusy) return;
+    const profile = structuredClone(current.profile);
+    let rule = profile.providers.find(item => item.provider === 'openrouter');
+    const base = this.aiBase.trim().replace(/\/+$/, '');
+    const key = this.aiKey.trim();
+    const model = this.aiModel.trim();
+    if (!/^https:\/\/[a-z\d.-]+(?::\d+)?(?:\/[a-z\d._:/-]*)?$/i.test(base) || !/^[a-z\d][a-z\d._:/-]{0,191}$/i.test(model)) {
+      this.aiSetupError = 'Gib eine gültige HTTPS-Basis-URL und eine Modellkennung ein.';
+      return;
+    }
+    if (!key && base !== (rule?.baseUrl || this.aiPresets[0]!.base)) {
+      this.aiSetupError = 'Für die neue Basis-URL brauchst du den passenden API-Key.';
+      return;
+    }
+    if (!rule && key) {
+      const runtimeTarget = profile.providers.find(item => item.runtimeTarget !== 'wsl')?.runtimeTarget;
+      if (!runtimeTarget) {
+        this.aiSetupError = 'Keine lokale Laufzeit gefunden. Lade das Anbieterprofil neu.';
+        return;
+      }
+      rule = { provider: 'openrouter', enabled: true, runtimeTarget, sandbox: 'read-only', network: 'disabled', approvalMode: 'deny' };
+      profile.providers.push(rule);
+    }
+    if (rule && (key || model !== (rule.model ?? this.aiPresets[0]!.model))) {
+      if (base !== (rule.baseUrl || this.aiPresets[0]!.base)) delete rule.roleSettings;
+      Object.assign(rule, { baseUrl: base, model, enabled: true });
+    }
+    profile.privacy = { ...this.aiPrivacy };
+    this.aiSetupBusy = true;
+    this.aiSetupError = '';
+    this.aiKey = '';
+    const fail = (error: unknown) => {
+      this.aiSetupBusy = false;
+      this.aiSetupError = this.message(error);
+      this.refreshView();
+    };
+    this.api.saveAgentConfigProfile(current, profile).subscribe({
+      next: view => {
+        this.applyAgentConfigProfile(view);
+        const finish = () => {
+          this.aiSetupBusy = this.aiSetupOpen = false;
+          this.notice = key ? 'KI eingerichtet. Der API-Key ist lokal verschlüsselt gespeichert.' : 'KI-Einstellungen gespeichert. Der Schlüssel bleibt unverändert.';
+          if (key) {
+            this.agentRunForm.providerId = this.agentOrchestrationForm.providerId = 'openrouter';
+            this.cvAiInstallationKey = '';
+            this.cvAiModelOverride = '';
+          }
+          this.loadAgentProviders(true);
+          if (this.cvImport) this.loadCvAiStructuringState();
+          this.refreshView();
+        };
+        if (key) this.api.saveProviderCredentials('openrouter', {OPENROUTER_API_KEY: key}, base).subscribe({
+          next: finish, error: error => { fail(error); this.aiSetupError = 'Profil gespeichert, Schlüssel fehlt. ' + this.aiSetupError; }
+        });
+        else finish();
+      }, error: fail
+    });
+  }
+
   readonly openRouterBaseUrlPresets = [
     'https://openrouter.ai/api/v1',
     'https://api.deepseek.com',
@@ -728,12 +815,12 @@ export class App implements OnInit, OnDestroy {
 
   setAgentConfigProviderBaseUrl(provider: AgentProviderConfigProfile, value: string | undefined): void {
     provider.baseUrl = value?.trim() || undefined;
-    this.invalidateAgentConfigConfirmation();
+
   }
 
   setAgentConfigWslDistribution(provider: AgentProviderConfigProfile, distribution: string | undefined): void {
     provider.wslDistribution = distribution?.trim() || undefined;
-    this.invalidateAgentConfigConfirmation();
+
   }
 
   modelCatalogKey(provider: Pick<AgentProviderConfigProfile, 'provider' | 'runtimeTarget' | 'wslDistribution'>): string {
@@ -792,29 +879,29 @@ export class App implements OnInit, OnDestroy {
     const setting = provider.roleSettings[role] ??= {};
     if (key === 'model') setting.model = value.trim() || undefined;
     else setting.reasoning = (value || undefined) as typeof setting.reasoning;
-    this.invalidateAgentConfigConfirmation();
+
   }
 
   setAgentConfigProviderModel(provider: AgentProviderConfigProfile, model: string | undefined): void {
     provider.model = model?.trim() || undefined;
-    this.invalidateAgentConfigConfirmation();
+
   }
 
   setAgentConfigBudget(key: 'maxTotalTokens' | 'maxToolCalls' | 'maxRunDurationMs', value: number | string | null | undefined): void {
     if (!this.agentConfigProfileDraft) return;
     const parsed = value === '' || value === null || value === undefined ? undefined : Number(value);
     this.agentConfigProfileDraft.budgets[key] = parsed;
-    this.invalidateAgentConfigConfirmation();
+
   }
 
   setAgentConfigCostAmount(value: string | number | null | undefined): void {
     this.agentConfigCostAmount = value === null || value === undefined ? '' : String(value).trim();
-    this.invalidateAgentConfigConfirmation();
+
   }
 
   setAgentConfigCostCurrency(value: string): void {
     this.agentConfigCostCurrency = value.trim().toUpperCase();
-    this.invalidateAgentConfigConfirmation();
+
   }
 
   agentConfigCostSummary(): string {
@@ -828,18 +915,13 @@ export class App implements OnInit, OnDestroy {
     if (!this.agentConfigProfileDraft) return;
     this.agentConfigProfileDraft.features.codexAppServerExperimental = enabled;
     this.agentCodexAppServerOptInConfirmed = false;
-    this.agentConfigProfileConfirmed = false;
-  }
 
-  invalidateAgentConfigConfirmation(): void {
-    this.agentConfigProfileConfirmed = false;
   }
 
   agentConfigProfileSaveUnavailableReason(): string {
     const current = this.agentConfigProfile;
     const draft = this.agentConfigProfileDraft;
     if (!current || !draft) return 'Das serverseitige Profil ist noch nicht geladen.';
-    if (!this.agentConfigProfileConfirmed) return 'Die CAS-gebundene Profiländerung muss bestätigt werden.';
     if (!current.profile.features.codexAppServerExperimental && draft.features.codexAppServerExperimental && !this.agentCodexAppServerOptInConfirmed) {
       return 'Der experimentelle Codex App Server benötigt eine zweite ausdrückliche Opt-in-Bestätigung.';
     }
@@ -876,13 +958,13 @@ export class App implements OnInit, OnDestroy {
         this.applyAgentConfigProfile(view);
         this.agentConfigProfileBusy = false;
         this.agentPreflight = undefined;
-        this.notice = `Agenten-Sicherheitsprofil ${view.profile.profileId} wurde per CAS gespeichert. Provider und Preflight werden neu geprüft.`;
+        this.notice = `KI-Einstellungen gespeichert.`;
         this.loadAgentProviders(true);
         this.refreshView();
       },
       error: (error) => {
         this.agentConfigProfileBusy = false;
-        this.agentConfigProfileConfirmed = false;
+
         this.agentCodexAppServerOptInConfirmed = false;
         this.agentConfigProfileError = this.message(error);
         this.refreshView();
@@ -896,12 +978,13 @@ export class App implements OnInit, OnDestroy {
 
   private applyAgentConfigProfile(view: AgentConfigProfileView): void {
     this.agentConfigProfile = view;
+    if (this.aiSetupOpen) this.readAiSetup(view.profile);
     this.agentConfigProfileDraft = structuredClone(view.profile);
     this.agentConfigCostAmount = view.profile.budgets.maxCostMicros
       ? this.formatAgentConfigCost(view.profile.budgets.maxCostMicros.amountMicros)
       : '';
     this.agentConfigCostCurrency = view.profile.budgets.maxCostMicros?.currency ?? 'EUR';
-    this.agentConfigProfileConfirmed = false;
+
     this.agentCodexAppServerOptInConfirmed = false;
     this.agentConfigProfileError = '';
     this.ensureAgentRuntimeSelection();
@@ -938,9 +1021,11 @@ export class App implements OnInit, OnDestroy {
     this.api.agentProviders(refresh).subscribe({
       next: (providers) => {
         this.agentProviders = providers.filter((item) => this.isRealAgentProvider(item.id));
+        const preferred = this.agentProviders.find(item => item.id === 'openrouter' && item.available)
+          ?? this.agentProviders.find(item => item.available) ?? this.agentProviders[0];
         this.agentTimelineCache = undefined;
-        if (!this.agentRunForm.providerId) this.agentRunForm.providerId = providers.find((item) => item.available)?.id ?? providers[0]?.id ?? '';
-        if (!this.agentOrchestrationForm.providerId) this.agentOrchestrationForm.providerId = providers.find((item) => item.available)?.id ?? providers[0]?.id ?? '';
+        if (!this.agentRunForm.providerId) this.agentRunForm.providerId = preferred?.id ?? '';
+        if (!this.agentOrchestrationForm.providerId) this.agentOrchestrationForm.providerId = preferred?.id ?? '';
         if (!this.agentCredentialDraft.providerId) this.selectCredentialProvider(this.agentProviders[0]?.id ?? '');
         this.ensureAgentRuntimeSelection();
         this.ensureAgentOrchestrationRuntimeSelection();
@@ -1443,8 +1528,8 @@ export class App implements OnInit, OnDestroy {
       this.agentArtifactContent = undefined;
       this.employerResponseTriageProposal = undefined;
       this.applicationNextActionsProposal = undefined;
-      this.agentArtifactReviewConfirmed = {};
-      this.agentArtifactAdoptionConfirmed = {};
+
+
       this.adoptedDocumentRevisionId = undefined;
       this.agentInput = '';
       this.agentInputSensitive = false;
@@ -1519,13 +1604,12 @@ export class App implements OnInit, OnDestroy {
 
   reviewAgentArtifact(artifact: AgentArtifactRecord, decision: 'approved' | 'rejected'): void {
     const run = this.selectedAgentRun; if (!run) return;
-    if (!this.agentArtifactReviewConfirmed[artifact.id]) { this.error = 'Die Agentenartefakt-Revision muss ausdrücklich bestätigt werden.'; return; }
     if (artifact.lifecycle !== 'proposed') { this.error = 'Nur ein unverändertes vorgeschlagenes Agentenartefakt kann geprüft werden.'; return; }
     this.agentBusy = true;
     this.api.reviewAgentArtifact(run.id, artifact.id, decision, artifact.revision).subscribe({
       next: (updated) => {
         this.agentArtifacts = this.agentArtifacts.map((item) => item.id === updated.id ? updated : item);
-        this.agentArtifactReviewConfirmed[artifact.id] = false;
+
         this.agentBusy = false;
         this.notice = decision === 'approved'
           ? 'Agentenartefakt wurde revisionsgebunden freigegeben. Nur passende Pipeline-Pakete können danach über die getrennte Adopt-Prüfung als fachliche Vorschlagsrevision übernommen werden.'
@@ -1560,12 +1644,11 @@ export class App implements OnInit, OnDestroy {
     const application = run ? this.agentRunApplication(run) : undefined;
     const reason = this.agentArtifactAdoptionReason(artifact);
     if (!run || !application || reason) { this.error = reason || 'Agentenartefakt kann nicht übernommen werden.'; return; }
-    if (!this.agentArtifactAdoptionConfirmed[artifact.id]) { this.error = 'Die erneute Pipeline-Prüfung und Übernahme muss ausdrücklich bestätigt werden.'; return; }
     this.agentBusy = true; this.error = '';
     this.api.adoptAgentArtifact(run.id, artifact.id, artifact.revision).subscribe({
       next: ({ artifact: updated, documentRevisionId }) => {
         this.agentArtifacts = this.agentArtifacts.map((item) => item.id === updated.id ? updated : item);
-        this.agentArtifactAdoptionConfirmed[artifact.id] = false;
+
         this.adoptedDocumentRevisionId = documentRevisionId;
         this.selectApplicationCase(application);
         this.loadApplicationArtifacts(application.id);
@@ -1802,9 +1885,7 @@ export class App implements OnInit, OnDestroy {
     return this.agentProfileRuntimeBlockedReason(this.selectedAgentOrchestrationInstallation()) || undefined;
   }
 
-  agentProfileRuntimeFixConfirmed = false;
   finalizerAnswerDrafts: Record<string, string> = {};
-  finalizerAnswersConfirmed = false;
   applicationRetryBusy = false;
 
   /** Saves ONLY the confirmed runtime/distribution change on top of the SAVED revision. */
@@ -1812,15 +1893,15 @@ export class App implements OnInit, OnDestroy {
     const view = this.agentConfigProfile;
     const installation = this.selectedAgentOrchestrationInstallation();
     const providerId = this.agentOrchestrationForm.providerId;
-    if (!view || !installation || !this.agentProfileRuntimeFixConfirmed || this.agentConfigProfileBusy) return;
+    if (!view || !installation || this.agentConfigProfileBusy) return;
     const saved = structuredClone(view.profile);
     const rule = saved.providers.find((candidate) => candidate.provider === providerId);
     if (!rule) return;
     rule.runtimeTarget = installation.runtimeTarget;
     rule.wslDistribution = installation.runtimeTarget === 'wsl' ? (installation.distribution ?? undefined) : undefined;
     this.agentConfigProfileDraft = saved;
-    this.agentConfigProfileConfirmed = true;
-    this.agentProfileRuntimeFixConfirmed = false;
+
+
     this.saveAgentConfigProfile();
   }
 
@@ -2793,13 +2874,13 @@ export class App implements OnInit, OnDestroy {
 
   setFinalizerAnswer(questionId: string, value: string): void {
     this.finalizerAnswerDrafts = { ...this.finalizerAnswerDrafts, [questionId]: value };
-    this.finalizerAnswersConfirmed = false;
+
   }
 
   answerFinalizerQuestions(): void {
     const orchestration = this.applicationAgentOrchestration();
     const round = this.applicationFinalizerRound();
-    if (!orchestration || !round || this.applicationRetryBusy || !this.finalizerAnswersConfirmed) return;
+    if (!orchestration || !round || this.applicationRetryBusy) return;
     const answers = round.questions.map((question) => ({
       id: question.id,
       question: question.question,
@@ -2817,7 +2898,7 @@ export class App implements OnInit, OnDestroy {
       next: (created) => {
         this.applicationRetryBusy = false;
         this.finalizerAnswerDrafts = {};
-        this.finalizerAnswersConfirmed = false;
+
         this.agentOrchestrations = [created, ...this.agentOrchestrations.filter((item) => item.id !== created.id)];
         this.applicationAgentOrchestrationId = created.id;
         this.notice = 'Die Antworten sind gebunden; der Finalizer läuft mit derselben eingefrorenen Konfiguration weiter.';
@@ -3121,14 +3202,13 @@ export class App implements OnInit, OnDestroy {
   }
 
   reviewApplicationRevision(application: ApplicationCase, revision: ArtifactRevision, decision: 'approved' | 'rejected'): void {
-    if (!this.artifactReviewConfirmed[revision.id]) { this.error = 'Die exakte Hash-Revision muss vor der Entscheidung bestätigt werden.'; return; }
     const issueCount = revision.pipelineProof?.languageCheck.issueCount;
     if (revision.lifecycle !== 'proposed' || issueCount === undefined) { this.error = 'Nur eine serverseitig nachgewiesene vorgeschlagene Revision kann geprüft werden.'; return; }
     this.busy = true; this.error = '';
     this.api.reviewApplicationArtifact(application.id, revision.id, decision, revision.sha256, issueCount).subscribe({
       next: (updated) => {
         this.applicationArtifacts[application.id] = this.artifactsFor(application).map((item) => item.id === updated.id ? updated : item);
-        this.artifactReviewConfirmed[revision.id] = false;
+
         this.busy = false;
         this.notice = decision === 'approved'
           ? 'Exakt diese Dokumentrevision wurde menschlich und hashgebunden freigegeben.'
@@ -3154,7 +3234,6 @@ export class App implements OnInit, OnDestroy {
   }
 
   exportApplicationRevision(application: ApplicationCase, revision: ArtifactRevision): void {
-    if (!this.artifactExportConfirmed[revision.id]) { this.error = 'Der Export der exakten Revision muss ausdrücklich bestätigt werden.'; return; }
     const unavailableReason = this.applicationArtifactExportUnavailableReason(application, revision);
     if (unavailableReason) { this.error = unavailableReason; return; }
     const format = this.artifactExportFormat[revision.id] ?? 'pdf';
@@ -3162,7 +3241,7 @@ export class App implements OnInit, OnDestroy {
     this.api.exportApplicationArtifact(application.id, revision.id, format).subscribe({
       next: (result) => {
         this.applicationExportResult = result;
-        this.artifactExportConfirmed[revision.id] = false;
+
         this.busy = false;
         this.notice = `${result.fileName} wurde aus der geprüften Revision ${result.artifactRevisionId} erzeugt.`;
         this.downloadApplicationExport(result);
@@ -3304,11 +3383,10 @@ export class App implements OnInit, OnDestroy {
     });
   }
   initializeApplicationProfiles(): void {
-    if (!this.profileSetupConfirmed) { this.error = 'Die lokale Anlage leerer Profilvorlagen muss ausdrücklich bestätigt werden.'; return; }
     this.busy = true; this.error = '';
     this.api.initializeApplicationProfiles().subscribe({
       next: (status) => {
-        this.profileSetup = status; this.profileSetupConfirmed = false; this.busy = false;
+        this.profileSetup = status; this.busy = false;
         this.notice = status.created?.length
           ? `Leere lokale Vorlagen angelegt: ${status.created.join(', ')}. Kandidatenfakten wurden nicht erfunden.`
           : 'Vorhandene Profile wurden nicht überschrieben.';
@@ -3339,10 +3417,6 @@ export class App implements OnInit, OnDestroy {
     const current = this.applicationStyleProfile;
     const draft = this.styleProfileDraft;
     if (!current || !draft) return;
-    if (!this.styleProfileConfirmed) {
-      this.styleProfileError = 'Die versionierte Stilprofil-Änderung muss ausdrücklich bestätigt werden.';
-      return;
-    }
     const profile = this.normalizedApplicationStyleProfile(draft);
     const validationError = this.applicationStyleProfileValidationError(profile);
     if (validationError) { this.styleProfileError = validationError; return; }
@@ -3386,7 +3460,7 @@ export class App implements OnInit, OnDestroy {
     this.styleVocabularyAvoidText = view.profile.vocabulary.avoid.join('\n');
     this.stylePreferredPatternsText = view.profile.preferredPatterns.join('\n');
     this.styleAvoidPatternsText = view.profile.avoidPatterns.join('\n');
-    this.styleProfileConfirmed = false;
+
     this.styleProfileError = '';
   }
   private normalizedApplicationStyleProfile(draft: EditableApplicationStyleProfile): EditableApplicationStyleProfile {
@@ -3487,8 +3561,7 @@ export class App implements OnInit, OnDestroy {
           this.cvRecognitionVersionError = 'Die Erkennungsstände entsprechen nicht dem aktuellen Lebenslaufvertrag. Lade den Import neu.';
           this.refreshView(); return;
         }
-        if (this.cvRecognitionVersions?.activeVersionId !== list.activeVersionId) this.cvRecognitionVersionConfirmed = false;
-        this.cvRecognitionVersions = list; this.cvRecognitionSelectedVersionId = list.activeVersionId;
+            this.cvRecognitionVersions = list; this.cvRecognitionSelectedVersionId = list.activeVersionId;
         this.refreshView();
       },
       error: (error) => {
@@ -3549,7 +3622,7 @@ export class App implements OnInit, OnDestroy {
     this.cvClaimManagementError = ''; this.cvClaimManagementNotice = ''; this.cvError = '';
     this.api.adoptCvFacts(current).subscribe({
       next: (record) => {
-        this.cvClaimManagementBusy = false; this.cvBusy = false; this.cvAdoptionConfirmed = false;
+        this.cvClaimManagementBusy = false; this.cvBusy = false;
         this.applyCvImport(record, true);
         this.cvClaimManagementNotice = record.adoption?.alreadyAdopted
           ? `Die ${record.adoption.adoptedClaimIds.length} Claims lagen bereits im Kandidatenprofil und wurden ohne erneute Schreiboperation verbucht.`
@@ -3577,7 +3650,7 @@ export class App implements OnInit, OnDestroy {
         this.applyCvImport(revoked, true); this.cvRevokeConfirmed = false;
         this.api.adoptCvFacts(revoked).subscribe({
           next: (record) => {
-            this.cvClaimManagementBusy = false; this.cvBusy = false; this.cvAdoptionConfirmed = false;
+            this.cvClaimManagementBusy = false; this.cvBusy = false;
             this.applyCvImport(record, true);
             this.cvClaimManagementNotice = `Die frühere Übernahme (${target.claimCount} Claims) wurde verworfen; ${record.adoption?.adoptedClaimIds.length ?? 0} Claims des aktiven Erkennungsstands wurden neu übernommen.`;
             this.loadCandidateProfile(); this.loadCvClaimManagement(); this.refreshView();
@@ -3628,7 +3701,7 @@ export class App implements OnInit, OnDestroy {
     const current = this.cvImport;
     const version = this.cvRecognitionVersions?.versions.find((item) => item.id === versionId);
     if (!current || !version || version.active || this.cvRecognitionVersionBusy || this.cvBusy) return;
-    this.cvRecognitionVersionBusy = true; this.cvBusy = true; this.cvRecognitionVersionConfirmed = false;
+    this.cvRecognitionVersionBusy = true; this.cvBusy = true;
     this.cvRecognitionVersionError = ''; this.cvRecognitionVersionNotice = '';
     this.api.activateCvRecognitionVersion(current, version.id).subscribe({
       next: (record) => {
@@ -3650,19 +3723,19 @@ export class App implements OnInit, OnDestroy {
 
   confirmCvRecognitionVersion(): void {
     const current = this.cvImport; const active = this.cvRecognitionActiveVersion();
-    if (!current || !active || active.factCounts.pending < 1 || !this.cvRecognitionVersionConfirmed
+    if (!current || !active || active.factCounts.pending < 1
       || this.cvRecognitionVersionBusy || this.cvBusy) return;
     this.cvRecognitionVersionBusy = true; this.cvBusy = true;
     this.cvRecognitionVersionError = ''; this.cvRecognitionVersionNotice = '';
     this.api.confirmCvRecognitionVersion(current, active.id).subscribe({
       next: (record) => {
-        this.cvRecognitionVersionBusy = false; this.cvBusy = false; this.cvRecognitionVersionConfirmed = false;
+        this.cvRecognitionVersionBusy = false; this.cvBusy = false;
         this.applyCvImport(record, true);
         this.cvRecognitionVersionNotice = 'Der aktive Stand wurde revisionsgebunden bestätigt. Verworfene Fakten bleiben ausgeschlossen; die Profilübernahme erfolgt weiterhin separat.';
         this.focusCvRecognitionVersions(); this.refreshView();
       },
       error: (error) => {
-        this.cvRecognitionVersionBusy = false; this.cvBusy = false; this.cvRecognitionVersionConfirmed = false;
+        this.cvRecognitionVersionBusy = false; this.cvBusy = false;
         this.cvRecognitionVersionError = (error as { status?: number })?.status === 409
           ? 'Der Stand konnte wegen einer neueren Lebenslaufrevision nicht bestätigt werden. Lade den Import neu.'
           : this.message(error);
@@ -3708,7 +3781,7 @@ export class App implements OnInit, OnDestroy {
   private resetCvRecognitionVersions(): void {
     this.cvRecognitionVersions = undefined; this.cvRecognitionVersionBusy = false;
     this.cvRecognitionVersionError = ''; this.cvRecognitionVersionNotice = '';
-    this.cvRecognitionVersionConfirmed = false;
+
     this.cvRecognitionSelectedVersionId = '';
   }
 
@@ -3749,7 +3822,8 @@ export class App implements OnInit, OnDestroy {
             this.setCvAiRun(selected);
             const installations = this.cvAiInstallations();
             if (!installations.some((item) => this.cvAiInstallationKeyFor(item.providerId, item.installation) === this.cvAiInstallationKey)) {
-              const first = installations.find((item) => item.installation.ready);
+              const first = installations.find(item => item.providerId === 'openrouter' && item.installation.ready)
+                ?? installations.find(item => item.installation.ready);
               this.cvAiInstallationKey = first ? this.cvAiInstallationKeyFor(first.providerId, first.installation) : '';
             }
             this.refreshView();
@@ -3794,8 +3868,8 @@ export class App implements OnInit, OnDestroy {
   selectCvAiInstallation(key: string): void {
     this.cvAiInstallationKey = key;
     this.cvAiModelOverride = '';
-    this.cvAiDisclosureConfirmed = false;
-    this.cvAiApplyConfirmed = false;
+
+
     this.cvAiError = '';
   }
 
@@ -3809,6 +3883,10 @@ export class App implements OnInit, OnDestroy {
   }
 
   cvAiProviderLabel(providerId: string): string {
+    if (providerId === 'openrouter') {
+      const base = this.agentConfigProfile?.profile.providers.find(item => item.provider === providerId)?.baseUrl;
+      return this.aiPresets.find(item => item.base === base)?.label ?? base ?? 'OpenRouter';
+    }
     return this.agentProviders.find((provider) => provider.id === providerId)?.name ?? providerId;
   }
 
@@ -3853,9 +3931,6 @@ export class App implements OnInit, OnDestroy {
     if (!selected.installation.ready || !selected.installation.version) {
       return selected.installation.blockers.map((code) => this.cvAiBlockerLabel(code)).join(' · ') || 'Die Installation ist nicht startbereit.';
     }
-    if (!this.cvAiDisclosureConfirmed) {
-      return 'Bestätige ausdrücklich die Weitergabe des extrahierten Lebenslauftexts und die mögliche Provider-Control-Plane-Netznutzung.';
-    }
     return '';
   }
 
@@ -3870,7 +3945,7 @@ export class App implements OnInit, OnDestroy {
     this.api.startCvAiStructuring(current, provider).subscribe({
       next: (run) => {
         this.cvAiBusy = false; this.cvAiRuns = [run, ...this.cvAiRuns.filter((item) => item.id !== run.id)];
-        this.setCvAiRun(run); this.clearCvAiDisclosure();
+        this.setCvAiRun(run);
         this.cvAiNotice = 'Der optionale AI-Lauf wurde gestartet. Lokale Fakten bleiben unverändert.';
         this.focusCvAiStatus(); this.refreshView();
       },
@@ -3981,7 +4056,7 @@ export class App implements OnInit, OnDestroy {
     this.cvAiBusy = true; this.cvAiError = '';
     this.api.retryCvAiStructuring(current, previous, provider).subscribe({
       next: (run) => {
-        this.cvAiBusy = false; this.cvAiRuns = [run, ...this.cvAiRuns]; this.setCvAiRun(run); this.clearCvAiDisclosure();
+        this.cvAiBusy = false; this.cvAiRuns = [run, ...this.cvAiRuns]; this.setCvAiRun(run);
         this.cvAiNotice = `Neuer AI-Versuch ${run.attempt} wurde mit aktueller Disclosure gestartet.`;
         this.focusCvAiStatus(); this.refreshView();
       },
@@ -4098,7 +4173,7 @@ export class App implements OnInit, OnDestroy {
         [suggestion.id]: suggestion.value !== null ? '' : suggestion.alternatives[0]?.id ?? ''
       };
     }
-    this.cvAiApplyConfirmed = false;
+
   }
 
   selectCvAiAlternative(suggestion: CvAiStructuringSuggestion, alternativeId: string): void {
@@ -4107,18 +4182,18 @@ export class App implements OnInit, OnDestroy {
     this.cvAiAlternativeSelections = { ...this.cvAiAlternativeSelections, [suggestion.id]: alternativeId };
     this.cvAiSuggestionSelections = { ...this.cvAiSuggestionSelections, [suggestion.id]: true };
     this.cvAiRejectedSuggestions = { ...this.cvAiRejectedSuggestions, [suggestion.id]: false };
-    this.cvAiApplyConfirmed = false;
+
   }
 
   rejectCvAiSuggestion(suggestion: CvAiStructuringSuggestion): void {
     this.cvAiSuggestionSelections = { ...this.cvAiSuggestionSelections, [suggestion.id]: false };
     this.cvAiRejectedSuggestions = { ...this.cvAiRejectedSuggestions, [suggestion.id]: true };
-    this.cvAiApplyConfirmed = false;
+
   }
 
   restoreCvAiSuggestion(suggestion: CvAiStructuringSuggestion): void {
     this.cvAiRejectedSuggestions = { ...this.cvAiRejectedSuggestions, [suggestion.id]: false };
-    this.cvAiApplyConfirmed = false;
+
   }
 
   cvAiSelections(): CvAiStructuringSelection[] {
@@ -4135,10 +4210,9 @@ export class App implements OnInit, OnDestroy {
     if (!this.cvImport || !this.cvAiRun || this.cvAiRun.status !== 'suggestions_ready') return 'Es liegt kein anwendbarer, servervalidierter AI-Vorschlag vor.';
     if (this.cvAiRun.binding.cvImportRevision !== this.cvImport.revision
       || this.cvAiRun.binding.cvImportSha256 !== this.cvImport.sha256) {
-      return 'Der AI-Vorschlag gehört zu einer älteren Lebenslaufrevision. Starte mit frischer Zustimmung einen neuen Lauf.';
+      return 'Der AI-Vorschlag gehört zu einer älteren Lebenslaufrevision. Starte einen neuen Lauf.';
     }
     if (!this.cvAiSelections().length) return 'Wähle mindestens einen exakt quellgebundenen Vorschlag oder eine Alternative.';
-    if (!this.cvAiApplyConfirmed) return 'Bestätige, dass die Auswahl nur als ungeprüfte Fakten gestaged wird.';
     return '';
   }
 
@@ -4156,7 +4230,7 @@ export class App implements OnInit, OnDestroy {
         this.api.cvImport(current.id).subscribe({
           next: (record) => {
             this.cvAiBusy = false; this.cvBusy = false; this.applyCvImport(record, true);
-            this.cvAiRun = applied; this.cvAiApplyConfirmed = false;
+            this.cvAiRun = applied;
             this.cvAiNotice = `${applied.result?.stagedFactIds.length ?? selections.length} AI-erkannte Fakten wurden ausschließlich als ungeprüft gestaged. Prüfe und korrigiere sie nun in der lokalen Timeline.`;
             this.stopCvAiPolling(); this.focusCvAiStatus(); this.refreshView();
           },
@@ -4184,7 +4258,7 @@ export class App implements OnInit, OnDestroy {
     this.cvAiRun = run;
     if (selectionBindingChanged) {
       this.cvAiSuggestionSelections = {}; this.cvAiAlternativeSelections = {};
-      this.cvAiRejectedSuggestions = {}; this.cvAiApplyConfirmed = false;
+      this.cvAiRejectedSuggestions = {};
     }
     if (!run) { this.stopCvAiPolling(); return; }
     this.cvAiRuns = [run, ...this.cvAiRuns.filter((item) => item.id !== run.id)];
@@ -4205,17 +4279,12 @@ export class App implements OnInit, OnDestroy {
     this.cvAiPollHandle = undefined; this.cvAiPollInFlight = false;
   }
 
-  private clearCvAiDisclosure(): void {
-    this.cvAiDisclosureConfirmed = false;
-    this.cvAiApplyConfirmed = false;
-  }
-
   private resetCvAiStructuringState(): void {
     this.stopCvAiPolling(); this.cvAiOptions = undefined; this.cvAiRuns = []; this.cvAiRun = undefined;
     this.cvAiInstallationKey = ''; this.cvAiSuggestionSelections = {}; this.cvAiAlternativeSelections = {};
     this.cvAiRejectedSuggestions = {}; this.cvAiBusy = false; this.cvAiError = ''; this.cvAiNotice = '';
     this.cvAiAppliedReloadKey = '';
-    this.clearCvAiDisclosure();
+
   }
 
   private focusCvAiStatus(): void {
@@ -4385,7 +4454,7 @@ export class App implements OnInit, OnDestroy {
   updateCvFactDraft(fact: CvFact, field: keyof CvFactDraft, value: string): void {
     const current = this.cvFactDraft(fact);
     this.cvFactDrafts[fact.id] = { ...current, [field]: value } as CvFactDraft;
-    this.cvAdoptionConfirmed = false;
+
   }
 
   cvNewFactRecordIds(): string[] {
@@ -4652,7 +4721,7 @@ export class App implements OnInit, OnDestroy {
 
   adoptCvFacts(): void {
     const current = this.cvImport;
-    if (!current || this.cvBusy || !this.cvAdoptionConfirmed) return;
+    if (!current || this.cvBusy) return;
     if (this.cvFactCount('pending') > 0 || this.cvFactCount('confirmed') < 1) {
       this.cvError = 'Alle Fakten müssen bestätigt oder verworfen sein; mindestens ein bestätigter Fakt ist erforderlich.';
       this.refreshView(); return;
@@ -4660,7 +4729,7 @@ export class App implements OnInit, OnDestroy {
     this.cvBusy = true; this.cvError = '';
     this.api.adoptCvFacts(current).subscribe({
       next: (record) => {
-        this.applyCvImport(record, true); this.cvBusy = false; this.cvAdoptionConfirmed = false;
+        this.applyCvImport(record, true); this.cvBusy = false;
         this.cvNotice = `${record.adoption?.adoptedClaimIds.length ?? 0} bestätigte Claims wurden revisionsgebunden in das Kandidatenprofil übernommen.`;
         this.cvStep = 3; this.loadCandidateProfile(); this.focusCvStep(); this.refreshView();
       },
@@ -4670,7 +4739,7 @@ export class App implements OnInit, OnDestroy {
 
   saveCvTheme(): void {
     const current = this.cvImport;
-    if (!current || this.cvBusy || !this.cvThemeConfirmed) return;
+    if (!current || this.cvBusy) return;
     const order = this.cvThemeDraft.sectionOrder;
     if (order.length !== this.cvSectionCategories.length || new Set(order).size !== order.length) {
       this.cvError = 'Die Formatvorlage muss jeden ATS-Abschnitt genau einmal in der Lesereihenfolge enthalten.';
@@ -4679,7 +4748,7 @@ export class App implements OnInit, OnDestroy {
     this.cvBusy = true; this.cvError = '';
     this.api.saveCvTheme(current, structuredClone(this.cvThemeDraft)).subscribe({
       next: (record) => {
-        this.applyCvImport(record, true); this.cvBusy = false; this.cvThemeConfirmed = false;
+        this.applyCvImport(record, true); this.cvBusy = false;
         this.cvNotice = 'Die geschlossene ATS-Formatvorlage wurde revisionsgebunden gespeichert.'; this.refreshView();
       },
       error: (error) => this.failCv(error)
@@ -4688,11 +4757,11 @@ export class App implements OnInit, OnDestroy {
 
   clearCvTheme(): void {
     const current = this.cvImport;
-    if (!current || this.cvBusy || !this.cvThemeConfirmed) return;
+    if (!current || this.cvBusy) return;
     this.cvBusy = true; this.cvError = '';
     this.api.saveCvTheme(current, null).subscribe({
       next: (record) => {
-        this.applyCvImport(record, true); this.cvBusy = false; this.cvThemeConfirmed = false;
+        this.applyCvImport(record, true); this.cvBusy = false;
         this.cvNotice = 'Die optionale Formatvorlage wurde entfernt; der Server verwendet seine ATS-sichere Standardvorlage.'; this.refreshView();
       },
       error: (error) => this.failCv(error)
@@ -4705,7 +4774,7 @@ export class App implements OnInit, OnDestroy {
     const order = [...this.cvThemeDraft.sectionOrder];
     [order[index], order[target]] = [order[target]!, order[index]!];
     this.cvThemeDraft = { ...this.cvThemeDraft, sectionOrder: order };
-    this.cvThemeConfirmed = false;
+
     this.refreshCvThemePreview();
   }
 
@@ -4730,7 +4799,7 @@ export class App implements OnInit, OnDestroy {
       this.cvThemeDraft = { ...this.cvThemeDraft, mode: 'ats', original: undefined };
     }
     this.cvThemeVariant = variant;
-    this.cvThemeConfirmed = false;
+
     this.refreshCvThemePreview();
   }
 
@@ -4740,11 +4809,11 @@ export class App implements OnInit, OnDestroy {
     if (!fingerprint) return;
     this.cvThemeVariant = 'ats';
     this.cvThemeDraft = this.buildAtsThemeFromFingerprint(fingerprint);
-    this.cvThemeConfirmed = false;
+
     this.refreshCvThemePreview();
   }
 
-  onCvThemeChanged(): void { this.cvThemeConfirmed = false; this.refreshCvThemePreview(); }
+  onCvThemeChanged(): void { this.refreshCvThemePreview(); }
 
   private buildAtsThemeFromFingerprint(fingerprint: CvLayoutFingerprint): CvTheme {
     const detected = fingerprint.sections.map((entry) => entry.section);
@@ -5086,8 +5155,8 @@ export class App implements OnInit, OnDestroy {
     this.cvAtsReport = undefined; this.cvAtsError = '';
     if (record.proposal?.applicationCaseId) this.cvSelectedApplicationCaseId = record.proposal.applicationCaseId;
     if (!preserveStep) this.cvStep = record.proposal ? 6 : record.adoption ? 3 : 2;
-    this.cvAdoptionConfirmed = false; this.cvThemeConfirmed = false; this.cvDeleteConfirmation = '';
-    this.cvRecognitionVersionConfirmed = false;
+    this.cvDeleteConfirmation = '';
+
     this.cvRevokeConfirmed = false; this.cvSnapshotConfirmed = false;
     this.loadCvImportInventory();
     if (this.section === 'cv') setTimeout(() => {

@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -47,6 +47,20 @@ describe('LocalApplicationAssistantAdapter', () => {
     const matches = analysis.matchMatrix.matches as Array<{ competency: string; classification: string; evidence_claim_ids: string[] }>;
     expect(matches.find((item) => item.competency === 'RabbitMQ')).toMatchObject({ classification: 'direct_match', evidence_claim_ids: ['claim-rabbitmq'] });
     expect(matches.find((item) => item.competency === 'Kafka')).toMatchObject({ classification: 'gap', evidence_claim_ids: [] });
+    const before = await readdir(temporaryDirectory);
+    const combined = await adapter.previewTopics({
+      ...job, skills: ['Kafka', 'RabbitMQ'],
+      description: 'Erfahrung mit Kafka oder RabbitMQ sowie Warenwirtschaft wird vorausgesetzt.'
+    }, 'cover_letter');
+    expect(await readdir(temporaryDirectory)).toEqual(before);
+    const previous = await adapter.analyze({ ...job, skills: ['RabbitMQ', 'Kafka'] }, 'cover_letter');
+    expect(previous.jobAnalysis['delta']).toMatchObject({ addedRequirements: [], removedRequirements: [] });
+    expect(combined.matchMatrix.matches).toMatchObject([
+      { alternatives: ['Kafka', 'RabbitMQ'], matched_skills: ['RabbitMQ'], classification: 'direct_match', priority: 'must_have' },
+      { competency: 'Warenwirtschaft', classification: 'gap', evidence_claim_ids: [] }
+    ]);
+    expect(combined.matchMatrix.unresolved_questions).toEqual([]);
+    expect(await adapter.validateMatchMatrix(combined.matchMatrix, 'cover_letter')).toEqual({ valid: true, errors: [] });
   });
 
   it('runs the deterministic skill gates and strips evidence only after success', async () => {

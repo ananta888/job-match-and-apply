@@ -1,0 +1,30 @@
+:host { display: block; scroll-margin-block-start: 155px; min-width: 0; margin: 18px 0; }
+* { box-sizing: border-box; }
+.topics { padding: clamp(14px, 2vw, 22px); background: white; border: 1px solid var(--color-border); border-radius: 14px; color: var(--color-text); font-size: 14px; line-height: 1.5; }
+header, footer, .context { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
+header { justify-content: space-between; }
+h3 { margin: 0; font-size: 18px; letter-spacing: -.3px; }
+p { margin: 5px 0; font-size: 13px; color: var(--color-text-secondary); }
+ul { padding: 0; margin: 14px 0; list-style: none; border-bottom: 1px solid var(--color-border); }
+li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 232px); align-items: center; gap: 12px; padding: 15px 0; border-top: 1px solid var(--color-border); }
+.topic { overflow-wrap: anywhere; min-width: 0; }
+.default, .qualifier, small { color: var(--color-text-secondary); }
+small { margin-left: 8px; }
+.context { margin-top: 6px; font-size: 13px; gap: 6px 12px; }
+.context span:first-child { padding: 2px 9px; border-radius: 6px; font-size: 12px; font-weight: 650; }
+.match { color: #15583d; background: #e2f6ec; }
+.gap { color: #485768; background: #eef1f5; }
+.partial { color: #824a0d; background: #fff1d7; }
+details[open] { width: 100%; }
+.source { font-style: italic; }
+select { min-width: 0; width: 100%; padding: 10px 8px; font: inherit; font-size: 13px; color: inherit; background: var(--color-surface-muted); border: 1px solid var(--color-border); border-radius: 8px; cursor: pointer; }
+.link, summary { cursor: pointer; background: none; border: 0; font: inherit; font-size: 13px; color: var(--color-primary); font-weight: 600; padding: 2px 0; }
+.link:hover, summary:hover { text-decoration: underline; }
+label { margin-right: auto; font-size: 13px; cursor: pointer; }
+input { accent-color: var(--color-primary); vertical-align: middle; }
+@media (max-width: 780px) {
+  li { grid-template-columns: 1fr; }
+  select, summary, .link { scroll-margin-block-start: 155px; }
+  select { min-height: 44px; }
+  .link { text-align: left; }
+}

@@ -4104,11 +4104,16 @@ export function createApp(
 
   app.post('/api/applications/analyze', asyncRoute(async (request, response) => {
     const payload = z.object({
+      preview: z.boolean().optional(),
       match: z.custom<SearchPreferenceMatch>((value) => Boolean(value && typeof value === 'object')),
       documentType: z.enum(['cv', 'cover_letter', 'email']).default('cover_letter')
     }).parse(request.body);
     const config = await store.load();
-    response.json(await new LocalApplicationAssistantAdapter(config.assistant).analyze(payload.match.job, payload.documentType));
+    const assistant = new LocalApplicationAssistantAdapter(config.assistant);
+    response.setHeader('cache-control', 'no-store');
+    response.json(payload.preview
+      ? await assistant.previewTopics(payload.match.job, payload.documentType)
+      : await assistant.analyze(payload.match.job, payload.documentType));
   }));
 
   app.post('/api/applications/validate-match', asyncRoute(async (request, response) => {

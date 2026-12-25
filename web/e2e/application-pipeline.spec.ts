@@ -32,6 +32,50 @@ const VALID_ITERATION_MANIFEST = JSON.stringify({
 });
 
 test.describe('Bewerbungspipeline – offline browser contract', () => {
+  for (const width of [390, 1440]) {
+    test(`uses automatic topic defaults and sends only selected preferences at ${width}px`, async ({ page, agentApi }) => {
+      agentApi.seedPipelineCase();
+      await page.setViewportSize({ width, height: 1000 });
+      await openPipelineWorkbench(page);
+      const topics = page.getByTestId('application-topics');
+      await expect(topics.getByRole('listitem')).toHaveCount(3);
+      await expect(topics).not.toContainText('Gate');
+      const partial = topics.getByRole('listitem').filter({ hasText: 'Java oder TypeScript' });
+      await expect(partial).toContainText('Teilweise belegt');
+      await partial.locator('summary').click();
+      await expect(partial.getByText('Tests in TypeScript geschrieben.')).toBeVisible();
+      const angular = topics.getByRole('combobox', { name: /Angular/ });
+      const sql = topics.getByRole('combobox', { name: /SQL/ });
+      await expect(sql).toHaveValue('auto');
+      await expect(sql.locator('option[value=emphasize]')).toHaveCount(0);
+      await expect(topics.getByRole('checkbox')).not.toBeChecked();
+      await angular.selectOption('brief');
+      await topics.getByRole('checkbox').check();
+      await topics.getByRole('button', { name: 'Alles auf Standard' }).click();
+      await expect(angular).toHaveValue('auto');
+      await expect(topics.getByRole('checkbox')).not.toBeChecked();
+      if (width === 1440) {
+        await angular.selectOption('emphasize');
+        await sql.selectOption('question');
+        await topics.getByRole('checkbox').check();
+      }
+      await expectAxeClean(page, '[data-testid="application-topics"]');
+      await page.getByTestId('application-agent-start').click();
+      await expect.poll(() => agentApi.orchestrationCreateRequests.length).toBe(1);
+      const request = agentApi.orchestrationCreateRequests[0]!;
+      expect(request.prompt).toContain('unbelegte Anforderungen auslassen');
+      expect(request.prompt).not.toContain('Tests in TypeScript geschrieben.');
+      if (width === 1440) {
+        expect(request.clarifications).toBe(true);
+        expect(request.prompt).toContain('req-1-angular – Belegte Aspekte hervorheben');
+        expect(request.prompt).toContain('req-3-sql – Als kurze Frage');
+      } else {
+        expect(request.clarifications).toBeUndefined();
+        expect(request.prompt).not.toContain('req-');
+      }
+    });
+  }
+
   test('initializes local candidate and style templates with one action', async ({ page, agentApi }) => {
     agentApi.seedMissingProfileSetup();
     await openSection(page, 'Mein Profil');

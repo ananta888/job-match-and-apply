@@ -902,6 +902,17 @@ export class AgentApiStub {
       if (url.searchParams.get('refresh') === 'true') this.providerRefreshRequests.push(request.url());
       return this.json(route, PROVIDERS);
     }
+    if (method === 'POST' && path === '/api/applications/analyze') {
+      return this.json(route, { jobAnalysis: {}, matchMatrix: { matches: [
+        { requirement_id: 'req-1-angular', competency: 'Angular', priority: 'must_have', classification: 'direct_match',
+          matched_skills: ['Angular'], evidence_claim_ids: ['claim-angular'], supported_wording: ['Oberflächen mit Angular entwickelt.'] },
+        { requirement_id: 'req-2-java-oder-typescript', competency: 'Java oder TypeScript', priority: 'must_have',
+          qualification: 'sehr gute Kenntnisse', alternatives: ['Java', 'TypeScript'], matched_skills: ['TypeScript'],
+          classification: 'partial_match', evidence_claim_ids: ['claim-ts'], supported_wording: ['Tests in TypeScript geschrieben.'] },
+        { requirement_id: 'req-3-sql', competency: 'SQL', priority: 'important', classification: 'gap',
+          source_text: 'Erfahrung mit SQL ist erwünscht.', evidence_claim_ids: [], supported_wording: [] },
+      ] } });
+    }
     if (method === 'GET' && path === '/api/application-cases') return this.json(route, [...this.applicationCases.values()]);
     if (method === 'GET' && path === '/api/cv-imports') {
       this.cvImportListRequests.push(request.url());

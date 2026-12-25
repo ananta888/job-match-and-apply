@@ -2,12 +2,14 @@ import { ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild,
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
+import { ApplicationTopicsComponent } from './application-topics.component';
+import { TopicPlan } from './application-topics';
 import { OverviewHomeComponent, type OverviewAction, type OverviewState } from './overview-home.component';
 import { ApiService } from './api.service';
 import { CvFactsEditorComponent } from './cv-facts-editor.component.js';
 import { cvFactGroupIsRaw, cvFactIsSensitive, groupCvFactRecords, type CvFactRecordView } from './cv-facts-view.js';
 import { forkJoin, type Subscription } from 'rxjs';
-import type { AgentApproval, AgentArtifactContent, AgentArtifactRecord, AgentConfigProfile, AgentConfigProfileView, AgentOrchestrationConfirmationInput, AgentOrchestrationConflict, AgentOrchestrationConflictStrategy, AgentOrchestrationCreateRequest, AgentOrchestrationGate, AgentOrchestrationRecord, AgentProvider, AgentProviderConfigProfile, AgentProviderInstallation, AgentQueueBlockReason, AgentQueueSnapshot, AgentRecoveryDecision, AgentRecoveryLease, AgentRecoveryRun, AgentRun, AgentRunEvent, AgentRunPreflight, AgentRunRequest, AgentRunStatus, AgentRuntimeTarget, AgentWorkflow, AgentWorkspaceMode, AppConfig, ApplicationCase, ApplicationSourceCvCandidate, ApplicationDraft, ApplicationExportResult, ApplicationNextActionsProposalProjection, ApplicationProfileSetupStatus, ApplicationStyleDocumentType, ApplicationStyleExampleDocumentType, ApplicationStyleProfileView, ArtifactRevision, CandidateMatchAnalysis, CandidateProfileSummary, CompanyCrm, CorrelatedMail, CvAiProviderSelection, CvAiStructuringOptions, CvAiStructuringPublicRun, CvAiStructuringSelection, CvAiStructuringSuggestion, CvAdoptionLedgerEntry, CvFact, CvFactCategory, CvFactDecision, CvFactOperation, CvImportRecord, CvImportSummary, CvIncognitoPreview, CvProfileSnapshotSummary, CvRecognitionVersionList, CvRecognitionVersionSummary, CvTheme, CvLayoutFingerprint, CvLayoutSection, CvThemeOriginalLayout, CvLayoutPalette, JobInventoryView, JobInventoryCategory, SearchRunSummary, AtsCheckReport, JobSearchMcpRuntimeCandidate, DataInventory, EditableApplicationStyleProfile, EmployerResponseTriageProposalProjection, IdentityProfile, JobDecision, JobMatch, JobSourceCapabilities, LanguageCheckResult, MailAccount, McpRuntimeStatus, ProfileImportPreview, ProviderModelCatalog, ProviderCredentialSummary, AgentWslDistribution, AgentWslDistributionsView, SearchSchedule, Section, SourceCapability, SourceStatus, VersionApproval, VersionApprovalSnapshot } from './models';
+import type { AgentApproval, AgentArtifactContent, AgentArtifactRecord, AgentConfigProfile, AgentConfigProfileView, AgentOrchestrationConfirmationInput, AgentOrchestrationConflict, AgentOrchestrationConflictStrategy, AgentOrchestrationCreateRequest, AgentOrchestrationGate, AgentOrchestrationRecord, AgentProvider, AgentProviderConfigProfile, AgentProviderInstallation, AgentQueueBlockReason, AgentQueueSnapshot, AgentRecoveryDecision, AgentRecoveryLease, AgentRecoveryRun, AgentRun, AgentRunEvent, AgentRunPreflight, AgentRunRequest, AgentRunStatus, AgentRuntimeTarget, AgentWorkflow, AgentWorkspaceMode, AppConfig, ApplicationCase, ApplicationSourceCvCandidate, ApplicationDraft, ApplicationExportResult, ApplicationNextActionsProposalProjection, ApplicationProfileSetupStatus, ApplicationStyleDocumentType, ApplicationStyleExampleDocumentType, ApplicationStyleProfileView, ArtifactRevision, CandidateProfileSummary, CompanyCrm, CorrelatedMail, CvAiProviderSelection, CvAiStructuringOptions, CvAiStructuringPublicRun, CvAiStructuringSelection, CvAiStructuringSuggestion, CvAdoptionLedgerEntry, CvFact, CvFactCategory, CvFactDecision, CvFactOperation, CvImportRecord, CvImportSummary, CvIncognitoPreview, CvProfileSnapshotSummary, CvRecognitionVersionList, CvRecognitionVersionSummary, CvTheme, CvLayoutFingerprint, CvLayoutSection, CvThemeOriginalLayout, CvLayoutPalette, JobInventoryView, JobInventoryCategory, SearchRunSummary, AtsCheckReport, JobSearchMcpRuntimeCandidate, DataInventory, EditableApplicationStyleProfile, EmployerResponseTriageProposalProjection, IdentityProfile, JobDecision, JobMatch, JobSourceCapabilities, LanguageCheckResult, MailAccount, McpRuntimeStatus, ProfileImportPreview, ProviderModelCatalog, ProviderCredentialSummary, AgentWslDistribution, AgentWslDistributionsView, SearchSchedule, Section, SourceCapability, SourceStatus, VersionApproval, VersionApprovalSnapshot } from './models';
 
 type AgentEventLevelFilter = 'all' | 'debug' | 'info' | 'warning' | 'error';
 type AgentTimelineView = 'readable' | 'diagnostic';
@@ -82,7 +84,7 @@ function emptyMailAccount() {
 
 @Component({
   selector: 'app-root',
-  imports: [CommonModule, FormsModule, CvFactsEditorComponent, OverviewHomeComponent],
+  imports: [CommonModule, FormsModule, CvFactsEditorComponent, OverviewHomeComponent, ApplicationTopicsComponent],
   templateUrl: './app.html',
   styleUrl: './app.scss'
 })
@@ -123,7 +125,7 @@ export class App implements OnInit, OnDestroy {
   readonly styleDocumentTypes: ApplicationStyleDocumentType[] = ['cv', 'cover_letter', 'email', 'linkedin'];
   readonly styleExampleDocumentTypes: ApplicationStyleExampleDocumentType[] = ['cv', 'cover_letter', 'email', 'linkedin', 'interview'];
   candidateProfile?: CandidateProfileSummary;
-  matchAnalysis?: CandidateMatchAnalysis;
+  private readonly topicPlans = new Map<string, TopicPlan>();
   applicationCases: ApplicationCase[] = [];
   selectedApplicationCaseId?: string;
   applicationArtifacts: Record<string, ArtifactRevision[]> = {};
@@ -1336,7 +1338,7 @@ export class App implements OnInit, OnDestroy {
   agentOrchestrationWorkflow(): AgentWorkflow | undefined {
     return this.agentWorkflows.find((item) => item.id === this.agentOrchestrationForm.workflowId);
   }
-  createAgentOrchestration(): void {
+  createAgentOrchestration(allowClarifications = true): void {
     const form = this.agentOrchestrationForm;
     const workflow = this.agentOrchestrationWorkflow();
     const installation = this.selectedAgentOrchestrationInstallation();
@@ -1354,7 +1356,7 @@ export class App implements OnInit, OnDestroy {
     const boundCase = this.applicationCases.find((item) => item.id === form.applicationCaseId);
     const request: AgentOrchestrationCreateRequest = {
       workflowId: workflow.id, providerId: form.providerId, prompt, runtimeTarget: installation.runtimeTarget,
-      ...(boundCase?.documentType === 'cover_letter' ? { clarifications: true } : {}),
+      ...(allowClarifications && boundCase?.documentType === 'cover_letter' ? { clarifications: true } : {}),
       ...(installation.runtimeTarget === 'wsl' && installation.distribution ? { wslDistribution: installation.distribution } : {}),
       ...(installation.version && installation.executable ? { installation: { version: installation.version, executable: installation.executable } } : {}),
       ...(form.applicationCaseId ? { applicationCaseId: form.applicationCaseId } : {}),
@@ -2933,20 +2935,19 @@ export class App implements OnInit, OnDestroy {
     });
   }
 
-  analyzeApplication(): void {
-    if (!this.selectedMatch) return;
-    this.busy = true;
-    this.api.analyze(this.selectedMatch, this.documentType).subscribe({
-      next: (analysis) => { this.matchAnalysis = analysis; this.busy = false; this.refreshView(); }, error: (error) => this.fail(error)
-    });
+  topicPlan(job: JobMatch['job'], documentType: ApplicationCase['documentType'], identityId = this.config?.activeIdentityId): TopicPlan {
+    const key = JSON.stringify([identityId, job.sourceId, job.id, documentType]);
+    let plan = this.topicPlans.get(key);
+    if (!plan) {
+      plan = new TopicPlan();
+      this.topicPlans.set(key, plan);
+    }
+    return plan;
   }
 
-  validateMatchMatrix(): void {
-    if (!this.matchAnalysis?.matchMatrix) return;
-    this.api.validateMatch(this.matchAnalysis.matchMatrix, this.documentType).subscribe({
-      next: (result) => { this.notice = result.valid ? 'Match-Matrix ist evidence-konform.' : ''; this.error = result.errors.join(' '); this.refreshView(); },
-      error: (error) => this.fail(error)
-    });
+  caseShowsTopics(match: JobMatch): boolean {
+    const current = this.selectedApplicationCase();
+    return !!current && this.topicPlan(current.job, current.documentType, current.identityId) === this.topicPlan(match.job, this.documentType);
   }
 
   createApplicationCase(): void {
@@ -3013,15 +3014,16 @@ export class App implements OnInit, OnDestroy {
       email: `Erstelle eine kurze, belegbasierte Bewerbungs-E-Mail für den ausgewählten Bewerbungsfall ${application.id}, konsistent mit dem Lebenslauf des Falls.${binding} Der fünfte Agent liefert die direkt sichtbare finale HTML-Fassung.`
     };
     this.agentOrchestrationError = '';
+    const topics = this.topicPlan(application.job, application.documentType, application.identityId);
     this.agentOrchestrationForm = {
       workflowId: workflow.id, providerId,
-      prompt: promptByType[application.documentType],
+      prompt: promptByType[application.documentType] + '\n' + topics.guidance(),
       runtimeTarget: this.agentOrchestrationForm.runtimeTarget,
       ...(this.agentOrchestrationForm.runtimeTarget === 'wsl' && this.agentOrchestrationForm.wslDistribution
         ? { wslDistribution: this.agentOrchestrationForm.wslDistribution } : {}),
       applicationCaseId: application.id, userInputConfirmed: false
     };
-    this.createAgentOrchestration();
+    this.createAgentOrchestration(topics.clarifications);
   }
 
   applicationAgentStartUnavailableReason(): string {

@@ -311,8 +311,8 @@ export class ApiService {
       responseType: 'blob'
     });
   }
-  analyze(match: JobMatch, documentType: 'cv' | 'cover_letter' | 'email'): Observable<CandidateMatchAnalysis> {
-    return this.http.post<CandidateMatchAnalysis>('/api/applications/analyze', { match, documentType });
+  analyze(match: Pick<JobMatch, 'job'>, documentType: 'cv' | 'cover_letter' | 'email'): Observable<CandidateMatchAnalysis> {
+    return this.http.post<CandidateMatchAnalysis>('/api/applications/analyze', { match, documentType, preview: true });
   }
   validateMatch(matrix: object, documentType: 'cv' | 'cover_letter' | 'email'): Observable<{ valid: boolean; errors: string[] }> {
     return this.http.post<{ valid: boolean; errors: string[] }>('/api/applications/validate-match', { matrix, documentType });

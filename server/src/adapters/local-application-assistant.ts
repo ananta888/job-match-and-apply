@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import type { AppConfig, ApplicationDraft, ApplicationPipelineCapabilities, CandidateMatchAnalysis, IdentityProfile, JobPosting } from '../domain/models.js';
@@ -80,6 +80,16 @@ export class LocalApplicationAssistantAdapter implements ApplicationAssistantPor
     } catch (error) {
       const stderr = typeof error === 'object' && error && 'stderr' in error ? String(error.stderr).trim() : '';
       throw policyError(stderr || 'Das Schreibstilprofil ist nicht gültig oder nicht lesbar.');
+    }
+  }
+
+  async previewTopics(job: JobPosting, documentType: 'cv' | 'cover_letter' | 'email'): Promise<CandidateMatchAnalysis> {
+    await mkdir(this.workRoot, { recursive: true });
+    const directory = await mkdtemp(resolve(this.workRoot, '.topics-'));
+    try {
+      return await new LocalApplicationAssistantAdapter(this.settings, directory, this.environment).analyze(job, documentType);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
     }
   }
 

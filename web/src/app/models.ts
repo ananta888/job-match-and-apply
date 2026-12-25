@@ -197,7 +197,24 @@ export interface CandidateClaim {
   evidenceRefs: string[]; allowedOutputs: string[]; validFrom?: string; validTo?: string;
 }
 export interface CandidateProfileSummary { contractVersion: string; valid: boolean; errors: string[]; profile: Record<string, unknown>; claims: CandidateClaim[]; }
-export interface CandidateMatchAnalysis { jobAnalysis: Record<string, unknown>; matchMatrix: { matches?: Array<{ competency: string; classification: 'direct_match' | 'transferable_match' | 'partial_match' | 'gap'; evidence_claim_ids: string[]; rationale: string }>; unresolved_questions?: string[] }; }
+export interface ApplicationTopic {
+  requirement_id: string;
+  competency: string;
+  priority: 'must_have' | 'important' | 'optional';
+  classification: 'direct_match' | 'transferable_match' | 'partial_match' | 'gap';
+  evidence_claim_ids: string[];
+  supported_wording?: string[];
+  matched_skills?: string[];
+  alternatives?: string[];
+  qualification?: string;
+  source_text?: string;
+  rationale: string;
+}
+
+export interface CandidateMatchAnalysis {
+  jobAnalysis: Record<string, unknown>;
+  matchMatrix: { matches?: ApplicationTopic[]; unresolved_questions?: string[] };
+}
 export type ApplicationCaseState = 'selected' | 'analysis' | 'questions' | 'draft' | 'review' | 'approved' | 'exported' | 'dry_run' | 'submitted' | 'closed';
 export interface ApplicationCase {
   id: string; job: JobPosting; identityId: string; identityMode: 'real' | 'incognito'; documentType: 'cv' | 'cover_letter' | 'email';

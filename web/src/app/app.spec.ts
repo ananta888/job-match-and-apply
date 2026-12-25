@@ -403,6 +403,7 @@ describe('App', () => {
       createCvProposal: vi.fn(),
       cvProposalHtmlUrl: vi.fn().mockImplementation((importId: string, sha256: string) => `/api/cv-imports/${importId}/proposal.html?sha256=${sha256}&download=false`),
       downloadCvProposal: vi.fn(),
+      analyze: vi.fn().mockReturnValue(of({ jobAnalysis: {}, matchMatrix: { matches: [] } })),
       applicationCases: vi.fn().mockReturnValue(of([])),
       applicationArtifacts: vi.fn().mockReturnValue(of([])),
       applicationSourceCvCandidates: vi.fn().mockReturnValue(of([])),
@@ -2082,6 +2083,8 @@ describe('App', () => {
     }));
     expect(String(request?.prompt)).toContain('logisch auf dem Lebenslauf');
     expect(String(request?.prompt)).toContain(candidate.sha256);
+    expect(request?.clarifications).toBeUndefined();
+    expect(request?.prompt).toContain('unbelegte Anforderungen auslassen');
     expect(component.applicationAgentOrchestrationId).toBe('33333333-3333-4333-8333-333333333333');
     fixture.destroy();
   });

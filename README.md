@@ -182,6 +182,25 @@ Erkennungsstände mit optionaler strikt quellverankerter KI-Strukturierung, die 
 Gesamtbestätigung, Formatvorlagen und der proof-gebundene HTML-Workflow sind im
 [Lebenslauf-Studio](docs/cv-studio.md) beschrieben.
 
+### Themen für eine Bewerbung
+
+Öffne **Bewerbung** und wähle eine Stelle und das Dokument. Die Themenliste entsteht
+lokal aus der Stellenanzeige und den für dieses Dokument nutzbaren Profilangaben.
+Über **Belege anzeigen** siehst du die zugeordneten Aussagen. Der Abgleich erkennt
+unter anderem Aufzählungen und Alternativen in deutschen und englischen Anzeigen.
+Ungewöhnliche Formulierungen und nicht hinterlegte Synonyme können offen bleiben.
+
+Du kannst ohne weitere Eingabe starten. Der Schreibauftrag verwendet belegte Angaben,
+beschränkt Teiltreffer auf den belegten Umfang und lässt offene Themen aus. Du kannst
+ein Thema hervorheben, kurz erwähnen oder weglassen. In Anschreiben und E-Mails kannst
+du ein offenes Thema als Frage an die Firma formulieren lassen. Beim Anschreiben sind
+Rückfragen zu Ton und Schwerpunkt optional und standardmäßig aus.
+
+Die Auswahl gilt in der aktuellen Sitzung je Stelle, Identität und Dokumentart.
+**Alles auf Standard** setzt sie zurück. Um einen fehlenden Beleg zu ergänzen, öffne
+**Profil ergänzen** und bestätige die zutreffenden Angaben. **Neu abgleichen** aktualisiert
+danach die Liste. Die Themenauswahl selbst ändert keine Fakten im Profil.
+
 Architektur, Sicherheitsgrenzen und Providerstrategie des Agent Control Centers beschreibt
 [docs/agent-control-center.md](docs/agent-control-center.md).
 

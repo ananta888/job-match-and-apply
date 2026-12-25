@@ -19,10 +19,6 @@ export const ROOT_DOMAIN_TOOL_NAMES = [
 ] as const;
 
 const workflowTools: Readonly<Record<string, readonly string[]>> = {
-  // CV source text is untrusted document data. Structuring runs may only
-  // produce a schema-bound proposal and must never inherit the default
-  // no-case job-search tool set (including the trusted-host Job MCP).
-  'cv-ai-structuring': [],
   'guided-job-analysis': ['jobs.search', 'job_search.capabilities', 'job_search.search'],
   // Every role receives its complete server-owned raw input snapshot. Extra
   // domain reads would duplicate that data and can introduce approval waits
@@ -38,8 +34,13 @@ const workflowTools: Readonly<Record<string, readonly string[]>> = {
   ],
 };
 
+export function isPrivateAnalysis(workflowId: unknown): boolean {
+  return workflowId === 'cv-ai-structuring' || workflowId === 'application-topic-groups';
+}
+
 export function allowedRootDomainTools(input: Pick<AgentRunRequest, 'applicationCaseId' | 'metadata'>): string[] {
   const workflowId = typeof input.metadata?.workflowId === 'string' ? input.metadata.workflowId : undefined;
+  if (isPrivateAnalysis(workflowId)) return [];
   const declared = workflowId ? workflowTools[workflowId] : undefined;
   if (declared) return [...declared];
   return input.applicationCaseId

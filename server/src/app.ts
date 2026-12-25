@@ -1,4 +1,4 @@
-import { runTopicRequest, topicRequest } from './services/application-topic-groups.js';
+import { runTopicRequest, topicRequest, topicErrorCode } from './services/application-topic-groups.js';
 import { maskPrompt } from './agents/prompt-privacy.js';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
@@ -98,7 +98,7 @@ import {
 } from './services/application-pipeline-proof.js';
 import { createRunBoundAgentMcpSession } from './agent-mcp-run-factory.js';
 import { createProviderDomainToolBridge } from './agents/agent-domain-tool-bridge.js';
-import { allowedRootDomainTools, providerSupportsRootDomainTools } from './agents/agent-domain-tool-policy.js';
+import { isPrivateAnalysis, allowedRootDomainTools, providerSupportsRootDomainTools } from './agents/agent-domain-tool-policy.js';
 import { createRunBoundAgentDomainPorts } from './services/agent-domain-ports.js';
 import { VerifiedApplicationArtifactAdoptionPort } from './services/agent-artifact-adoption.js';
 import { ApplicationAgentOrchestrationService, type RevisionBoundGateConfirmation } from './agents/application-orchestration-service.js';
@@ -549,7 +549,7 @@ export function createDefaultAgentApiDependencies(memory = false): AgentApiDepen
           ? data.request as Record<string, unknown> : undefined;
         const createdMetadata = createdRequest?.metadata && typeof createdRequest.metadata === 'object'
           ? createdRequest.metadata as Record<string, unknown> : undefined;
-        if (createdMetadata?.workflowId === 'cv-ai-structuring' || createdMetadata?.workflowId === 'application-topic-groups') telemetry.markPrivateRun(event.runId);
+        if (isPrivateAnalysis(createdMetadata?.workflowId)) telemetry.markPrivateRun(event.runId);
       }
       if (telemetry.isPrivateRun(event.runId)) return;
       eventFeed.append(event);
@@ -808,7 +808,7 @@ function usageView(events: AgentEvent[], run: AgentRun) {
 }
 
 function isPrivateAgentRun(run: AgentRun): boolean {
-  return run.request.metadata?.workflowId === 'cv-ai-structuring' || run.request.metadata?.workflowId === 'application-topic-groups';
+  return isPrivateAnalysis(run.request.metadata?.workflowId);
 }
 
 /**
@@ -1672,7 +1672,8 @@ export function createApp(
     documentRevisionId: z.string().uuid().optional(),
   }).strict();
 
-  const providerForOrchestration = async (
+  const resolveAnalysisProvider = async (
+    purpose: 'orchestration' | 'topics',
     providerId: string,
     runtimeTarget: RuntimeTarget,
     wslDistribution?: string,
@@ -1682,7 +1683,7 @@ export function createApp(
     const profileDecision = await requireAgentProfile({
       providerId, runtimeTarget, wslDistribution, workspaceMode: 'read_only', network: false,
     });
-    if (profileDecision.profile && !profileDecision.profile.features.multiAgentExperimental) {
+    if (purpose === 'orchestration' && profileDecision.profile && !profileDecision.profile.features.multiAgentExperimental) {
       throw Object.assign(new Error('Die suggestion-only Multi-Agent-Kette ist im aktiven lokalen Profil deaktiviert.'), { statusCode: 409 });
     }
     const provider = (await discoverAgentProviders()).find((candidate) => candidate.id === providerId);
@@ -1799,7 +1800,7 @@ export function createApp(
   app.post('/api/agent-orchestrations', asyncRoute(async (request, response) => {
     if (agentApi.emergencyStop.enabled) throw Object.assign(new Error('Der Emergency Stop blockiert neue Agentenorchestrierungen.'), { statusCode: 409 });
     const payload = orchestrationCreateSchema.parse(request.body);
-    const orchestrationProvider = await providerForOrchestration(payload.providerId, payload.runtimeTarget, payload.wslDistribution, payload.installation);
+    const orchestrationProvider = await resolveAnalysisProvider('orchestration', payload.providerId, payload.runtimeTarget, payload.wslDistribution, payload.installation);
     const workflow = APPLICATION_AGENT_WORKFLOWS.find((candidate) => candidate.id === payload.workflowId)!;
     const configuration = await store.load();
     const application = payload.applicationCaseId ? await workspace.getApplicationCase(payload.applicationCaseId) : undefined;
@@ -4183,7 +4184,7 @@ export function createApp(
     }).strict().parse(request.body);
     const cancelled = new AbortController();
     response.once('close', () => cancelled.abort());
-    const provider = await providerForOrchestration(payload.providerId, payload.runtimeTarget,
+    const provider = await resolveAnalysisProvider('topics', payload.providerId, payload.runtimeTarget,
       payload.wslDistribution, payload.installation);
     const config = await store.load();
     const candidate = new LocalCandidateProfileAdapter(config.assistant);
@@ -4205,11 +4206,11 @@ export function createApp(
         limits: { wallTimeMs: Math.min(90000, provider.profile?.budgets.maxRunDurationMs ?? 90000) },
         metadata: { workflowId: 'application-topic-groups', ownerId: 'local-user', providerToolMode: 'none',
           requiredRootMcpTools: [], expectedProviderVersion: provider.installation.version,
-          expectedProviderExecutable: provider.installation.executable, maxOutputTokens: 4096 }
+          expectedProviderExecutable: provider.installation.executable, reasoning: 'off', maxOutputTokens: 8192 }
       }, cancelled.signal);
       response.json(prepared.decode(text));
-    } catch {
-      response.status(502).json({ error: 'KI-Abgleich derzeit nicht verfügbar. Die lokale Einteilung bleibt erhalten.' });
+    } catch (error) {
+      response.status(502).json({ code: topicErrorCode(error), error: 'Die lokale Einteilung bleibt erhalten.' });
     }
   }));
 

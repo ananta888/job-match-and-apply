@@ -641,6 +641,8 @@ export class AgentControlCenter {
         run = await this.transition(run, outcome.state, 'provider completed');
         if (outcome.failure) run.failure = outcome.failure;
         await this.store.update(run);
+      } else if (outcome.failure && outcome.state === run.state && !run.failure) {
+        await this.store.update({ ...run, failure: outcome.failure });
       }
     } catch (error) {
       run = await this.required(runId);

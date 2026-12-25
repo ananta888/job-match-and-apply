@@ -99,10 +99,10 @@ describe('provider manifests', () => {
     expect(CODEX_EXEC_MANIFEST.capabilities.extensions?.networkAccessClaim).toBe('provider-control-plane-only');
   });
 
-  it('derives an exact server-owned zero-tool argv only for the private CV workflow', () => {
+  it.each(['cv-ai-structuring', 'application-topic-groups'])('derives exact zero-tool argv for %s', workflowId => {
     const request = {
       approvalMode: 'deny' as const,
-      metadata: { workflowId: 'cv-ai-structuring', providerToolMode: 'none', requiredRootMcpTools: [] },
+      metadata: { workflowId, providerToolMode: 'none', requiredRootMcpTools: [] },
     };
     const openCode = applyServerOwnedProviderToolMode('opencode', OPENCODE_MANIFEST.command.args, request);
     expect(openCode.slice(openCode.indexOf('--agent'), openCode.indexOf('--agent') + 2))

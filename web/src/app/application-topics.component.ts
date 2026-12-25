@@ -6,6 +6,22 @@ import { ApiService } from './api.service';
 import type { AgentProviderInstallation, ApplicationCase, ApplicationTopic, CandidateClaim, JobPosting } from './models';
 import { evidenceOptions, groupTopics, questionFor, type TopicGroup, type TopicPlan } from './application-topics';
 
+function topicFailure(code: unknown, status: number): string {
+  switch (code) {
+    case 'openrouter_output_truncated': return 'Die Antwort wurde abgeschnitten. Versuche es erneut oder wähle ein anderes Modell.';
+    case 'invalid_response': return 'Die KI hat keine verwendbaren Themen geliefert. Versuche den Abgleich erneut.';
+    case 'provider_auth_failed': return 'Der Anbieter hat die Anmeldung abgelehnt. Prüfe den API-Key unter „KI einrichten“.';
+    case 'rate_limit': return 'Der Anbieter begrenzt gerade die Anfragen. Versuche es in einigen Minuten erneut.';
+    case 'timed_out': return 'Die KI hat zu lange gebraucht. Versuche es erneut oder wähle ein schnelleres Modell.';
+    case 'provider_unavailable': return 'Die Anfrage ist beim Anbieter fehlgeschlagen. Prüfe Modell, Guthaben und Verbindung.';
+    case 'emergency_stop': return 'Der Not-Aus ist aktiv. Du kannst weiterhin lokal arbeiten.';
+    case 'budget_exceeded': return 'Das eingestellte KI-Budget ist aufgebraucht.';
+  }
+  if (status === 409) return 'Prüfe die Anbieterfreigabe und das gewählte Modell unter „KI einrichten“.';
+  if (!status) return 'Die Verbindung zum lokalen Server wurde unterbrochen.';
+  return 'Der Abgleich ist fehlgeschlagen. Bitte versuche es erneut.';
+}
+
 @Component({
   selector: 'app-application-topics',
   imports: [FormsModule, NgTemplateOutlet],
@@ -108,9 +124,9 @@ export class ApplicationTopicsComponent implements OnChanges, OnDestroy {
         this.grouping = false;
         this.view.markForCheck();
       },
-      error: () => {
+      error: error => {
         this.grouping = false;
-        this.groupError = 'KI-Abgleich nicht verfügbar. Deine bisherige Auswahl bleibt erhalten.';
+        this.groupError = topicFailure(error.error?.code, error.status) + ' Deine bisherige Auswahl bleibt erhalten.';
         this.view.markForCheck();
       }
     });

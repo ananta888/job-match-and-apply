@@ -65,6 +65,19 @@ export function groupTopics(topics: ApplicationTopic[], suggestions?: Applicatio
     list.push(topic);
     categories.set(key, list);
   }
+  if (categories.size === 1 && topics.length > 5) {
+    const required = topics.filter(topic => topic.priority === 'must_have');
+    const supported = topics.filter(topic => topic.classification === 'direct_match');
+    if (required.length && required.length < topics.length) {
+      categories.clear();
+      categories.set('Pflichtanforderungen', required);
+      categories.set('Weitere Anforderungen', topics.filter(topic => topic.priority !== 'must_have'));
+    } else if (supported.length && supported.length < topics.length) {
+      categories.clear();
+      categories.set('Offene Punkte', topics.filter(topic => topic.classification !== 'direct_match'));
+      categories.set('Im Profil belegt', supported);
+    }
+  }
   let questions = 0;
   for (const [title, members] of categories) {
     const open = members.filter(item => item.priority !== 'optional' && item.classification !== 'direct_match');

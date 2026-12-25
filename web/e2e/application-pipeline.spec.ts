@@ -88,7 +88,7 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
       await page.route('**/api/applications/analyze', route => route.fulfill({ json: { jobAnalysis: {}, matchMatrix: { matches } } }));
       let attempts = 0;
       await page.route('**/api/applications/topic-groups', route => {
-        if (attempts++) return route.fulfill({ status: 502, json: {} });
+        if (attempts++) return route.fulfill({ status: 502, json: { code: 'openrouter_output_truncated' } });
         return route.fulfill({ json: {
           groups: [
             { title: 'Ausbildung & Praxis', ids: ['req-0-test', 'req-1-test', 'req-6-test'],
@@ -116,6 +116,7 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
       await expect(topics.locator('textarea')).toBeFocused();
       await topics.locator('textarea').fill('Ich betreue Produktionssysteme.');
       await topics.getByRole('button', { name: 'Erneut mit KI abgleichen' }).click();
+      await expect(topics.getByRole('status')).toContainText('Antwort wurde abgeschnitten');
       await expect(topics.getByRole('status')).toContainText('Auswahl bleibt erhalten');
       await expect(sql).toHaveValue('link');
       await expectAxeClean(page, '[data-testid="application-topics"]');

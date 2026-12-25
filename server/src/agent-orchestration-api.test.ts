@@ -43,7 +43,20 @@ it('groups topics with the selected tool-free provider and only returns eligible
   expect(reply.body.groups[0].ids).toEqual(['req-1-lieferung', 'req-2-betrieb']);
   expect(reply.body.links).toEqual({ 'req-2-betrieb': 'claim-role' });
   expect(provider.requests[0]?.task).not.toContain('100,000 users');
-  expect(provider.requests[0]?.metadata?.providerToolMode).toBe('none');
+  expect(provider.requests[0]?.metadata).toMatchObject({ providerToolMode: 'none', reasoning: 'off', maxOutputTokens: 8192 });
+  expect(await dependencies.store.list()).toEqual([]);
+}, 15000);
+
+it('reports a truncated topic answer without exposing provider response details', async () => {
+  const provider = new CapturingFakeProvider({ steps: [], outcome: { state: 'failed',
+    failure: { code: 'openrouter_output_truncated', message: 'private raw data', retryable: false } } });
+  const { app, dependencies } = await apiFixture({ provider, isolated: true });
+  const job = { id: 'group', sourceId: 'demo', title: 'Techniker', company: 'Test', location: 'Halle', workModel: 'onsite',
+    employmentType: 'full_time', skills: ['Lieferung', 'Betrieb'], description: '' };
+  const reply = await request(app).post('/api/applications/topic-groups')
+    .send({ providerId: 'fake', runtimeTarget, job, documentType: 'cover_letter' }).expect(502);
+  expect(reply.body.code).toBe('openrouter_output_truncated');
+  expect(reply.text).not.toContain('private raw data');
   expect(await dependencies.store.list()).toEqual([]);
 }, 15000);
 

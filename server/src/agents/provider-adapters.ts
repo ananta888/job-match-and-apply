@@ -1,3 +1,4 @@
+import { isPrivateAnalysis } from './agent-domain-tool-policy.js';
 import type { AgentCapabilities, AgentCapabilityRequirements, AgentEventDraft, AgentProviderInstallation, AgentRunnerPort, AgentRunHandle, ApprovalDecision, ProviderRunContext } from '../ports/agent-runner.js';
 import { CodexAppServerAgentAdapter, PreferredCodexAgentAdapter, type CodexAppServerOptions } from './codex-app-server-adapter.js';
 import {
@@ -293,7 +294,7 @@ export const mapClaudeStreamEvent: ProviderEventMapper = (value, context): Agent
   }
   if (type === 'system' && event.subtype === 'init') {
     const empty = (candidate: unknown): boolean => Array.isArray(candidate) && candidate.length === 0;
-    const zeroToolsMode = context?.request.metadata?.workflowId === 'cv-ai-structuring'
+    const zeroToolsMode = context !== undefined && isPrivateAnalysis(context.request.metadata?.workflowId)
       && context.request.metadata?.providerToolMode === 'none'
       && context.request.approvalMode === 'deny'
       && Array.isArray(context.request.metadata?.requiredRootMcpTools)

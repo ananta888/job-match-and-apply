@@ -1,3 +1,4 @@
+import { isPrivateAnalysis } from './agent-domain-tool-policy.js';
 import { createHash } from 'node:crypto';
 import { chmod, mkdir, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
@@ -121,7 +122,7 @@ export function applyServerOwnedProviderToolMode(
 ): string[] {
   const mode = request.metadata?.providerToolMode;
   if (mode === undefined) return [...args];
-  if (mode !== 'none' || request.metadata?.workflowId !== 'cv-ai-structuring'
+  if (mode !== 'none' || !isPrivateAnalysis(request.metadata?.workflowId)
     || request.approvalMode !== 'deny'
     || !Array.isArray(request.metadata?.requiredRootMcpTools)
     || request.metadata.requiredRootMcpTools.length !== 0) {

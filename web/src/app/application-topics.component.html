@@ -23,8 +23,8 @@
     @if (grouped) {
       <div class="overview">
         <div>
-          <strong>{{ groups.length }} Themenbereiche</strong>
-          <p>{{ plan.grouping ? 'Mit KI abgeglichen' : 'Lokal sortiert' }} · {{ topics.length }} Einzelpunkte</p>
+          <strong>{{ groups.length }} {{ groups.length === 1 ? 'Themenbereich' : 'Themenbereiche' }}</strong>
+          <p>{{ plan.grouping ? 'Mit KI abgeglichen' : 'Lokal sortiert' }} · {{ topics.length }} {{ topics.length === 1 ? 'Einzelpunkt' : 'Einzelpunkte' }}</p>
         </div>
         @if (ready) {
           <button type="button" class="action" (click)="groupWithAi()" [disabled]="grouping">

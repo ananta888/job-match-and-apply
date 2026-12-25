@@ -1,3 +1,4 @@
+import { isPrivateAnalysis } from './agent-domain-tool-policy.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { IncomingMessage, Server as HttpServer } from 'node:http';
 import type { Socket } from 'node:net';
@@ -201,7 +202,7 @@ export function attachAgentRealtimeGateway(
       finally { polling = false; }
     };
     void center.get(session.runId).then((run) => {
-      if (!run || run.request.metadata?.workflowId === 'cv-ai-structuring') {
+      if (!run || isPrivateAnalysis(run.request.metadata?.workflowId)) {
         webSocket.close(1008, 'run not found'); return;
       }
       send({ type: 'server.ready', protocolVersion: '1.0', sessionId: session.sessionId, runId: session.runId, currentSequence: run.currentSequence, controls: 'revision-checked-rest-only' });

@@ -13,6 +13,13 @@
   } @else if (failed) {
     <p role="status">Der Profilabgleich ist gerade nicht verfügbar. <button class="link" type="button" (click)="load()">Erneut versuchen</button></p>
   } @else {
+    @if (plan.answers.size) {
+      <div class="presets" role="group" aria-label="Rückfragen und Vorschläge">
+        <button type="button" [attr.aria-pressed]="!plan.personal" (click)="plan.personal = false">Allgemein</button>
+        <button type="button" [attr.aria-pressed]="plan.personal" (click)="plan.personal = true">Mein Profil</button>
+        <small>{{ plan.personal ? 'Fragen zum Thema und ähnliche Profilbelege zuerst' : 'Offene Fragen und Profilbelege in ursprünglicher Reihenfolge' }}</small>
+      </div>
+    }
     <ul>
       @for (topic of topics; track topic.requirement_id) {
         <li>
@@ -21,12 +28,14 @@
             @if (topic.qualification) { <span class="qualifier"> · {{ topic.qualification }}</span> }
             @if (topic.priority === 'optional') { <small>Optional</small> }
             <div class="context">
-              @switch (topic.classification) {
+              @if (plan.answerLabel(topic.requirement_id); as label) {
+                <span class="match">{{ label }}</span>
+              } @else { @switch (topic.classification) {
                 @case ('direct_match') { <span class="match">Belegt</span> }
                 @case ('gap') { <span class="gap">Kein Beleg</span> }
                 @case ('partial_match') { <span class="partial">Teilweise belegt</span> }
                 @default { <span class="partial">Übertragbar</span> }
-              }
+              } }
               @if (topic.matched_skills?.length && (topic.alternatives?.length ?? 0) > 1) {
                 <span>{{ topic.matched_skills?.join(', ') }}</span>
               }
@@ -39,21 +48,42 @@
               }
             </div>
           </div>
-          @if (topic.classification === 'gap' && documentType === 'cv') {
-            <span class="default">Wird weggelassen (Standard)</span>
-          } @else {
-            <select [attr.aria-label]="'Wie behandeln wir ' + topic.competency + '?'"
+          <select [attr.aria-label]="'Wie behandeln wir ' + topic.competency + '?'"
               [ngModel]="plan.choices.get(topic.requirement_id) ?? 'auto'" (ngModelChange)="plan.choose(topic, $event)">
               @if (topic.classification === 'gap') {
                 <option value="auto">Weglassen (Standard)</option>
-                <option value="question">Als Frage an die Firma</option>
+                @if (documentType !== 'cv') { <option value="question">Als Frage an die Firma</option> }
               } @else {
                 <option value="auto">{{ topic.classification === 'direct_match' ? 'Verwenden' : 'Nur Belegtes' }} (Standard)</option>
                 <option value="emphasize">Hervorheben</option>
                 <option value="brief">Kurz erwähnen</option>
                 <option value="omit">Weglassen</option>
               }
-            </select>
+              <option value="add">Das kann ich · ergänzen</option>
+              <option value="link">Steht anders im Lebenslauf</option>
+              <option value="partial">Das kann ich teilweise</option>
+          </select>
+          @if (plan.answers.get(topic.requirement_id); as answer) {
+            <div class="answer">
+              @if (answer.mode === 'link') {
+                <label>Welcher Profilbeleg passt dazu?
+                  <input type="search" placeholder="Im Profil suchen" [(ngModel)]="filters[topic.requirement_id]">
+                </label>
+                <div class="evidence">
+                  @for (option of options(topic); track option.claim.id) {
+                    <label><input type="radio" [name]="topic.requirement_id" [(ngModel)]="answer.claimId" [value]="option.claim.id">
+                      <span>@if (option.score) { <b>Ähnliche Begriffe · </b> }{{ option.claim.statement }}</span>
+                    </label>
+                  } @empty { <p>Kein freigegebener Beleg gefunden. Du kannst eine eigene Angabe ergänzen.</p> }
+                </div>
+                <p>Wir verwenden nur die ausgewählte Aussage. Eine andere Berufsbezeichnung gilt nicht automatisch als gleichwertig.</p>
+              } @else {
+                <label>{{ plan.personal ? question(topic, answer.mode === 'partial') : 'Welche eigene Erfahrung möchtest du ergänzen?' }}
+                  <textarea rows="2" maxlength="500" [(ngModel)]="answer.statement" placeholder="Ein kurzer Satz genügt."></textarea>
+                </label>
+              }
+              <small>Beim Start gilt deine Angabe nur für dieses Dokument. Ohne Eingabe bleibt der Standard.</small>
+            </div>
           }
         </li>
       } @empty {

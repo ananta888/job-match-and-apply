@@ -1,9 +1,9 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import type { AppConfig } from '../domain/models.js';
+import type { AppConfig, ApplicationCase } from '../domain/models.js';
 import {
   candidateEvidenceCollections,
   type CandidateEvidenceSnapshot,
@@ -18,6 +18,22 @@ const execute = promisify(execFile);
 
 export class LocalCandidateProfileAdapter implements CandidateProfilePort {
   constructor(private readonly settings: AppConfig['assistant']) {}
+
+  async withCaseProfile<T>(application: ApplicationCase | undefined, use: (settings: AppConfig['assistant']) => Promise<T>): Promise<T> {
+    if (!application?.topicAnswers?.length) return use(this.settings);
+    const candidate = this.path(this.settings.candidateProfilePath);
+    const directory = await mkdtemp(resolve(dirname(candidate), '.case-profile-'));
+    try {
+      const answers = resolve(directory, 'answers.json');
+      const output = resolve(directory, 'profile.yaml');
+      await writeFile(answers, JSON.stringify(application.topicAnswers), { mode: 0o600 });
+      await this.run(['case-profile', '--candidate', candidate, '--answers', answers,
+        '--output-type', application.documentType, '--output', output]);
+      return await use({ ...this.settings, candidateProfilePath: output });
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  }
 
   async summary(): Promise<CandidateProfileSummary> {
     const raw = await this.run(['show', '--candidate', this.path(this.settings.candidateProfilePath)]);

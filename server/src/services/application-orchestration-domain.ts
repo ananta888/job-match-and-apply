@@ -85,7 +85,10 @@ implements ApplicationOrchestrationGateAuthority, ApplicationOrchestrationInputR
   }): Promise<{ complete: boolean; bindingSha256?: string }> {
     if (input.workflowId !== 'evidence-application-package' || !input.scope.applicationCaseId || !input.claimIds.length) return { complete: false };
     const settings = (await this.config.load()).assistant;
-    const summary = await new LocalCandidateProfileAdapter(settings).summary();
+    const application = await this.workspace.getApplicationCase(input.scope.applicationCaseId);
+    if (application?.topicAnswers && application.revision !== input.scope.applicationCaseRevision) return { complete: false };
+    const summary = await new LocalCandidateProfileAdapter(settings).withCaseProfile(application,
+      scoped => new LocalCandidateProfileAdapter(scoped).summary());
     if (!summary.valid) return { complete: false };
     const claims = input.claimIds.map((id) => summary.claims.find((claim) => claim.id === id));
     if (claims.some((claim) => !claim
@@ -148,6 +151,10 @@ implements ApplicationOrchestrationGateAuthority, ApplicationOrchestrationInputR
     const configuration = await this.config.load();
     const application = input.scope.applicationCaseId
       ? await this.workspace.getApplicationCase(input.scope.applicationCaseId) : undefined;
+    if (application?.topicAnswers && application.revision !== input.scope.applicationCaseRevision
+      && ['candidate_evidence', 'application_pipeline_analysis'].includes(input.reference)) {
+      throw new Error('orchestration_application_revision_changed');
+    }
     let value: unknown;
     switch (input.reference) {
       case 'search_profile':
@@ -176,7 +183,8 @@ implements ApplicationOrchestrationGateAuthority, ApplicationOrchestrationInputR
           && await profileAdapter.candidateFileSha256() !== application.sourceCv.profileSha256) {
           throw new Error('orchestration_candidate_profile_changed_since_binding');
         }
-        const snapshot = await profileAdapter.evidence(application.documentType);
+        const snapshot = await profileAdapter.withCaseProfile(application,
+          scoped => new LocalCandidateProfileAdapter(scoped).evidence(application.documentType));
         if (!snapshot.valid) throw new Error('orchestration_candidate_profile_invalid');
         value = compactCandidateEvidence({
           contract: 'candidate-evidence-snapshot',
@@ -203,9 +211,12 @@ implements ApplicationOrchestrationGateAuthority, ApplicationOrchestrationInputR
       }
       case 'application_pipeline_analysis': {
         if (!application) throw new Error('orchestration_application_case_not_found');
-        const assistant = new LocalApplicationAssistantAdapter(configuration.assistant, this.workRoot);
-        const analysis = await assistant.analyze(application.job, application.documentType);
-        const validation = await assistant.validateMatchMatrix(analysis.matchMatrix, application.documentType);
+        const { analysis, validation } = await new LocalCandidateProfileAdapter(configuration.assistant)
+          .withCaseProfile(application, async scoped => {
+            const assistant = new LocalApplicationAssistantAdapter(scoped, this.workRoot);
+            const analysis = await assistant.analyze(application.job, application.documentType);
+            return { analysis, validation: await assistant.validateMatchMatrix(analysis.matchMatrix, application.documentType) };
+          });
         if (!validation.valid) throw new Error('orchestration_application_match_matrix_invalid');
         value = {
           contract: 'bewerbungs-pipeline-analysis',

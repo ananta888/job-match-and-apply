@@ -2,6 +2,8 @@ import { ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild,
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
+import { SearchProfileComponent, searchIssue } from './search-profile.component';
+import type { SearchProfile } from './models';
 import { ApplicationTopicsComponent } from './application-topics.component';
 import { TopicPlan } from './application-topics';
 import { OverviewHomeComponent, type OverviewAction, type OverviewState } from './overview-home.component';
@@ -84,7 +86,7 @@ function emptyMailAccount() {
 
 @Component({
   selector: 'app-root',
-  imports: [CommonModule, FormsModule, CvFactsEditorComponent, OverviewHomeComponent, ApplicationTopicsComponent],
+  imports: [CommonModule, FormsModule, CvFactsEditorComponent, OverviewHomeComponent, ApplicationTopicsComponent, SearchProfileComponent],
   templateUrl: './app.html',
   styleUrl: './app.scss'
 })
@@ -556,7 +558,8 @@ export class App implements OnInit, OnDestroy {
   load(): void {
     this.loading = true;
     this.api.config().subscribe({
-      next: (config) => { this.config = this.normalizeConfigForUi(config); this.loading = false; this.refreshView(); },
+      next: (config) => { this.savedSearch = structuredClone(config.searchProfile);
+        this.config = this.normalizeConfigForUi(config); this.prefillSearch(); this.loading = false; this.refreshView(); },
       error: (error) => this.fail(error)
     });
     this.refreshSources();
@@ -2633,6 +2636,7 @@ export class App implements OnInit, OnDestroy {
   private writableConfig(): AppConfig {
     if (!this.config) throw new Error('Konfiguration ist noch nicht geladen.');
     const config = structuredClone(this.config);
+    if (this.savedSearch?.pinned) config.searchProfile = structuredClone(this.savedSearch);
     const keys = this.mcpConfiguredEnvironmentKeys();
     config.mcp.configuredEnvironmentKeys = keys;
     config.mcp.env = Object.fromEntries(keys.map((key) => [key, '']));
@@ -2689,15 +2693,44 @@ export class App implements OnInit, OnDestroy {
     });
   }
 
+  savedSearch?: SearchProfile;
+  private prefillSearch(): void {
+    const hints = this.candidateProfile?.searchSuggestions;
+    if (this.config && hints?.initial && !this.savedSearch?.pinned
+      && JSON.stringify(this.config.searchProfile) === JSON.stringify(this.savedSearch)) {
+      this.config.searchProfile = structuredClone(hints.profile);
+    }
+  }
+
+  pinSearch(): void {
+    if (!this.config || this.busy) return;
+    this.error = searchIssue(this.config.searchProfile);
+    if (this.error) return;
+    const profile = { ...structuredClone(this.config.searchProfile), pinned: true };
+    this.busy = true;
+    this.api.saveSearchProfile(profile, this.config.revision).subscribe({
+      next: ({ revision }) => {
+        if (this.config) this.config.revision = revision;
+        this.savedSearch = profile;
+        this.busy = false;
+        this.notice = 'Als Standard gespeichert. Andere Suchen ändern diesen Standard nicht.';
+        this.refreshView();
+      },
+      error: error => this.fail(error)
+    });
+  }
+
   runSearch(): void {
     if (!this.config) return;
+    this.error = searchIssue(this.config.searchProfile);
+    if (this.error) return;
     this.busy = true; this.error = ''; this.notice = '';
     // Sources the active job search does not offer (e.g. demo IDs from the default
     // profile) would only produce a validation warning per search.
     const known = new Set(this.capabilities?.sources.map((source) => source.id) ?? []);
     if (known.size) this.config.searchProfile.sourceIds = this.config.searchProfile.sourceIds.filter((id) => known.has(id));
     const skipped = this.stepStoneMissing() && this.sourceSelected('stepstone');
-    const profile = this.config.searchProfile;
+    const profile = structuredClone(this.config.searchProfile);
     const sourceIds = skipped ? profile.sourceIds.filter(id => id !== 'stepstone') : profile.sourceIds;
     if (skipped && !sourceIds.some(id => id !== 'linkedin-profile')) {
       this.busy = false;
@@ -2709,7 +2742,7 @@ export class App implements OnInit, OnDestroy {
     this.api.search({ ...profile, sourceIds }, false).subscribe({
       next: ({ runId, matches, partialFailures }) => {
         this.matches = matches; this.selectedMatch = matches[0]; this.busy = false; this.section = 'search';
-        this.rememberSearchProfile();
+        this.rememberSearchProfile(profile);
         this.searchFailures = partialFailures; this.lastSearchRunId = runId; this.lastSearchAdopted = false;
         this.notice = `${matches.length} Stellen bewertet${partialFailures.length ? `; ${partialFailures.length} Quelle(n) mit Teilausfall` : ''}. Mit „In ‚Meine Jobs' übernehmen" dubletten-frei speichern.`;
         if (skipped) this.notice += ' StepStone wurde ausgelassen, weil der Browser fehlt.';
@@ -2720,10 +2753,10 @@ export class App implements OnInit, OnDestroy {
   }
 
   /** Keeps the last search as the starting point of the next visit. */
-  private rememberSearchProfile(): void {
-    if (!this.config) return;
-    this.api.saveSearchProfile(this.config.searchProfile, this.config.revision).subscribe({
-      next: ({ revision }) => { if (this.config) this.config.revision = revision; },
+  private rememberSearchProfile(profile: SearchProfile): void {
+    if (!this.config || this.savedSearch?.pinned) return;
+    this.api.saveSearchProfile(profile, this.config.revision).subscribe({
+      next: ({ revision }) => { if (this.config) this.config.revision = revision; this.savedSearch = profile; this.refreshView(); },
       error: () => { this.notice += ' Die Sucheinstellungen konnten nicht gemerkt werden; lade die Seite neu.'; this.refreshView(); }
     });
   }
@@ -2837,7 +2870,7 @@ export class App implements OnInit, OnDestroy {
     const match: JobMatch = {
       job: entry.job, searchPreferenceScore: stored?.score ?? 0, accepted: stored?.accepted ?? false,
       matchedMustHave: stored?.matchedMustHave ?? [], missingMustHave: stored?.missingMustHave ?? [],
-      matchedNiceToHave: stored?.matchedNiceToHave ?? [], exclusions: [],
+      matchedNiceToHave: stored?.matchedNiceToHave ?? [], exclusions: [], explanation: stored?.explanation,
       scoreBreakdown: { mustHave: 0, niceToHave: 0, region: 0, workModel: 0, exclusions: 0 }
     };
     this.selectedMatch = match;
@@ -2945,9 +2978,20 @@ export class App implements OnInit, OnDestroy {
     return plan;
   }
 
+  caseTopicPlan(application: ApplicationCase): TopicPlan {
+    let plan = this.topicPlans.get(application.id);
+    if (!plan) {
+      plan = new TopicPlan();
+      plan.restore(application.topicAnswers ?? []);
+      this.topicPlans.set(application.id, plan);
+    }
+    return plan;
+  }
+
   caseShowsTopics(match: JobMatch): boolean {
     const current = this.selectedApplicationCase();
-    return !!current && this.topicPlan(current.job, current.documentType, current.identityId) === this.topicPlan(match.job, this.documentType);
+    return !!current && current.job.id === match.job.id && current.job.sourceId === match.job.sourceId
+      && current.documentType === this.documentType && current.identityId === this.config?.activeIdentityId;
   }
 
   createApplicationCase(): void {
@@ -2961,6 +3005,12 @@ export class App implements OnInit, OnDestroy {
       next: (application) => {
         const known = this.applicationCases.some((item) => item.id === application.id);
         this.applicationCases = [application, ...this.applicationCases.filter((item) => item.id !== application.id)];
+        const previewKey = JSON.stringify([application.identityId, application.job.sourceId, application.job.id, application.documentType]);
+        const preview = this.topicPlans.get(previewKey);
+        if (preview && (preview.choices.size || preview.clarifications)) {
+          this.topicPlans.set(application.id, preview);
+          this.topicPlans.delete(previewKey);
+        }
         this.selectApplicationCase(application);
         if (!known) this.applicationArtifacts[application.id] = [];
         this.sourceCvSelection = '';
@@ -3014,7 +3064,29 @@ export class App implements OnInit, OnDestroy {
       email: `Erstelle eine kurze, belegbasierte Bewerbungs-E-Mail für den ausgewählten Bewerbungsfall ${application.id}, konsistent mit dem Lebenslauf des Falls.${binding} Der fünfte Agent liefert die direkt sichtbare finale HTML-Fassung.`
     };
     this.agentOrchestrationError = '';
-    const topics = this.topicPlan(application.job, application.documentType, application.identityId);
+    const topics = this.caseTopicPlan(application);
+    const answers = topics.submitted;
+    if (JSON.stringify(answers) !== JSON.stringify(application.topicAnswers ?? [])) {
+      this.agentOrchestrationBusy = true;
+      this.api.saveCaseTopics(application, answers).subscribe({
+        next: updated => {
+          this.agentOrchestrationBusy = false;
+          this.applicationCases = this.applicationCases.map(item => item.id === updated.id ? updated : item);
+          if (this.selectedApplicationCaseId === updated.id && this.selectedApplicationCase() === updated
+            && JSON.stringify(topics.submitted) === JSON.stringify(answers)
+            && JSON.stringify(updated.topicAnswers) === JSON.stringify(answers)) {
+            this.startApplicationAgentOrchestration();
+          }
+          this.refreshView();
+        },
+        error: error => {
+          this.agentOrchestrationBusy = false;
+          this.agentOrchestrationError = 'Ergänzungen konnten nicht übernommen werden. ' + this.message(error);
+          this.refreshView();
+        }
+      });
+      return;
+    }
     this.agentOrchestrationForm = {
       workflowId: workflow.id, providerId,
       prompt: promptByType[application.documentType] + '\n' + topics.guidance(),
@@ -3758,7 +3830,7 @@ export class App implements OnInit, OnDestroy {
   }
   loadCandidateProfile(): void {
     this.api.candidateProfile().subscribe({
-      next: (profile) => { this.candidateProfile = profile; this.refreshView(); },
+      next: (profile) => { this.candidateProfile = profile; this.prefillSearch(); this.refreshView(); },
       error: () => { this.candidateProfile = undefined; this.refreshView(); }
     });
   }

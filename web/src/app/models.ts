@@ -2,7 +2,16 @@ export type Section = 'overview' | 'search' | 'jobs' | 'identity' | 'cv' | 'sour
 export type WorkModel = 'remote' | 'hybrid' | 'onsite' | 'unknown';
 export type EmploymentType = 'full_time' | 'part_time' | 'contract' | 'freelance' | 'internship' | 'unknown';
 
+export interface ScoreExplanation {
+  factors: Array<{ label: string; detail: string; points: number; max: number }>;
+  penalty: number;
+  reasons: string[];
+  salary?: string;
+}
+
 export interface SearchProfile {
+  pinned?: boolean;
+  scoring?: { mustHave: number; niceToHave: number; region: number; workModel: number };
   name: string; query: string; regions: string[]; radiusKm: number; workModels: WorkModel[];
   employmentTypes: EmploymentType[]; mustHave: string[]; niceToHave: string[]; exclude: string[];
   minSalary?: number; sourceIds: string[];
@@ -22,6 +31,7 @@ export interface JobPosting {
 export interface JobMatch {
   job: JobPosting; searchPreferenceScore: number; accepted: boolean; matchedMustHave: string[]; missingMustHave: string[];
   matchedNiceToHave: string[]; exclusions: string[]; queryMatched?: boolean;
+  explanation?: ScoreExplanation;
   scoreBreakdown: { mustHave: number; niceToHave: number; region: number; workModel: number; exclusions: number };
 }
 
@@ -39,7 +49,7 @@ export interface JobInventoryView {
     runId: string; capturedAt: string; query: string; regions: string[]; workModels: string[];
     employmentTypes: string[]; mustHave: string[]; niceToHave: string[]; minSalary?: number; sourceIds: string[];
   };
-  match?: { score: number; accepted: boolean; matchedMustHave: string[]; missingMustHave: string[]; matchedNiceToHave: string[] };
+  match?: { explanation?: ScoreExplanation; score: number; accepted: boolean; matchedMustHave: string[]; missingMustHave: string[]; matchedNiceToHave: string[] };
   status: {
     applied: boolean;
     manualApplied?: { at: string; note?: string };
@@ -193,10 +203,14 @@ export interface JobSearchMcpRuntimeCandidate {
 }
 
 export interface CandidateClaim {
-  id: string; statement: string; status: 'verified' | 'user_confirmed' | 'inferred' | 'unverified' | 'do_not_use';
+  id: string; category?: string; statement: string; status: 'verified' | 'user_confirmed' | 'inferred' | 'unverified' | 'do_not_use';
   evidenceRefs: string[]; allowedOutputs: string[]; validFrom?: string; validTo?: string;
 }
-export interface CandidateProfileSummary { contractVersion: string; valid: boolean; errors: string[]; profile: Record<string, unknown>; claims: CandidateClaim[]; }
+export interface SearchSuggestions {
+  profile: SearchProfile; roles: string[]; skills: string[]; places: string[]; initial: boolean;
+}
+
+export interface CandidateProfileSummary { searchSuggestions?: SearchSuggestions; contractVersion: string; valid: boolean; errors: string[]; profile: Record<string, unknown>; claims: CandidateClaim[]; }
 export interface ApplicationTopic {
   requirement_id: string;
   competency: string;
@@ -216,7 +230,12 @@ export interface CandidateMatchAnalysis {
   matchMatrix: { matches?: ApplicationTopic[]; unresolved_questions?: string[] };
 }
 export type ApplicationCaseState = 'selected' | 'analysis' | 'questions' | 'draft' | 'review' | 'approved' | 'exported' | 'dry_run' | 'submitted' | 'closed';
+export type TopicAnswer =
+  | { requirementId: string; mode: 'add' | 'partial'; statement: string }
+  | { requirementId: string; mode: 'link'; claimId: string };
+
 export interface ApplicationCase {
+  topicAnswers?: TopicAnswer[];
   id: string; job: JobPosting; identityId: string; identityMode: 'real' | 'incognito'; documentType: 'cv' | 'cover_letter' | 'email';
   documentPurpose?: 'profile_cv' | 'vacancy_cv';
   sourceCv?: { caseId: string; revisionId: string; sha256: string; profileSha256: string };

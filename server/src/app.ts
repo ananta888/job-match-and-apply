@@ -13,6 +13,7 @@ import type { JobSourcePort } from './ports/job-source.js';
 import type { ConfigStore } from './services/config-store.js';
 import { JsonConfigStore, MemoryConfigStore } from './services/config-store.js';
 import { createIncognitoIdentity, findIdentityLeaks } from './services/identity-service.js';
+import { searchSuggestions } from './services/search-suggestions.js';
 import { matchJob } from './services/match-service.js';
 import type { AuditLogger } from './services/audit-logger.js';
 import { JsonLinesAuditLogger, MemoryAuditLogger } from './services/audit-logger.js';
@@ -24,7 +25,7 @@ import { buildJobSearchMcpRuntimeSettings, discoverJobSearchMcpRuntimes } from '
 
 function inventoryMatch(match: SearchPreferenceMatch) {
   return {
-    score: match.searchPreferenceScore, accepted: match.accepted,
+    score: match.searchPreferenceScore, accepted: match.accepted, explanation: match.explanation,
     matchedMustHave: match.matchedMustHave, missingMustHave: match.missingMustHave,
     matchedNiceToHave: match.matchedNiceToHave,
   };
@@ -125,7 +126,10 @@ import {
   EncryptedCvAiStructuringRunStore, MemoryCvAiStructuringRunStore,
 } from './services/cv-ai-structuring-store.js';
 
+const weight = z.number().int().min(0).max(100);
 const searchProfileSchema = z.object({
+  pinned: z.boolean().optional(),
+  scoring: z.object({ mustHave: weight, niceToHave: weight, region: weight, workModel: weight }).strict().optional(),
   name: z.string().min(1).max(80),
   query: z.string().min(2).max(120),
   regions: z.array(z.string().min(1).max(120)).max(20),
@@ -137,7 +141,9 @@ const searchProfileSchema = z.object({
   exclude: z.array(z.string().min(1).max(200)).max(50),
   minSalary: z.number().int().positive().optional(),
   sourceIds: z.array(z.string().min(1).max(120)).max(30)
-}).strict();
+}).strict().refine(p => !p.scoring || p.scoring.mustHave + p.scoring.niceToHave > 0
+  || (p.regions.length > 0 && p.scoring.region > 0) || (p.workModels.length > 0 && p.scoring.workModel > 0),
+  'Mindestens eine aktive Suchregel braucht ein Gewicht.');
 
 const identitySchema = z.object({
   id: z.string().min(1).max(120), label: z.string().min(1).max(120), mode: z.enum(['real', 'incognito']),
@@ -1817,7 +1823,8 @@ export function createApp(
     }
     let claimIds: string[] = [];
     if (payload.workflowId === 'evidence-application-package') {
-      const profile = await new LocalCandidateProfileAdapter(configuration.assistant).summary();
+      const profile = await new LocalCandidateProfileAdapter(configuration.assistant).withCaseProfile(application,
+          scoped => new LocalCandidateProfileAdapter(scoped).summary());
       claimIds = profile.claims.filter((claim) => application
         && claim.allowedOutputs.includes(application.documentType)
         && (claim.status === 'user_confirmed' || (claim.status === 'verified' && claim.evidenceRefs.length > 0)))
@@ -2204,7 +2211,8 @@ export function createApp(
     }
     if (payload.workflowId === 'evidence-application-package') {
       try {
-        const profile = await new LocalCandidateProfileAdapter(config.assistant).summary();
+        const profile = await new LocalCandidateProfileAdapter(config.assistant).withCaseProfile(application,
+          scoped => new LocalCandidateProfileAdapter(scoped).summary());
         for (const claim of profile.claims) contextSources.push({
           id: `claim-${claim.id}`, kind: 'candidate_claim', origin: 'candidate_evidence', sourceReference: `candidate-claim:${claim.id}`,
           content: claim.statement, priority: 90, applicationCaseId: application?.id, companyId: scopedCompanyKey,
@@ -3350,13 +3358,14 @@ export function createApp(
     if (!identity || identity.mode !== application.identityMode) {
       throw Object.assign(new Error('Die serverseitig gebundene Identit\u00e4t ist nicht verf\u00fcgbar.'), { statusCode: 409 });
     }
-    const draft = await new LocalApplicationAssistantAdapter(config.assistant, applicationPipeline.workRoot).finalize({
+    const draft = await new LocalCandidateProfileAdapter(config.assistant).withCaseProfile(application,
+      scoped => new LocalApplicationAssistantAdapter(scoped, applicationPipeline.workRoot).finalize({
       job: application.job,
       identity,
       documentType: application.documentType,
       annotatedContent: payload.annotatedContent,
       iterationManifest: payload.iterationManifest
-    });
+    }));
     if (!draft.pipelineEvidence || draft.lifecycle !== 'final') {
       throw Object.assign(new Error('Die Pipeline hat keinen serverseitig pr\u00fcfbaren Nachweis erzeugt.'), { statusCode: 409 });
     }
@@ -3417,6 +3426,36 @@ export function createApp(
     await workspace.saveApplicationCase(application);
     await workspace.appendApplicationEvent({ id: randomUUID(), applicationCaseId: application.id, from: null, to: 'selected', occurredAt: now, source: 'user' });
     response.status(201).json(application);
+  }));
+
+  app.put('/api/application-cases/:caseId/topics', asyncRoute(async (request, response) => {
+    const id = z.string().uuid().parse(request.params.caseId);
+    const requirementId = z.string().max(120).regex(/^req-\d+-[a-z0-9-]+$/);
+    const { answers, expectedRevision } = z.object({
+      expectedRevision: z.number().int().nonnegative(),
+      answers: z.array(z.union([
+        z.object({ requirementId, mode: z.enum(['add', 'partial']), statement: z.string().trim().min(1).max(500) }).strict(),
+        z.object({ requirementId, mode: z.literal('link'), claimId: z.string().min(1).max(200) }).strict()
+      ])).max(100)
+    }).strict().parse(request.body);
+    const current = await workspace.getApplicationCase(id);
+    if (!current) { response.status(404).json({ error: 'Bewerbung nicht gefunden.' }); return; }
+    if (current.revision !== expectedRevision || current.approvedArtifactRevisionId
+      || ['approved', 'exported', 'dry_run', 'submitted', 'closed'].includes(current.state)) {
+      throw Object.assign(new Error('Die Bewerbung wurde geändert oder bereits freigegeben.'), { statusCode: 409 });
+    }
+    const updated = { ...current, topicAnswers: answers, updatedAt: new Date().toISOString(), revision: current.revision + 1 };
+    const config = await store.load();
+    if (answers.length) {
+      const analysis = await new LocalCandidateProfileAdapter(config.assistant).withCaseProfile(updated,
+        scoped => new LocalApplicationAssistantAdapter(scoped).previewTopics(current.job, current.documentType));
+      const rows = z.array(z.object({ requirement_id: z.string() })).parse(analysis.matchMatrix.matches);
+      if (answers.some(answer => !rows.some(row => row.requirement_id === answer.requirementId))) {
+        throw Object.assign(new Error('Das Thema gehört nicht mehr zu dieser Stelle.'), { statusCode: 409 });
+      }
+    }
+    await workspace.saveApplicationCase(updated, expectedRevision);
+    response.json(updated);
   }));
 
   app.delete('/api/application-cases/:caseId', asyncRoute(async (request, response) => {
@@ -3682,7 +3721,12 @@ export function createApp(
 
   app.get('/api/candidate-profile', asyncRoute(async (_request, response) => {
     const config = await store.load();
-    response.json(await new LocalCandidateProfileAdapter(config.assistant).summary());
+    const candidate = new LocalCandidateProfileAdapter(config.assistant);
+    const summary = await candidate.summary();
+    const evidence = summary.valid ? await candidate.evidence('cv').catch(() => undefined) : undefined;
+    response.setHeader('cache-control', 'no-store');
+    response.json({ ...summary, searchSuggestions: evidence?.valid
+      ? searchSuggestions(summary.profile, evidence.records, config.searchProfile) : undefined });
   }));
 
   app.patch('/api/candidate-profile/claims', asyncRoute(async (request, response) => {

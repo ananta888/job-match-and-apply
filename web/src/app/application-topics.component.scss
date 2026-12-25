@@ -28,3 +28,16 @@ input { accent-color: var(--color-primary); vertical-align: middle; }
   select { min-height: 44px; }
   .link { text-align: left; }
 }
+
+.answer { grid-column: 1 / -1; border-radius: 10px; padding: 14px; background: var(--color-surface-muted); }
+.answer > label { display: block; font-weight: 600; }
+.answer small { display: block; margin: 6px 0 0; }
+textarea, input[type=search] { display: block; width: 100%; padding: 10px; font: inherit; font-weight: 400; margin: 6px 0; background: white; border: 1px solid var(--color-border); border-radius: 8px; resize: vertical; }
+.evidence { max-height: 205px; overflow: auto; }
+.evidence label { display: flex; padding: 8px; gap: 8px; align-items: baseline; overflow-wrap: anywhere; }
+.evidence label:has(:checked) { background: white; border-radius: 8px; }
+
+.presets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
+.presets button { cursor: pointer; border: 1px solid var(--color-border); background: white; color: inherit; border-radius: 20px; font-size: 13px; font-weight: 600; padding: 7px 12px; }
+.presets button[aria-pressed=true] { border-color: var(--color-primary); color: var(--color-primary); background: var(--color-primary-soft, #f1efff); }
+.presets small { margin: 0 4px; font-size: 12px; }

@@ -76,6 +76,39 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
     });
   }
 
+  for (const width of [390, 1440]) {
+    test(`links profile evidence and adds personal statements only to this case at ${width}px`, async ({ page, agentApi }) => {
+      const current = agentApi.seedPipelineCase();
+      await page.setViewportSize({ width, height: 1000 });
+      const requests: unknown[] = [];
+      await page.route('**/api/application-cases/*/topics', async route => {
+        const payload = route.request().postDataJSON();
+        requests.push(payload.answers);
+        await route.fulfill({ json: { ...current, revision: payload.expectedRevision + 1, topicAnswers: payload.answers } });
+      });
+      await openPipelineWorkbench(page);
+      const topics = page.getByTestId('application-topics');
+      await topics.getByRole('combobox', { name: /SQL/ }).selectOption('add');
+      await topics.getByRole('button', { name: 'Allgemein' }).click();
+      await expect(topics.getByLabel('Welche eigene Erfahrung möchtest du ergänzen?')).toBeVisible();
+      await topics.getByRole('button', { name: 'Mein Profil' }).click();
+      await topics.getByRole('textbox').fill('Ich prüfe Daten mit SQL.');
+      await expect(topics.getByText('Eigene Angabe', { exact: true })).toBeVisible();
+      await topics.getByRole('combobox', { name: /Java oder/ }).selectOption('link');
+      await topics.getByRole('searchbox').fill('Angular');
+      await topics.getByRole('radio').first().check();
+      await expectAxeClean(page, '[data-testid="application-topics"]');
+      await page.getByTestId('application-agent-start').click();
+      await expect.poll(() => requests.length).toBe(1);
+      expect(requests[0]).toEqual([
+        { requirementId: 'req-3-sql', mode: 'add', statement: 'Ich prüfe Daten mit SQL.' },
+        { requirementId: 'req-2-java-oder-typescript', mode: 'link', claimId: 'fixture-claim' }
+      ]);
+      await expect.poll(() => agentApi.orchestrationCreateRequests.length).toBe(1);
+      expect(agentApi.orchestrationCreateRequests[0]?.prompt).not.toContain('Ich prüfe Daten mit SQL.');
+    });
+  }
+
   test('initializes local candidate and style templates with one action', async ({ page, agentApi }) => {
     agentApi.seedMissingProfileSetup();
     await openSection(page, 'Mein Profil');

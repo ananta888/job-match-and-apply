@@ -29,6 +29,23 @@ describe('matchJob', () => {
   });
 });
 
+describe('score explanation', () => {
+  it('applies custom weights but never waives a hard rule', () => {
+    const result = matchJob({ ...profile, scoring: { mustHave: 0, niceToHave: 50, region: 50, workModel: 0 } },
+      { ...job, skills: [], description: '', salaryMax: 35000 });
+    expect(result.searchPreferenceScore).toBe(100);
+    expect(result.accepted).toBe(false);
+    expect(result.explanation?.reasons.join(' ')).toMatch(/TypeScript.*35.000/);
+  });
+  it('normalizes active factors, explains title fallback and accounts for rounding and exclusions', () => {
+    const result = matchJob({ ...profile, mustHave: [], regions: [], workModels: [], exclude: ['Angular'] }, job);
+    expect(result.searchPreferenceScore).toBe(70);
+    expect(result.explanation?.factors.map(f => f.max)).toEqual([75, 25]);
+    expect(result.explanation?.factors[0]?.detail).toContain('Titel');
+    expect(result.explanation?.penalty).toBe(30);
+  });
+});
+
 describe('search term matching', () => {
   it('matches short acronyms only as whole words and case-sensitively', () => {
     expect(containsTerm('IT-Systemadministrator (m/w/d)', 'IT')).toBe(true);

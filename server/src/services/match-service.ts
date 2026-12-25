@@ -41,31 +41,52 @@ export function matchJob(profile: SearchProfile, job: JobPosting): SearchPrefere
   const missingMustHave = profile.mustHave.filter((term) => !contains(term));
   const matchedNiceToHave = profile.niceToHave.filter(contains);
   const exclusions = profile.exclude.filter(contains);
-  const mustScore = profile.mustHave.length === 0 ? queryRelevance * 60 : (matchedMustHave.length / profile.mustHave.length) * 60;
-  const niceScore = profile.niceToHave.length === 0 ? queryRelevance * 20 : (matchedNiceToHave.length / profile.niceToHave.length) * 20;
-  // In the region: the place name occurs in the location, the portal found it within the
-  // radius around that region (e.g. Unterschleißheim for München), or "Remote" is a region
-  // and the job is remote.
   const lower = (value: string) => value.trim().toLocaleLowerCase('de-DE');
-  const regionScore = profile.regions.some((region) => lower(job.location).includes(lower(region))
-    || (job.searchRegion !== undefined && lower(job.searchRegion) === lower(region))
-    || (lower(region) === 'remote' && job.workModel === 'remote')) ? 10 : 0;
-  const workModelScore = profile.workModels.includes(job.workModel) ? 10 : 0;
-  const salaryAccepted = !profile.minSalary || !job.salaryMax || job.salaryMax >= profile.minSalary;
-  const accepted = missingMustHave.length === 0 && exclusions.length === 0 && salaryAccepted && queryMatched;
-  const exclusionScore = -exclusions.length * 30;
+  const region = profile.regions.find(place => lower(job.location).includes(lower(place))
+    || (job.searchRegion && lower(job.searchRegion) === lower(place))
+    || (lower(place) === 'remote' && job.workModel === 'remote'));
+  const workModel = { remote: 'Remote', hybrid: 'Hybrid', onsite: 'Vor Ort', unknown: 'Unbekannt' };
+  const weights = profile.scoring ?? { mustHave: 60, niceToHave: 20, region: 10, workModel: 10 };
+  const queryDetail = queryRelevance === 1 ? 'im Titel' : queryMatched ? 'nur im Text oder in Kenntnissen (½)' : 'nicht gefunden';
+  const termFactor = (label: string, terms: string[], matches: string[]) => terms.length
+    ? { label, ratio: matches.length / terms.length, detail: matches.length + ' von ' + terms.length + ' · ' + terms.join(', ') }
+    : { label: 'Suchbegriff statt ' + label, ratio: queryRelevance, detail: profile.query + ' · ' + queryDetail };
+  const active = [
+    { key: 'mustHave', ...termFactor('Muss', profile.mustHave, matchedMustHave) },
+    { key: 'niceToHave', ...termFactor('Wunsch', profile.niceToHave, matchedNiceToHave) },
+    { key: 'region', label: 'Ort', ratio: region ? 1 : 0,
+      detail: region && job.searchRegion === region ? 'Umkreis ' + region + ' · ' + profile.radiusKm + ' km'
+        : (job.location || 'Unbekannt') + ' · gesucht ' + profile.regions.join(', ') },
+    { key: 'workModel', label: 'Arbeitsmodell', ratio: profile.workModels.includes(job.workModel) ? 1 : 0,
+      detail: workModel[job.workModel] + ' · gesucht ' + profile.workModels.map(model => workModel[model]).join(', ') }
+  ] as const;
+  const factors = active.filter(f => weights[f.key] > 0 && (f.key !== 'region' || profile.regions.length)
+    && (f.key !== 'workModel' || profile.workModels.length));
+  const total = factors.reduce((sum, f) => sum + weights[f.key], 0);
+  const penalty = exclusions.length * 30;
+  const scoreBreakdown = { mustHave: 0, niceToHave: 0, region: 0, workModel: 0, exclusions: -penalty };
+  let cumulative = 0, allocated = 0, score = 0;
+  const rows = factors.map(({ key, label, detail, ratio }) => {
+    cumulative += weights[key];
+    const max = Math.round(100 * cumulative / total) - allocated;
+    allocated += max;
+    const points = Math.round(max * ratio);
+    scoreBreakdown[key] = points;
+    score += points;
+    return { label, detail, max, points };
+  });
+  const reasons: string[] = [];
+  if (!queryMatched) reasons.push('Kein Suchbegriff gefunden.');
+  if (missingMustHave.length) reasons.push('Muss fehlt: ' + missingMustHave.join(', '));
+  if (exclusions.length) reasons.push('Ausschluss: ' + exclusions.join(', '));
+  const salary = profile.minSalary ? (job.salaryMax
+    ? 'Obergrenze ' + job.salaryMax.toLocaleString('de-DE') + ' € · gewünscht ab ' + profile.minSalary.toLocaleString('de-DE') + ' €'
+    : 'Keine Gehaltsobergrenze angegeben. Die Stelle bleibt im Rennen.') : undefined;
+  const tooLow = !!profile.minSalary && !!job.salaryMax && job.salaryMax < profile.minSalary;
+  if (tooLow) reasons.push('Gehalt zu niedrig. ' + salary);
   return {
-    job,
-    searchPreferenceScore: Math.max(0, Math.round(mustScore + niceScore + regionScore + workModelScore + exclusionScore)),
-    accepted,
-    queryMatched,
-    matchedMustHave,
-    missingMustHave,
-    matchedNiceToHave,
-    exclusions,
-    scoreBreakdown: {
-      mustHave: Math.round(mustScore), niceToHave: Math.round(niceScore), region: regionScore,
-      workModel: workModelScore, exclusions: exclusionScore
-    }
+    job, searchPreferenceScore: Math.max(0, score - penalty), accepted: !reasons.length, queryMatched,
+    matchedMustHave, missingMustHave, matchedNiceToHave, exclusions, scoreBreakdown,
+    explanation: { factors: rows, penalty, reasons, salary: tooLow ? undefined : salary }
   };
 }

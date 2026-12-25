@@ -221,7 +221,7 @@ export class McpJobSourceAdapter implements JobSourcePort {
     const searchableIds = profile.sourceIds.filter((id) => id !== 'linkedin-profile');
     if (!searchableIds.length) return { jobs: [], failures: [] };
     const places = searchPlaces(profile.regions);
-    const radiusKm = Number.isSafeInteger(profile.radiusKm) && profile.radiusKm > 0 ? profile.radiusKm : undefined;
+    const radiusKm = Number.isSafeInteger(profile.radiusKm) && profile.radiusKm >= 0 ? Math.min(200, profile.radiusKm) : undefined;
 
     // Browser-login portals (e.g. StepStone) deadlock the shared mehrportal_suche
     // call when batched with others, hanging the whole search until the MCP
@@ -267,7 +267,7 @@ export class McpJobSourceAdapter implements JobSourcePort {
     const timeoutMs = portalIds.length === 1 ? browserPortalTimeoutMs() : 45_000;
     try {
       const result = await this.call('mehrportal_suche', {
-        portal_ids: portalIds, query, ort, ...(ort && radiusKm ? { umkreis_km: radiusKm } : {}),
+        portal_ids: portalIds, query, ort, ...(ort && radiusKm !== undefined ? { umkreis_km: radiusKm } : {}),
       }, timeoutMs) as Record<string, unknown>;
       const jobs = Array.isArray(result.angebote) ? result.angebote as Record<string, unknown>[] : [];
       const errors = Array.isArray(result.errors) ? result.errors as Record<string, unknown>[] : [];

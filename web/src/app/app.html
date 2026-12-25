@@ -67,7 +67,7 @@
         <button class="icon-button" type="button" aria-label="Quellen aktualisieren" (click)="refreshSources()">↻</button>
         }
         @if (technicalView || section === 'search' || section === 'identity') {
-        <button class="primary compact" type="button" (click)="saveConfig()" [disabled]="busy || !config">Speichern</button>
+        <button class="primary compact" type="button" (click)="section === 'search' ? pinSearch() : saveConfig()" [disabled]="busy || !config">{{ section === 'search' ? 'Als Standard speichern' : 'Speichern' }}</button>
         }
       </div>
     </header>
@@ -157,16 +157,27 @@
         </section>
       }
 
+      <ng-template #scoreDetails let-details let-score="score">
+      @if (details; as explanation) {
+        <details class="score-detail" (click)="$event.stopPropagation()">
+          <summary>Warum {{ score }} von 100 Punkten?</summary>
+          <p>Passung zu deinen Suchwünschen zum Zeitpunkt der Suche · kein ATS-Score</p>
+          @for (factor of explanation.factors; track factor.label) {
+            <div><strong>{{ factor.label }}</strong><b>{{ factor.points }} / {{ factor.max }}</b></div>
+            <small>{{ factor.detail }}</small>
+          }
+          @if (explanation.penalty) { <div>Ausschlüsse (je −30)<b>−{{ explanation.penalty }}</b></div> }
+          @if (explanation.salary) { <p>{{ explanation.salary }}</p> }
+          @for (reason of explanation.reasons; track reason) { <p>{{ reason }}</p> }
+        </details>
+      }
+      </ng-template>
       @if (section === 'search') {
         <section class="page-grid search-layout">
           <article class="panel filters">
             <div class="panel-head"><div><span class="kicker">FILTER</span><h3>Wonach suchst du?</h3></div></div>
-            <label>Suchbegriff<input [(ngModel)]="config.searchProfile.query" placeholder="z. B. Angular Developer"></label>
-            <label>Regionen <span>kommagetrennt</span><input [ngModel]="list('regions')" (ngModelChange)="updateList('regions', $event)"></label>
-            <div class="field-pair"><label>Umkreis<input type="number" [(ngModel)]="config.searchProfile.radiusKm"><small>km</small></label><label>Mindestgehalt<input type="number" [(ngModel)]="config.searchProfile.minSalary"><small>€</small></label></div>
-            <label>Muss enthalten<input [ngModel]="list('mustHave')" (ngModelChange)="updateList('mustHave', $event)"></label>
-            <label>Wünschenswert<input [ngModel]="list('niceToHave')" (ngModelChange)="updateList('niceToHave', $event)"></label>
-            <label>Ausschließen<input class="danger-input" [ngModel]="list('exclude')" (ngModelChange)="updateList('exclude', $event)"></label>
+            <app-search-profile [profile]="config.searchProfile" [saved]="savedSearch"
+              [hints]="candidateProfile?.searchSuggestions" (choose)="config.searchProfile = $event" />
             <div class="panel-head"><strong>Quellen</strong><button class="text-button" type="button" (click)="select('sources')">MCP einrichten</button></div>
             <div class="check-grid">
               @for (source of sources; track source.id) { <label class="check"><input type="checkbox" [checked]="sourceSelected(source.id)" [disabled]="sourceCapability(source.id)?.compatible === false || (source.id === 'stepstone' && stepStoneMissing() && !sourceSelected(source.id))" (change)="toggleSource(source.id, $any($event.target).checked)"><span>{{ source.name }}</span></label> }
@@ -195,6 +206,7 @@
                 <div class="job-main"><div class="job-title"><span class="source-logo">{{ match.job.sourceId.slice(0, 2) }}</span><div>@if (jobUrl(match.job); as url) { <h3><a class="job-link" [href]="url" target="_blank" rel="noopener noreferrer" (click)="$event.stopPropagation()" title="Originalanzeige in neuem Tab öffnen">{{ match.job.title }} <span aria-hidden="true">↗</span></a></h3> } @else { <h3>{{ match.job.title }}</h3> }<p>{{ match.job.company }} · {{ match.job.location }}</p></div></div>
                   @if (isJobPreviewOpen(match.job.id)) { <div class="job-preview" (click)="$event.stopPropagation()"><div class="job-facts"><span>{{ jobSourceLabel(match.job.sourceId) }}</span><span>{{ jobWorkModelLabel(match.job.workModel) }}</span><span>{{ jobEmploymentLabel(match.job.employmentType) }}</span>@if (jobSalaryLabel(match.job); as salary) { <span>{{ salary }}</span> }</div><p class="job-preview-text">{{ jobPreviewText(match.job) || 'Für diese Stelle liefert das Portal in der Trefferliste keinen Anzeigentext.' }}</p>@if (jobPreviewIsShort(match.job)) { <p class="job-preview-hint">Das Portal liefert hier nur eine Kurzfassung – der vollständige Text steht in der Originalanzeige.</p> }@if (match.job.skills.length) { <div class="chips">@for (skill of match.job.skills; track skill) { <span class="chip">{{ skill }}</span> }</div> }@if (jobUrl(match.job); as url) { <a class="secondary compact" [href]="url" target="_blank" rel="noopener noreferrer">Originalanzeige öffnen ↗</a> }<button class="text-button" type="button" (click)="toggleJobPreview(match.job.id)">Vorschau schließen</button></div> } @else { <p class="description clamp">{{ jobPreviewText(match.job) }}</p><span class="preview-toggle">Vorschau anzeigen ▾</span> }
                   <div class="chips">@for (skill of match.matchedMustHave; track skill) { <span class="chip match">✓ {{ skill }}</span> } @for (skill of match.matchedNiceToHave; track skill) { <span class="chip">{{ skill }}</span> } @for (gap of match.missingMustHave; track gap) { <span class="chip gap">Fehlt: {{ gap }}</span> }</div>
+                  <ng-container *ngTemplateOutlet="scoreDetails; context: { $implicit: match.explanation, score: match.searchPreferenceScore }" />
                 </div>
                 <div class="job-actions"><label class="check"><input type="checkbox" [checked]="comparisonJobIds.includes(match.job.id)" (click)="$event.stopPropagation()" (change)="toggleComparison(match.job.id, $any($event.target).checked)"><span>Vergleich</span></label><span class="status" [class.ok]="match.accepted">{{ match.accepted ? 'Passend' : 'Prüfen' }}</span><button class="secondary compact" type="button" (click)="$event.stopPropagation(); setJobDecision(match.job.id, jobDecision(match.job.id) === 'saved' ? 'neutral' : 'saved')">{{ jobDecision(match.job.id) === 'saved' ? 'Nicht mehr merken' : 'Merken' }}</button><button class="secondary compact" type="button" (click)="$event.stopPropagation(); setJobDecision(match.job.id, 'hidden')">Ausblenden</button><button class="secondary compact" type="button" (click)="$event.stopPropagation(); prepareApplication(match)">Bewerbung →</button></div>
               </article>
@@ -258,6 +270,7 @@
                       @if (entry.job.publishedAt) { <span>veröff. {{ entry.job.publishedAt | date:'dd.MM.yy' }}</span> }
                     </div>
                     @if (entry.match; as match) {
+                      <ng-container *ngTemplateOutlet="scoreDetails; context: { $implicit: match.explanation, score: match.score }" />
                       <div class="chips job-match-chips">@for (skill of match.matchedMustHave; track skill) { <span class="chip match">✓ {{ skill }}</span> } @for (gap of match.missingMustHave; track gap) { <span class="chip gap">fehlt: {{ gap }}</span> } @for (skill of match.matchedNiceToHave; track skill) { <span class="chip">{{ skill }}</span> }</div>
                     } @else {
                       <div class="chips">@for (skill of entry.job.skills.slice(0, 4); track skill) { <span class="chip">{{ skill }}</span> }</div>
@@ -1059,7 +1072,7 @@
             </article></section>
             @if (!caseShowsTopics(match)) {
               @defer (on immediate) {
-                <app-application-topics [job]="match.job" [documentType]="documentType"
+                <app-application-topics [claims]="candidateProfile?.claims ?? []" [job]="match.job" [documentType]="documentType"
                   [plan]="topicPlan(match.job, documentType)" (openProfile)="select('identity')" />
               }
             }
@@ -1091,8 +1104,8 @@
                 </div>
                 @if (application.identityMode === 'incognito') { <div class="warning-box" role="status"><strong>Finalisierung gesperrt</strong><p>Inkognito-Identitäten sind ausschließlich für Vorschau und UI-Tests erlaubt. Freigabe und Export bleiben serverseitig blockiert.</p></div> }
                 @defer (on immediate) {
-                  <app-application-topics [job]="application.job" [documentType]="application.documentType"
-                    [plan]="topicPlan(application.job, application.documentType, application.identityId)" (openProfile)="select('identity')" />
+                  <app-application-topics [claims]="candidateProfile?.claims ?? []" [job]="application.job" [documentType]="application.documentType"
+                    [plan]="caseTopicPlan(application)" (openProfile)="select('identity')" />
                 }
                 <section class="cv-agent-progress" data-testid="application-agent-chain" aria-labelledby="application-agent-heading">
                   <div class="panel-head"><div><span class="kicker">FÜNF AGENTEN · {{ application.documentType === 'cv' ? 'LEBENSLAUF' : (application.documentType === 'cover_letter' ? 'ANSCHREIBEN' : 'E-MAIL') }}</span><h4 id="application-agent-heading">Agentenlauf für diesen Fall</h4><p>Evidence, Author, ATS, Recruiter/Style und Finalizer laufen automatisch durch. Anschreiben und E-Mail bauen logisch auf dem gebundenen Lebenslauf auf.</p></div><span class="status" [class.ok]="!!application.sourceCv">{{ application.sourceCv ? 'CV-gebunden' : 'ohne CV-Bindung' }}</span></div>

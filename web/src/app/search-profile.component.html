@@ -1,0 +1,69 @@
+<div class="pills presets">
+  <button type="button" [disabled]="!hints" (click)="template('cv')" title="Aus Lebenslauf">Mein Profil</button>
+  <button type="button" [disabled]="!saved" (click)="template('saved')">{{ saved?.pinned ? 'Standard' : 'Gespeichert' }}</button>
+  <button type="button" (click)="template('blank')">Allgemein</button>
+</div>
+<small>{{ saved?.pinned ? 'Dein Standard bleibt bei weiteren Suchen erhalten.' : 'Ohne festen Standard merken wir die letzte Suche.' }}</small>
+<label>Beruf oder Bereich<input maxlength="120" [(ngModel)]="profile.query" placeholder="Bis zu 5 Begriffe, mit Komma trennen"></label>
+@if (personal && hints) {
+  <div class="pills">
+    <small>Aus dem Lebenslauf</small>
+    @for (role of hints.roles.slice(0, 6); track role) {
+      <button type="button" [attr.aria-pressed]="split(profile.query).includes(role)"
+        (click)="profile.query = toggle(split(profile.query), role).join(', ')">{{ role }}</button>
+    }
+  </div>
+}
+<label>Orte <span>bis zu fünf, mit Komma trennen</span>
+  <input [ngModel]="profile.regions.join(', ')" (ngModelChange)="profile.regions = split($event)" placeholder="Alle Orte">
+</label>
+<div class="pills">
+  @for (place of places; track place) {
+    <button type="button" [attr.aria-pressed]="profile.regions.includes(place)"
+      (click)="profile.regions = toggle(profile.regions, place)">{{ place }} {{ profile.regions.includes(place) ? '×' : '+' }}</button>
+  }
+</div>
+<div class="radius">
+  <label>Umkreis (km)<input type="number" min="0" max="200" [(ngModel)]="profile.radiusKm"></label>
+  <div class="pills">
+    @for (km of [10, 25, 50, 100]; track km) {
+      <button type="button" [attr.aria-pressed]="profile.radiusKm === km" (click)="profile.radiusKm = km">{{ km }}</button>
+    }
+  </div>
+</div>
+<small>Der Umkreis gilt bei der Arbeitsagentur. Browserportale wie StepStone nutzen nur den ersten Ort.</small>
+<div class="pills models">
+  @for (model of models; track model.key) {
+    <button type="button" [attr.aria-pressed]="profile.workModels.includes(model.key)"
+      (click)="profile.workModels = toggle(profile.workModels, model.key)">{{ model.label }}</button>
+  }
+</div>
+<details>
+  <summary>Kenntnisse &amp; Gehalt</summary>
+  <small>Begriffe mit Komma trennen. @if (personal && hints) { Vorschläge aus dem Lebenslauf sind freiwillige Wünsche. }</small>
+  @for (field of fields; track field.key) {
+    <label>{{ field.label }}<input [ngModel]="profile[field.key].join(', ')" (ngModelChange)="profile[field.key] = split($event)"></label>
+    @if (field.key === 'niceToHave' && personal && hints) {
+      <div class="pills skills">
+        @for (skill of hints.skills; track skill) {
+          <button type="button" [attr.aria-pressed]="profile.niceToHave.includes(skill)"
+            (click)="profile.niceToHave = toggle(profile.niceToHave, skill)">{{ skill }}</button>
+        }
+      </div>
+    }
+  }
+  <label>Mindestgehalt (€ pro Jahr)<input type="number" min="1" [ngModel]="profile.minSalary" (ngModelChange)="updateSalary($event)"></label>
+</details>
+<details>
+  <summary>Suchscore anpassen</summary>
+  <small>Wir verteilen 100 Punkte nach diesen Gewichten. Ohne Orts- oder Modellwunsch entfällt sein Anteil. Für leere Muss- und Wunschlisten zählt der Suchbegriff im Titel voll, im Text zur Hälfte.</small>
+  <div class="weights">
+    @for (factor of weights; track factor.key) {
+      <label>{{ factor.label }}<input type="number" min="0" max="100" [ngModel]="(profile.scoring ?? defaults)[factor.key]"
+        (ngModelChange)="setWeight(factor.key, $event)"></label>
+    }
+  </div>
+  <button type="button" class="reset" (click)="profile.scoring = undefined">Gewichte zurücksetzen</button>
+  <small>Je Ausschluss −30 Punkte, mindestens 0 insgesamt. Fehlende Muss-Begriffe, Ausschlüsse, kein Suchtreffer oder ein zu niedriges Höchstgehalt führen unabhängig davon zu „Prüfen“.</small>
+</details>
+@if (issue(profile); as message) { <p role="status">{{ message }}</p> }

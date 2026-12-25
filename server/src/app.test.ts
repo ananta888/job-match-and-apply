@@ -1,6 +1,8 @@
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from './app.js';
+import { LocalCandidateProfileAdapter } from './adapters/local-candidate-profile.js';
+import { LocalApplicationAssistantAdapter } from './adapters/local-application-assistant.js';
 import { MemoryConfigStore } from './services/config-store.js';
 import { MemoryAuditLogger } from './services/audit-logger.js';
 import { MemoryWorkspaceStore } from './services/workspace-store.js';
@@ -285,6 +287,43 @@ describe('API', () => {
     expect(audit.events[0]).toMatchObject({ correlationId: 'contract-test-123', status: 200 });
     expect(JSON.stringify(audit.events)).not.toContain('password');
   });
+
+  it('keeps new statements inside one case and validates links against the live profile', async () => {
+    const config = structuredClone(defaultConfig);
+    config.assistant.candidateProfilePath = config.assistant.skillPath + '/tests/fixtures/valid-candidate.yaml';
+    const workspace = new MemoryWorkspaceStore();
+    const app = createApp(new MemoryConfigStore(config), new MemoryAuditLogger(), workspace);
+    const original = (await request(app).get('/api/candidate-profile').expect(200)).body;
+    expect(original.searchSuggestions.profile.query).toBe('Senior Software Engineer');
+    const match = (await request(app).post('/api/jobs/search').send({}).expect(200)).body.matches[0];
+    match.job.skills = ['Schalungsbau'];
+    match.job.description = 'Kenntnisse in Schalungsbau erforderlich.';
+    const { body: analysis } = await request(app).post('/api/applications/analyze').send({ match, preview: true }).expect(200);
+    const requirementId = analysis.matchMatrix.matches[0].requirement_id;
+    const { body: created } = await request(app).post('/api/application-cases').send({
+      match, identityId: 'incognito-default', documentType: 'cover_letter'
+    }).expect(201);
+    const path = '/api/application-cases/' + created.id + '/topics';
+    const answers = [{ requirementId, mode: 'partial', statement: 'Ich habe beim Schalungsbau mitgearbeitet.' }];
+    const written = await request(app).put(path).send({ expectedRevision: created.revision, answers }).expect(200);
+    expect(written.body.topicAnswers).toEqual(answers);
+    const saved = await workspace.getApplicationCase(created.id);
+    await new LocalCandidateProfileAdapter(config.assistant).withCaseProfile(saved, async scoped => {
+      const evidence = await new LocalCandidateProfileAdapter(scoped).evidence('cover_letter');
+      const claim = evidence.claims.find(item => item.statement === answers[0]?.statement);
+      expect(claim?.status).toBe('user_confirmed');
+      const matrix = await new LocalApplicationAssistantAdapter(scoped).previewTopics(match.job, 'cover_letter');
+      expect(matrix.matchMatrix.matches).toContainEqual(expect.objectContaining({
+        requirement_id: requirementId, classification: 'partial_match', evidence_claim_ids: expect.arrayContaining([claim?.id])
+      }));
+    });
+    await request(app).put(path).send({ expectedRevision: created.revision, answers: [] }).expect(409);
+    const expectedRevision = written.body.revision;
+    await request(app).put(path).send({ expectedRevision, answers: [{ mode: 'link', requirementId, claimId: 'unknown' }] }).expect(409);
+    await request(app).put(path).send({ expectedRevision, answers: [{ ...answers[0], requirementId: 'req-0-invalid' }] }).expect(409);
+    expect((await request(app).get('/api/candidate-profile').expect(200)).body).toEqual(original);
+    await request(app).put(path).send({ expectedRevision, answers: [] }).expect(200);
+  }, 20000);
 
   it('persists application cases and blocks incognito approval', async () => {
     const workspace = new MemoryWorkspaceStore();

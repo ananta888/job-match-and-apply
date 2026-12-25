@@ -317,6 +317,10 @@ export class ApiService {
   validateMatch(matrix: object, documentType: 'cv' | 'cover_letter' | 'email'): Observable<{ valid: boolean; errors: string[] }> {
     return this.http.post<{ valid: boolean; errors: string[] }>('/api/applications/validate-match', { matrix, documentType });
   }
+  saveCaseTopics(application: ApplicationCase, answers: ApplicationCase['topicAnswers']): Observable<ApplicationCase> {
+    return this.http.put<ApplicationCase>('/api/application-cases/' + encodeURIComponent(application.id) + '/topics',
+      { answers, expectedRevision: application.revision });
+  }
   applicationCases(): Observable<ApplicationCase[]> { return this.http.get<ApplicationCase[]>('/api/application-cases'); }
   deleteApplicationCase(id: string): Observable<{ removed: number; id: string; cascade: { events: number; trackingEvents: number; artifacts: number } }> {
     return this.http.delete<{ removed: number; id: string; cascade: { events: number; trackingEvents: number; artifacts: number } }>(

@@ -70,6 +70,44 @@ bei Bedarf anhaken. Für die öffentliche Suche ist kein Login nötig.
 
 [Schritt für Schritt für Windows, WSL, macOS und Linux, mit Fehlerhilfe](docs/setup-job-search-mcp.md)
 
+## Vom Lebenslauf zur Suche
+
+Öffne **Jobsuche**. **Mein Profil** übernimmt aus dem gültigen Kandidatenprofil zuerst
+einen Wunschberuf, sonst eine aktuelle Tätigkeit, eine Ausbildung oder eine Kenntnis.
+Weitere Berufsbezeichnungen, frühere Arbeitsorte und Kenntnisse lassen sich einzeln auswählen.
+Bis zu sechs Kenntnisse starten als Wünsche. Das sind Suchpräferenzen. Änderungen daran
+ergänzen keine Bewerbungsbelege. **Allgemein** öffnet eine freie Suche ohne Vorgaben.
+Ein bereits angepasstes Suchprofil bleibt erhalten. Bei unveränderten Werkseinstellungen
+lädt die Oberfläche den Lebenslaufvorschlag automatisch, sobald er verfügbar ist.
+
+Trenne bis zu fünf Suchbegriffe und bis zu fünf Orte jeweils durch Kommas.
+Die Arbeitsagentur berücksichtigt 0 bis 200 km um jeden Ort. Browserportale wie StepStone
+verwenden den ersten Ort. Ohne Ortswahl suchen die Portale ohne Ortsvorgabe.
+**Als Standard speichern** setzt das Profil auch für die lokale MCP-Brücke. Weitere Suchen
+ändern den festen Standard erst beim erneuten Speichern. Ohne festen Standard merkt sich die
+App die letzte ausgeführte Suche.
+
+Unter **Suchscore anpassen** verteilst du das Gewicht auf Muss-Begriffe (60), Wünsche (20),
+Ort (10) und Arbeitsmodell (10). Die aktiven Gewichte werden auf 100 Punkte umgerechnet.
+Bei Begriffen zählt der gefundene Anteil. Für eine leere Liste zählt stattdessen ein
+Suchbegriff im Titel voll oder nur im Text und den Kenntnissen zur Hälfte. Ort und Arbeitsmodell
+zählen nur bei einer Auswahl. Jeder Ausschluss kostet 30 Punkte, der Mindestwert ist null.
+Ein fehlender Suchbegriff, ein fehlendes Muss, ein Ausschluss oder eine zu niedrige bekannte
+Gehaltsobergrenze führt unabhängig von den Punkten zu „Prüfen“. Unter **Warum … Punkte?**
+siehst du die Rechnung des jeweiligen Suchlaufs. Der Wert bewertet Suchwünsche und
+ist kein ATS-Score.
+
+## Eigene Angaben zur Bewerbung
+
+In der Bewerbungswerkstatt kannst du jedes Thema auf Standard lassen. Für eine abweichende
+Bezeichnung wählst du **Steht anders im Lebenslauf** und suchst eine für das Dokument
+freigegebene Aussage. Für zusätzliche Erfahrung wählst du **Das kann ich** oder
+**Das kann ich teilweise** und beschreibst kurz deine tatsächliche Arbeit. Ohne Eingabe
+gilt der Standard. Beim Start speichert die App die Angaben im lokalen Bewerbungsfall.
+Sie gelten nur für dieses Dokument und fließen als eigene Angaben oder verknüpfte Belege in
+den Abgleich und die Prüfung ein. Die App ändert den Stammlebenslauf dabei nicht.
+Zum Entfernen die Auswahl zurücksetzen und den Lauf erneut starten.
+
 ## KI einrichten
 
 Oben **KI einrichten** öffnen, **DeepSeek direkt**, **OpenRouter** oder **Eigene

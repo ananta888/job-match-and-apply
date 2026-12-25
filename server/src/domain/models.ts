@@ -1,7 +1,16 @@
 export type WorkModel = 'remote' | 'hybrid' | 'onsite' | 'unknown';
 export type EmploymentType = 'full_time' | 'part_time' | 'contract' | 'freelance' | 'internship' | 'unknown';
 
+export interface ScoreExplanation {
+  factors: Array<{ label: string; detail: string; points: number; max: number }>;
+  penalty: number;
+  reasons: string[];
+  salary?: string;
+}
+
 export interface SearchProfile {
+  pinned?: boolean;
+  scoring?: { mustHave: number; niceToHave: number; region: number; workModel: number };
   name: string;
   query: string;
   regions: string[];
@@ -92,6 +101,7 @@ export interface SearchPreferenceMatch {
   exclusions: string[];
   /** false: none of the search terms occurs in title, text or skills (portal matched loosely). */
   queryMatched?: boolean;
+  explanation?: ScoreExplanation;
   scoreBreakdown: {
     mustHave: number;
     niceToHave: number;
@@ -116,6 +126,7 @@ export type JobInventoryCategory = 'inbox' | 'apply' | 'watchlist' | 'archive';
 
 /** Latest search-match summary for an inventory entry, refreshed on every run that surfaces the job. */
 export interface JobInventoryMatch {
+  explanation?: ScoreExplanation;
   score: number;
   accepted: boolean;
   matchedMustHave: string[];
@@ -176,7 +187,12 @@ export interface ApplicationCaseSourceCv {
   profileSha256: string;
 }
 
+export type TopicAnswer =
+  | { requirementId: string; mode: 'add' | 'partial'; statement: string }
+  | { requirementId: string; mode: 'link'; claimId: string };
+
 export interface ApplicationCase {
+  topicAnswers?: TopicAnswer[];
   id: string;
   job: JobPosting;
   identityId: string;

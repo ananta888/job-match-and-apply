@@ -27,7 +27,7 @@ export interface WorkspaceStore {
   saveSearchRun(run: SearchRun): Promise<void>;
   listSearchRuns(): Promise<SearchRun[]>;
   getSearchRun(id: string): Promise<SearchRun | undefined>;
-  saveApplicationCase(application: ApplicationCase): Promise<void>;
+  saveApplicationCase(application: ApplicationCase, expectedRevision?: number): Promise<void>;
   listApplicationCases(): Promise<ApplicationCase[]>;
   getApplicationCase(id: string): Promise<ApplicationCase | undefined>;
   appendApplicationEvent(event: ApplicationStatusEvent): Promise<void>;
@@ -79,8 +79,10 @@ export class JsonWorkspaceStore implements WorkspaceStore {
   async getSearchRun(id: string): Promise<SearchRun | undefined> {
     return structuredClone((await this.load()).searchRuns.find((run) => run.id === id));
   }
-  async saveApplicationCase(application: ApplicationCase): Promise<void> {
+  async saveApplicationCase(application: ApplicationCase, expectedRevision?: number): Promise<void> {
     await this.mutate((data) => {
+      if (expectedRevision !== undefined && data.applicationCases.find(item => item.id === application.id)?.revision !== expectedRevision)
+        throw Object.assign(new Error('Bewerbung wurde zwischenzeitlich geändert.'), { statusCode: 409 });
       data.applicationCases = [structuredClone(application), ...data.applicationCases.filter((item) => item.id !== application.id)].slice(0, 500);
     });
   }
@@ -262,8 +264,10 @@ export class MemoryWorkspaceStore implements WorkspaceStore {
   async saveSearchRun(run: SearchRun): Promise<void> { this.runs.unshift(structuredClone(run)); }
   async listSearchRuns(): Promise<SearchRun[]> { return structuredClone(this.runs); }
   async getSearchRun(id: string): Promise<SearchRun | undefined> { return structuredClone(this.runs.find((run) => run.id === id)); }
-  async saveApplicationCase(application: ApplicationCase): Promise<void> {
+  async saveApplicationCase(application: ApplicationCase, expectedRevision?: number): Promise<void> {
     const index = this.cases.findIndex((item) => item.id === application.id);
+    if (expectedRevision !== undefined && this.cases[index]?.revision !== expectedRevision)
+      throw Object.assign(new Error('Bewerbung wurde zwischenzeitlich geändert.'), { statusCode: 409 });
     if (index >= 0) this.cases.splice(index, 1);
     this.cases.unshift(structuredClone(application));
   }

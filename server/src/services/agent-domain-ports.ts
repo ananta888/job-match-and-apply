@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { ApplicationCaseState, AppConfig, FollowUpReminder, IdentityProfile, JobSourceCapabilities, SearchProfile } from '../domain/models.js';
+import { LocalCandidateProfileAdapter } from '../adapters/local-candidate-profile.js';
 import { LocalApplicationAssistantAdapter } from '../adapters/local-application-assistant.js';
 import { assertTrustedHostMcpLaunch, McpJobSourceAdapter } from '../adapters/mcp-job-source.js';
 import { canonicalJson } from '../agents/security-approval.js';
@@ -133,7 +134,7 @@ function searchArguments(value: unknown): { profileId: 'active'; page: number; p
 
 function profileFingerprint(profile: SearchProfile): string {
   return createHash('sha256').update(JSON.stringify({
-    query: profile.query, regions: profile.regions, radiusKm: profile.radiusKm,
+    query: profile.query, regions: profile.regions, radiusKm: profile.radiusKm, scoring: profile.scoring,
     workModels: profile.workModels, employmentTypes: profile.employmentTypes,
     mustHave: profile.mustHave, niceToHave: profile.niceToHave, exclude: profile.exclude,
     minSalary: profile.minSalary ?? null, sourceIds: profile.sourceIds,
@@ -379,7 +380,8 @@ export class LocalAgentApplicationPipelineProxy implements ApplicationPipelinePr
     const application = await this.requiredCase(input.applicationCaseId);
     const settings = (await this.config.load()).assistant;
     return {
-      payload: await new LocalApplicationAssistantAdapter(settings, this.workRoot).analyze(application.job, input.documentType),
+      payload: await new LocalCandidateProfileAdapter(settings).withCaseProfile(application, scoped =>
+        new LocalApplicationAssistantAdapter(scoped, this.workRoot).analyze(application.job, input.documentType)),
       sourceReferences: [sourceId('application', `${application.id}:${application.revision}`), sourceId('job', application.job.id)]
     };
   }
@@ -393,8 +395,11 @@ export class LocalAgentApplicationPipelineProxy implements ApplicationPipelinePr
       || !capabilities.compatible || capabilities.networkRequired) {
       throw new Error('mcp_application_pipeline_contract_incompatible');
     }
-    const analysis = await assistant.analyze(application.job, input.documentType);
-    const validation = await assistant.validateMatchMatrix(analysis.matchMatrix, input.documentType);
+    const { analysis, validation } = await new LocalCandidateProfileAdapter(settings).withCaseProfile(application, async scoped => {
+      const pipeline = new LocalApplicationAssistantAdapter(scoped, this.workRoot);
+      const analysis = await pipeline.analyze(application.job, input.documentType);
+      return { analysis, validation: await pipeline.validateMatchMatrix(analysis.matchMatrix, input.documentType) };
+    });
     const current = await this.requiredCase(input.applicationCaseId);
     const jobSnapshotSha256 = createHash('sha256').update(canonicalJson(application.job), 'utf8').digest('hex');
     if (current.revision !== application.revision
@@ -453,8 +458,8 @@ export class LocalAgentApplicationPipelineProxy implements ApplicationPipelinePr
     const config = await this.config.load();
     const identity = config.identities.find((candidate) => candidate.id === application.identityId);
     if (!identity) throw new Error('mcp_application_identity_not_found');
-    const draft = await new LocalApplicationAssistantAdapter(config.assistant, this.workRoot)
-      .preview(application.job, maskedIdentity(identity), input.documentType);
+    const draft = await new LocalCandidateProfileAdapter(config.assistant).withCaseProfile(application, scoped =>
+      new LocalApplicationAssistantAdapter(scoped, this.workRoot).preview(application.job, maskedIdentity(identity), input.documentType));
     return {
       payload: draft,
       sourceReferences: [sourceId('application', `${application.id}:${application.revision}`), sourceId('job', application.job.id)]

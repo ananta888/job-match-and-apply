@@ -20,7 +20,7 @@ import type {
 } from './security-orchestration.js';
 import { BudgetTracker, decideRetry } from './security-orchestration.js';
 import {
-  newApplicationOrchestrationId,
+  newApplicationOrchestrationId, stepTimedOut,
   type ApplicationOrchestrationArtifactReference,
   type ApplicationOrchestrationConflict,
   type ApplicationOrchestrationRecord,
@@ -417,8 +417,7 @@ export class ApplicationAgentOrchestrationService {
     const values = await this.timeouts(input);
     for (const node of plan.nodes) {
       const previous = source?.nodes.find(n=>n.nodeId === node.id);
-      if (previous?.failureCategory === 'timeout' || previous?.reason?.includes('timed_out')
-        || previous?.reason === 'budget_exceeded:wallTimeMs' || previous?.reason === 'orchestration_node_wall_time_exceeded') continue;
+      if (previous && stepTimedOut(previous)) continue;
       const ms = values[node.id];
       if (ms && Number.isSafeInteger(ms) && ms >= 1000) node.budget.wallTimeMs = Math.min(ms,node.budget.wallTimeMs);
     }

@@ -640,6 +640,10 @@ export class AgentControlCenter {
       });
       const outcome = await handle.completion;
       run = await this.required(runId);
+      if (run.state === 'cancelling' && (outcome.state === 'succeeded' || outcome.state === 'timed_out')) {
+        await this.emit(runId, { kind:'run_completed', data:{state:'cancelled'} });
+        run = await this.required(runId);
+      }
       if (!['cancelled', 'succeeded', 'failed', 'timed_out'].includes(run.state)) {
         run = await this.transition(run, outcome.state, 'provider completed');
         if (outcome.failure) run.failure = outcome.failure;
@@ -690,6 +694,10 @@ export class AgentControlCenter {
       }
       const now = this.now();
       let providerDraft = draft;
+      if (source === 'provider' && run.state === 'cancelling' && draft.kind === 'run_completed'
+        && (draft.data.state === 'succeeded' || draft.data.state === 'timed_out')) {
+        providerDraft = { ...draft, data: { state: 'cancelled' } };
+      }
       if (source === 'provider' && draft.kind === 'user_input_requested') {
         const { timestamp: _providerTimestamp, ...withoutProviderTimestamp } = draft;
         providerDraft = { ...withoutProviderTimestamp, data: normalizeUserInputRequest(draft.data, now) };

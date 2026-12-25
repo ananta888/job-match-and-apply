@@ -2,7 +2,7 @@ import { answerTones, type AnswerTone } from './models';
 import { DocumentVersionsComponent, type DocumentVersion } from './document-versions.component';
 import type { DocumentRevisionRequest } from './models';
 import { FinalizerAnswersComponent } from './finalizer-answers.component';
-import { AgentProgressComponent, agentStepName } from './agent-progress.component';
+import { AgentProgressComponent, agentStepName, clockTime } from './agent-progress.component';
 import { TechnicalDiagnosticsComponent } from './technical-diagnostics.component';
 import { ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -1638,6 +1638,15 @@ export class App implements OnInit, OnDestroy {
     return 'Eigene OpenAI-kompatible API';
   }
 
+  orchestrationStepState(node: AgentOrchestrationRecord['nodes'][number]) {
+    if (node.status !== 'failed' && node.status !== 'policy_blocked') return node.status;
+    if (node.failureCategory === 'needs_input') return 'needs_input';
+    const reason = node.reason?.toLowerCase();
+    if (node.failureCategory === 'timeout' || reason === 'budget_exceeded:walltimems'
+      || reason === 'orchestration_node_wall_time_exceeded' || reason?.endsWith('timed_out')) return 'timed_out';
+    return node.status;
+  }
+
   agentOrchestrationFailureLabel(run: AgentOrchestrationRecord): string {
     const reasons = [run.failureReason, ...run.nodes.map(node => node.reason)];
     const legacyBudgetError = run.nodes.some(node => node.status === 'failed'
@@ -1648,10 +1657,12 @@ export class App implements OnInit, OnDestroy {
       const step = failed ? 'Schritt „' + agentStepName(failed.role) + '“' : 'Der Lauf';
       return step + ' hat das Antwortbudget aufgebraucht. Die Antwort ist unvollständig.';
     }
-    const timedOut = run.nodes.find(node => node.failureCategory === 'timeout' ||
-      (node.status !== 'skipped' && (node.reason === 'budget_exceeded:wallTimeMs' ||
-        node.reason === 'orchestration_node_wall_time_exceeded' || node.reason?.includes('timed_out'))));
-    if (timedOut) return '„' + agentStepName(timedOut.role) + '“ hat das Zeitlimit erreicht. Beim Wiederholen gilt für diesen Schritt das ursprüngliche Zeitlimit.';
+    const timedOut = run.nodes.find(node => this.orchestrationStepState(node) === 'timed_out');
+    if (timedOut) {
+      const limit = timedOut.timeoutMs ? ' von ' + clockTime(timedOut.timeoutMs) : '';
+      return '„' + agentStepName(timedOut.role) + '“ hat das Zeitlimit' + limit + ' erreicht. Mit „Schritt wiederholen“ gilt für diesen Schritt das ursprüngliche Zeitlimit.';
+    }
+    if (reasons.some(reason => reason?.toLowerCase() === 'budget_exceeded:walltimems')) return 'Der Lauf hat sein Zeitlimit erreicht.';
     if (reasons.includes('budget_exceeded:tokens')) return 'Das Tokenbudget des Laufs wurde überschritten. Es liegt kein fertiges Dokument vor.';
     if (run.failureReason === 'orchestration_failed') return 'Der Lauf ist nicht durchgelaufen. Öffne den fehlgeschlagenen Schritt für Details.';
     return run.failureReason || 'Ohne neuen Lauf entsteht kein Ergebnis.';

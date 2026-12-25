@@ -55,6 +55,29 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
     });
   }
 
+  test('shows the actual style timeout and offers a retry only for that step',async ({page,agentApi})=>{
+    const run = agentApi.seedFinalizerRound();
+    run.failureReason = 'budget_exceeded:wallTimeMs';
+    delete run.finalizerQuestions;
+    const style = run.nodes.find(n=>n.nodeId === 'style')!;
+    Object.assign(style,{status:'policy_blocked',failureCategory:'policy_blocked',reason:'budget_exceeded:walltimems',
+      timeoutMs:11000,budget:{wallTimeMs:11007}});
+    Object.assign(run.nodes.find(n=>n.nodeId === 'finalizer')!,{status:'skipped',reason:run.failureReason,
+      failureCategory:undefined,runIds:[],attempts:0});
+    await page.route('**/api/agent-orchestrations',route=>route.fulfill({json:{orchestrations:[run]}}));
+    await page.route('**/api/diagnostics/runs',route=>route.fulfill({json:[
+      {id:style.runIds[0],elapsedMs:10960,timeoutMs:11000,state:'cancelled'}
+    ]}));
+    await openPipelineWorkbench(page);
+    const step = page.getByRole('button',{name:/Stilprüfung · Zeitlimit erreicht/});
+    await expect(step).toContainText('0:11 verstrichen · Zeitlimit 0:11');
+    await expect(page.getByRole('button',{name:/Abschluss · Übersprungen/})).toBeVisible();
+    await expect(page.getByText(/„Stilprüfung“ hat das Zeitlimit von 0:11 erreicht/)).toBeVisible();
+    await expect(page.getByText(/budget_exceeded/)).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'Schritt wiederholen',exact:true})).toHaveCount(1);
+    await expect(page.getByTestId('node-retry-style')).toBeEnabled();
+  });
+
   for (const width of [390, 1440]) {
     test(`prefills final questions, edits one answer and continues without retrying reviews at ${width}px`, async ({page,agentApi}) => {
       const run = agentApi.seedFinalizerRound();

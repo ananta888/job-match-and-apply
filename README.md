@@ -172,7 +172,10 @@ der Bewerbung. Die App trennt Profil, Anbieteranbindung, Modell, Denkmodus,
 Laufzeitumgebung und Dokumentart. Für jeden Schritt gilt der Median der bis zu
 fünf letzten erfolgreichen Ausführungen plus 40 % Reserve, auf die nächste
 volle Sekunde aufgerundet. Bei einem Median von 10 Sekunden sind das 14 Sekunden.
-Du kannst zwischen 30 und 50 % wählen. Die bisherigen Höchstwerte bleiben die
+Du kannst zwischen 30 und 50 % wählen. War in den letzten fünf Versuchen ein
+Zeitlimit zu kurz, wird mindestens das höchste erreichte Limit als Basis verwendet.
+Nach einem Abbruch bei 11 Sekunden ergeben sich mit 40 % Reserve mindestens 16 Sekunden.
+Übersprungene Schritte behalten ihre eigenen Limits. Die bisherigen Höchstwerte bleiben die
 Obergrenze. Ohne Messwerte, bei abgeschalteter Automatik und beim Wiederholen
 eines abgelaufenen Schritts gelten die ursprünglichen Limits. Die Messwerte stammen
 aus den gespeicherten Bewerbungsfällen und bleiben beim Löschen des Lernverlaufs erhalten.

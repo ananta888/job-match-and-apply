@@ -12,7 +12,7 @@ export interface LearningSettings {
 export interface LearningEntry {id:string; at:string; kind:string; value:string; text?:string; hasText?:boolean}
 export interface Timing {
   connection:string; runtime:string; distribution?:string; model:string; document:string; reasoning:string; node:string;
-  samples:number[]; median:number; limit:number; maximum:number;
+  samples:number[]; median?:number; timeoutFloor?:number; limit:number; maximum:number;
 }
 export interface LearningData {settings:LearningSettings; entries:LearningEntry[]; timings?:Timing[]}
 

@@ -65,8 +65,8 @@ export class AgentProgressComponent implements OnChanges, OnDestroy {
   get limit() { return this.summary()?.timeoutMs ?? this.timeoutMs; }
   get elapsed() {
     const row = this.summary();
-    if (row?.elapsedMs != null) return row.elapsedMs;
     if (!this.running && this.recordedMs) return this.recordedMs;
+    if (row?.elapsedMs != null) return row.elapsedMs;
     const start = Date.parse(row?.started ?? this.started ?? '');
     return this.running && Number.isFinite(start) ? Math.max(0, this.now() - start) : undefined;
   }

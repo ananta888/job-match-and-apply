@@ -72,7 +72,7 @@
     </details>
     <details>
       <summary>Zeitlimits der Agenten · {{ data.settings.margin }} % Reserve</summary>
-      <p>Pro Anbieter, Modell, Laufzeit, Dokumentart und Schritt zählt der mittlere Wert der letzten fünf erfolgreichen Ausführungen. Wir addieren die Reserve und runden auf volle Sekunden auf. Wiederverwendete Schritte zählen nur einmal.</p>
+      <p>Pro Anbieter, Modell, Laufzeit, Dokumentart und Schritt zählt der mittlere Wert der letzten fünf erfolgreichen Ausführungen. Wenn in den letzten fünf Versuchen ein Zeitlimit zu knapp war, nehmen wir mindestens das höchste erreichte Limit als Basis. Dazu kommt die Reserve, auf volle Sekunden aufgerundet. Wiederverwendete Schritte zählen nur einmal.</p>
       <div class="settings">
         <label>Zeitlimits
           <select [ngModel]="data.settings.timing" (ngModelChange)="set('timing',$event)">
@@ -92,7 +92,9 @@
           <div class="sample">
             <b>{{ name(row.node) }}</b>
             <span>@for (ms of row.samples; track $index) { {{ seconds(ms) }}{{ $last ? '' : ' · ' }} }</span>
-            <span>Median {{ seconds(row.median) }}</span>
+            <span>@if (row.median != null) { Median {{ seconds(row.median) }} }
+              @if (row.timeoutFloor) { <span class="overrun">Zeitlimit erreicht bei {{ seconds(row.timeoutFloor) }}</span> }
+            </span>
             <b>Limit {{ seconds(data.settings.mode === 'auto' && data.settings.timing ? row.limit : row.maximum) }}</b>
           </div>
         }

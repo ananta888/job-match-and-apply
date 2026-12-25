@@ -81,6 +81,51 @@ const employerResponseProposal = JSON.stringify({
   },
 });
 
+it('recovers a slow style review, learns from the timeout and leaves skipped steps on their own limits', async () => {
+  const root = await temporaryRoot();
+  class SlowStyle extends RoleOutputProvider {
+    private slow = true;
+    override start(context:ProviderRunContext) {
+      if (this.slow && context.request.metadata?.nodeId === 'style') {
+        this.slow = false;
+        return new FakeAgentProvider({steps:[{kind:'agent_message_completed',delayMs:1300,data:{text:'late'}}]}).start(context);
+      }
+      return super.start(context);
+    }
+  }
+  const center = new AgentControlCenter(new MemoryAgentRunStore(),[new SlowStyle()],
+    {maxParallel:2,maxParallelPerProvider:2,allowedWorkspaceRoots:[root]});
+  try {
+    const store = new MemoryApplicationOrchestrationStore();
+    const service = new ApplicationAgentOrchestrationService(center,new AgentArtifactStore(join(root,'artifacts')),
+      store,gateAuthority,inputResolver,{runPersistenceProtection:'ephemeral',pollIntervalMs:5,
+        timeouts:async()=>({style:1000,finalizer:25000})});
+    const input = applicationInput(root);
+    const stopped = await waitForStatus(service,(await service.create(input)).id);
+    expect(stopped.failureReason).toBe('budget_exceeded:wallTimeMs');
+    const original = stopped.nodes.find(n=>n.nodeId === 'style')!;
+    expect(original.budget!.wallTimeMs).toBeGreaterThan(1000);
+    const slowId = original.runIds[0]!;
+    await expect.poll(async () => (await center.get(slowId))?.state).toBe('cancelled');
+    const events = await center.events(slowId);
+    expect(events.filter(e=>e.kind==='run_completed').map(e=>e.data.state)).toEqual(['cancelled']);
+    expect(events.map(e=>e.sequence)).toEqual(events.map((_,i)=>i+1));
+    const old = {...stopped,nodes:stopped.nodes.map(n => n.nodeId !== 'style' ? n :
+      {...n,status:'policy_blocked' as const,failureCategory:'policy_blocked',reason:'budget_exceeded:walltimems',timeoutMs:11000,
+        budget:{...n.budget!,wallTimeMs:11007}})};
+    const timings = profileTimings([old],[{id:'case-42',documentType:'cover_letter'}],40);
+    expect(timings.forRun({...input,roleSettings:old.runConfig!.roleSettings}).style).toBe(16000);
+    expect(timings.summary.some(row=>row.node==='finalizer')).toBe(false);
+    const settled = (await service.get(stopped.id))!;
+    await store.compareAndSwap({...old,revision:settled.revision+1},settled.revision);
+    const retry = await waitForStatus(service,(await service.retryNode(stopped.id,'style')).id);
+    expect(retry.status).toBe('succeeded');
+    expect(retry.nodes.find(n=>n.nodeId==='style')?.timeoutMs).toBe(600000);
+    expect(retry.nodes.find(n=>n.nodeId==='finalizer')?.timeoutMs).toBe(25000);
+    expect(retry.nodes.slice(0,3).map(n=>n.runIds)).toEqual(stopped.nodes.slice(0,3).map(n=>n.runIds));
+  } finally { await center.dispose(); }
+});
+
 it('restores the original timeout only for the step that timed out on a manual retry',async () => {
   const root = await temporaryRoot();
   class SlowProvider extends RoleOutputProvider {

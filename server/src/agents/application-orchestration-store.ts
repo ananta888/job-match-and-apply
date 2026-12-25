@@ -24,6 +24,13 @@ export interface ApplicationOrchestrationArtifactReference {
   lifecycle: 'proposed';
 }
 
+export function stepTimedOut(node: ApplicationOrchestrationNodeRecord): boolean {
+  if (node.status !== 'failed' && node.status !== 'policy_blocked') return false;
+  const reason = node.reason?.toLowerCase();
+  return node.failureCategory === 'timeout' || reason === 'budget_exceeded:walltimems'
+    || reason === 'orchestration_node_wall_time_exceeded' || !!reason?.endsWith('timed_out');
+}
+
 export interface ApplicationOrchestrationNodeRecord {
   nodeId: string;
   role: string;

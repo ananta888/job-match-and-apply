@@ -31,6 +31,30 @@ async function waitForState(center: AgentControlCenter, runId: string, expected:
 }
 
 describe('AgentControlCenter', () => {
+  it.each(['succeeded','timed_out'] as const)('keeps cancellation authoritative when a provider returns %s without a terminal event', async state => {
+    const root = await workspace();
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
+    class LateProvider extends FakeAgentProvider {
+      override async start(context:ProviderRunContext):Promise<AgentRunHandle> {
+        await context.emit({kind:'process_started',data:{synthetic:true}});
+        return {runId:context.runId,completion:pending.then(()=>({state}))};
+      }
+    }
+    const center = new AgentControlCenter(new MemoryAgentRunStore(),[new LateProvider()],
+      {maxParallel:1,maxParallelPerProvider:1,allowedWorkspaceRoots:[root]});
+    try {
+      const run = await center.enqueue(request(root));
+      await waitForState(center,run.id,'running');
+      await center.cancel(run.id);
+      finish();
+      expect(await waitForTerminal(center,run.id)).toBe('cancelled');
+      const events = await center.events(run.id);
+      expect(events.filter(e=>e.kind==='run_completed').map(e=>e.data.state)).toEqual(['cancelled']);
+      expect(events.some(e=>e.kind==='error')).toBe(false);
+    } finally { finish(); await center.dispose(); }
+  });
+
   it('filters the provider request while retaining the original local task', async () => {
     const root = await workspace();
     let received = '';

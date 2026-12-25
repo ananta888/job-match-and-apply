@@ -491,6 +491,23 @@ describe('App', () => {
     }).compileComponents();
   });
 
+  it('explains a persisted time overrun without labelling the skipped finalizer as timed out', () => {
+    const fixture = TestBed.createComponent(App);
+    const component = fixture.componentInstance;
+    const run = orchestrationFixture('failed');
+    run.failureReason = 'budget_exceeded:wallTimeMs';
+    const style = {...run.nodes[0],nodeId:'style',role:'recruiter_style_reviewer',status:'policy_blocked' as const,
+      timeoutMs:11000,budget:{wallTimeMs:11007},reason:'budget_exceeded:walltimems'};
+    const skipped = {...style,nodeId:'finalizer',status:'skipped' as const,reason:run.failureReason};
+    run.nodes = [style,skipped];
+    expect(component.agentOrchestrationFailureLabel(run)).toContain('Stilprüfung');
+    expect(component.agentOrchestrationFailureLabel(run)).toContain('0:11');
+    expect(component.agentOrchestrationFailureLabel(run)).not.toContain('budget_exceeded');
+    expect(component.orchestrationStepState(style)).toBe('timed_out');
+    expect(component.orchestrationStepState(skipped)).toBe('skipped');
+    fixture.destroy();
+  });
+
   it('creates the workspace and renders the overview', async () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();

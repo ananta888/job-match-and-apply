@@ -26,5 +26,6 @@ button:hover { background:#f2f5fa; }
 .saved { white-space:pre-wrap; }
 .entry,.sample { border-top:1px solid var(--color-border); padding:12px 0; }
 .entry button { margin:4px 6px 0 0; }
+.overrun { display:block; font-weight:600; color:#874009; }
 .sample { display:grid; grid-template-columns:1fr 2.8fr 1.4fr 1fr; gap:8px; font-size:13px; font-variant-numeric:tabular-nums; }
 @media(max-width:750px) { .sample { grid-template-columns:1fr 1fr; } .sample span:first-of-type { grid-row:2; grid-column:1/-1; } .sample b:last-child { grid-column:2; grid-row:1; text-align:right; } article,details { padding:13px; } }

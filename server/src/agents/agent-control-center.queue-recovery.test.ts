@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AgentRun, AgentRunHandle, AgentRunRequest, ProviderRunContext } from '../ports/agent-runner.js';
 import { AgentControlCenter } from './agent-control-center.js';
-import { FakeAgentProvider } from './fake-agent-provider.js';
+import { FAKE_RUNTIME_TARGET, FakeAgentProvider } from './fake-agent-provider.js';
 import { MemoryAgentRunStore } from './run-store.js';
 
 const roots: string[] = [];
@@ -19,7 +19,7 @@ async function workspace(): Promise<string> {
 function request(root: string, ownerId = 'owner-a', priority = 0): AgentRunRequest {
   return {
     provider: 'fake', task: `synthetic ${ownerId}`, workspaceRoot: root,
-    runtimeTarget: process.platform === 'win32' ? 'windows' : 'linux',
+    runtimeTarget: FAKE_RUNTIME_TARGET,
     sandbox: 'read-only', network: 'disabled', approvalMode: 'deny', priority,
     metadata: { ownerId },
   };

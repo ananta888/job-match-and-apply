@@ -370,8 +370,13 @@ describe('Codex App Server experimental adapter', () => {
       return { completion: Promise.resolve(result('exit')), async writeInput() { throw new Error('stdio unavailable'); }, async cancel() {} };
     } };
     const fallback = new FallbackStub(); const events: AgentEventDraft[] = [];
-    const adapter = new PreferredCodexAgentAdapter(new CodexAppServerAgentAdapter(failingSupervisor, undefined, { requestTimeoutMs: 50, userConfigIsolationVerified: true }), fallback);
-    await expect(adapter.start(context(events))).rejects.toThrow('stdio unavailable');
-    expect(fallback.starts).toBe(0);
+    const authSourceHome = await mkdtemp(resolve(tmpdir(), 'empty-codex-home-'));
+    try {
+      const adapter = new PreferredCodexAgentAdapter(new CodexAppServerAgentAdapter(failingSupervisor, undefined, {
+        requestTimeoutMs: 50, userConfigIsolationVerified: true, authSourceHome
+      }), fallback);
+      await expect(adapter.start(context(events))).rejects.toThrow('stdio unavailable');
+      expect(fallback.starts).toBe(0);
+    } finally { await rm(authSourceHome, { recursive: true, force: true }); }
   });
 });

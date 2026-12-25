@@ -17,7 +17,7 @@ import {
   type ApplicationOrchestrationRecord,
 } from './application-orchestration-store.js';
 import { AgentArtifactStore } from './artifact-store.js';
-import { FakeAgentProvider } from './fake-agent-provider.js';
+import { FAKE_RUNTIME_TARGET, FakeAgentProvider } from './fake-agent-provider.js';
 import { MemoryAgentRunStore } from './run-store.js';
 
 const roots: string[] = [];
@@ -30,7 +30,7 @@ async function temporaryRoot(): Promise<string> {
   return root;
 }
 
-const runtimeTarget = process.platform === 'win32' ? 'windows' as const : 'linux' as const;
+const runtimeTarget = FAKE_RUNTIME_TARGET;
 const gateAuthority: ApplicationOrchestrationGateAuthority = {
   async evidenceComplete() { return { complete: true, bindingSha256: hash('verified-evidence-binding') }; },
   async verifyRevisionConfirmation({ confirmation }) {

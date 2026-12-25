@@ -176,10 +176,11 @@ async function isolatedCodexHome(runId: string, sourceHomeOverride?: string): Pr
     ? resolve(configuredHome) : userHome && isAbsolute(userHome) ? resolve(userHome, '.codex') : undefined;
   let authPath: string | undefined;
   if (sourceHome) {
-    authPath = resolve(sourceHome, 'auth.json');
+    const sourcePath = resolve(sourceHome, 'auth.json');
     try {
-      const auth = await safeCodexAuth(authPath);
+      const auth = await safeCodexAuth(sourcePath);
       await writeFile(resolve(path, 'auth.json'), auth, { flag: 'wx', mode: 0o600 });
+      authPath = sourcePath;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
         await rm(path, { recursive: true, force: true });

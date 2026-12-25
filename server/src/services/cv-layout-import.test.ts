@@ -8,7 +8,7 @@ import { CvImportService, JsonCvImportRepository, publicCvImportRecord, type CvI
 
 const roots: string[] = [];
 afterEach(async () => { await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true }))); });
-const available = (tool: string) => { try { execFileSync('which', [tool], { stdio: 'ignore' }); return true; } catch { return false; } };
+const available = (tool: string) => { try { execFileSync(tool, [tool === 'tesseract' ? '--version' : '-v'], { stdio: 'ignore', timeout: 5000 }); return true; } catch { return false; } };
 
 interface PdfText { text: string; x: number; y: number; size?: number }
 

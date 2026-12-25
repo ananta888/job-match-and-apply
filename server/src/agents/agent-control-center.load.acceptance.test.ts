@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AgentRunHandle, AgentRunRequest, ProviderRunContext } from '../ports/agent-runner.js';
 import { AgentControlCenter } from './agent-control-center.js';
-import { FakeAgentProvider } from './fake-agent-provider.js';
+import { FAKE_RUNTIME_TARGET, FakeAgentProvider } from './fake-agent-provider.js';
 import { MemoryAgentRunStore } from './run-store.js';
 
 const temporaryRoots: string[] = [];
@@ -24,7 +24,7 @@ function makeRequest(root: string, index: number, priority = 0): AgentRunRequest
     provider: 'fake',
     task: `deterministic load item ${index}`,
     workspaceRoot: root,
-    runtimeTarget: process.platform === 'win32' ? 'windows' : 'linux',
+    runtimeTarget: FAKE_RUNTIME_TARGET,
     sandbox: 'read-only',
     network: 'disabled',
     approvalMode: 'deny',

@@ -9,7 +9,7 @@ import type {
   ProviderRunContext,
 } from '../ports/agent-runner.js';
 import { AgentControlCenter } from './agent-control-center.js';
-import { FakeAgentProvider } from './fake-agent-provider.js';
+import { FAKE_RUNTIME_TARGET, FakeAgentProvider } from './fake-agent-provider.js';
 import { MemoryAgentRunStore } from './run-store.js';
 
 const roots: string[] = [];
@@ -28,7 +28,7 @@ async function workspace(): Promise<string> {
 function runRequest(root: string): AgentRunRequest {
   return {
     provider: 'fake', task: 'Use the exact run-bound jobs tool.', workspaceRoot: root,
-    runtimeTarget: process.platform === 'win32' ? 'windows' : 'linux', sandbox: 'read-only',
+    runtimeTarget: FAKE_RUNTIME_TARGET, sandbox: 'read-only',
     network: 'disabled', approvalMode: 'deny', metadata: { requiredRootMcpTools: ['jobs.search'] },
   };
 }

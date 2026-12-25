@@ -8,6 +8,8 @@ import {
   type ProviderRunContext
 } from '../ports/agent-runner.js';
 
+export const FAKE_RUNTIME_TARGET = process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'darwin' : 'linux';
+
 export interface FakeAgentScriptStep {
   delayMs?: number;
   kind: string;
@@ -40,7 +42,7 @@ export class FakeAgentProvider implements AgentRunnerPort {
 
   async discover(): Promise<AgentProviderInstallation[]> {
     const installation: AgentProviderInstallation = {
-      provider: this.provider, runtimeTarget: process.platform === 'win32' ? 'windows' : 'linux',
+      provider: this.provider, runtimeTarget: FAKE_RUNTIME_TARGET,
       executable: process.execPath, version: 'fake 1.0.0', support: 'supported', authStatus: 'not_required'
     };
     installation.capabilities = await this.capabilities(installation);

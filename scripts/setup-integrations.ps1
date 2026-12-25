@@ -18,8 +18,14 @@ function Invoke-Checked {
 
 function Invoke-CheckedCapture {
     param([string]$Command, [string[]]$Arguments, [string]$Description)
-    $output = & $Command @Arguments 2>&1
-    $exitCode = $LASTEXITCODE
+    $previousEncoding = [Console]::OutputEncoding
+    try {
+        [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+        $output = & $Command @Arguments 2>&1
+        $exitCode = $LASTEXITCODE
+    } finally {
+        [Console]::OutputEncoding = $previousEncoding
+    }
     if ($exitCode -ne 0) {
         $detail = (($output | Select-Object -Last 4) -join ' ').Trim()
         throw "$Description ist mit Exitcode $exitCode fehlgeschlagen: $detail"

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AgentRunHandle, AgentRunRequest, ProviderRunContext } from '../ports/agent-runner.js';
 import { AgentControlCenter } from './agent-control-center.js';
-import { FakeAgentProvider } from './fake-agent-provider.js';
+import { FAKE_RUNTIME_TARGET, FakeAgentProvider } from './fake-agent-provider.js';
 import { JsonAgentRunStore, MemoryAgentRunStore } from './run-store.js';
 
 const roots: string[] = [];
@@ -12,7 +12,7 @@ afterEach(async () => { await Promise.all(roots.splice(0).map((root) => rm(root,
 
 async function workspace(): Promise<string> { const root = await mkdtemp(join(tmpdir(), 'agent-center-')); roots.push(root); return root; }
 function request(root: string): AgentRunRequest {
-  return { provider: 'fake', task: 'synthetic task', workspaceRoot: root, runtimeTarget: process.platform === 'win32' ? 'windows' : 'linux', sandbox: 'read-only', network: 'disabled', approvalMode: 'deny' };
+  return { provider: 'fake', task: 'synthetic task', workspaceRoot: root, runtimeTarget: FAKE_RUNTIME_TARGET, sandbox: 'read-only', network: 'disabled', approvalMode: 'deny' };
 }
 async function waitForTerminal(center: AgentControlCenter, runId: string): Promise<string> {
   for (let attempt = 0; attempt < 100; attempt += 1) {

@@ -9,9 +9,7 @@ describe('AgentConfigProfileStore', () => {
     const root = await mkdtemp(join(tmpdir(), 'agent-config-'));
     const store = new AgentConfigProfileStore(root);
     const safe = await store.reset(new Date('2026-08-14T00:00:00Z'));
-    // Sandbox CLIs default to the host-appropriate runtime: native linux on Linux
-    // hosts (including a server inside a WSL distro), the wsl.exe contract on Windows.
-    const sandboxCliTarget = process.platform === 'linux' ? 'linux' : 'wsl';
+    const sandboxCliTarget = process.platform === 'win32' ? 'wsl' : process.platform === 'darwin' ? 'darwin' : 'linux';
     expect(safe.providers).toEqual(expect.arrayContaining([
       expect.objectContaining({ provider: 'fake', enabled: true, sandbox: 'read-only', network: 'disabled', approvalMode: 'deny' }),
       expect.objectContaining({ provider: 'codex-exec', enabled: true, sandbox: 'read-only', network: 'disabled', approvalMode: 'explicit' }),

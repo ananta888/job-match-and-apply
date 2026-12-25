@@ -1,4 +1,4 @@
-import { access, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { access, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,7 +21,7 @@ function permissionBoundArgs(cwd: string, mode: string, outside?: string): strin
 }
 
 async function workspace(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'agent-fake-cli-'));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'agent-fake-cli-')));
   roots.push(root);
   return root;
 }

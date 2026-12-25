@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createApp, createDefaultAgentApiDependencies } from './app.js';
 import { AgentControlCenter } from './agents/agent-control-center.js';
 import { AgentArtifactStore } from './agents/artifact-store.js';
-import { FakeAgentProvider, type FakeAgentScript } from './agents/fake-agent-provider.js';
+import { FAKE_RUNTIME_TARGET, FakeAgentProvider, type FakeAgentScript } from './agents/fake-agent-provider.js';
 import { MemoryAgentRunStore } from './agents/run-store.js';
 import { defaultConfig } from './config/defaults.js';
 import type { ApplicationCase, IdentityProfile } from './domain/models.js';
@@ -27,7 +27,7 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
-const runtimeTarget = process.platform === 'win32' ? 'windows' as const : 'linux' as const;
+const runtimeTarget = FAKE_RUNTIME_TARGET;
 const digest = (value: string): string => createHash('sha256').update(value).digest('hex');
 const repositoryRoot = resolve(process.cwd(), '..');
 const realIdentity: IdentityProfile = {

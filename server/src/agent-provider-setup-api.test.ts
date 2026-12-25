@@ -1,3 +1,4 @@
+import { FAKE_RUNTIME_TARGET } from './agents/fake-agent-provider.js';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp, createDefaultAgentApiDependencies } from './app.js';
@@ -16,7 +17,7 @@ function fixture() {
 describe('agent installation pin binding', () => {
   it('rejects a mismatched installation pin without silent fallback and binds exact pins', async () => {
     const { app } = fixture();
-    const runtimeTarget = process.platform === 'win32' ? 'windows' : 'linux';
+    const runtimeTarget = FAKE_RUNTIME_TARGET;
     const mismatch = await request(app).post('/api/agent-runs/preflight').send({
       providerId: 'fake', prompt: 'Pin-Synthetic-Auftrag', workspaceMode: 'read_only', network: false,
       runtimeTarget,

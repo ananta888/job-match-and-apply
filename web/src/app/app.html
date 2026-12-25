@@ -1117,39 +1117,47 @@
         <section class="page-intro"><div><span class="kicker">BEWERBUNGS-CRM</span><h2>Firmen, Stellen und Antworten</h2><p>Mehrere Bewerbungen beim selben Unternehmen bleiben getrennt, während Nachrichten, Termine, Absagen und verwendete Dokumentstände eindeutig zugeordnet werden.</p></div><div><button class="secondary" type="button" (click)="importLocalMailDrop()">SMTP-Ablage einlesen</button> <label class="secondary">EML importieren<input type="file" accept=".eml,message/rfc822" (change)="importEml($event)" hidden></label></div></section>
         <section class="page-grid two-column crm-top">
           <article class="panel imap-panel" aria-label="IMAP-Konto">
-            <span class="kicker">MAILKONTO</span><h3>IMAP verbinden</h3>
-            <p class="description">Lade die Ordner deines Mailkontos und wähle einen für Bewerbungsantworten. Die App liest Mails nur auf Knopfdruck und ändert sie nicht auf dem Server.</p>
-            <fieldset [disabled]="busy">
-              <div class="form-grid">
-                <label>E-Mail<input type="email" [(ngModel)]="mailAccountForm.email" (ngModelChange)="resetImapFolders()"></label>
-                <label>IMAP-Server<input placeholder="imap.beispiel.de" [(ngModel)]="mailAccountForm.host" (ngModelChange)="resetImapFolders()"></label>
-                <label>Verschlüsselung<select [(ngModel)]="mailAccountForm.secure" (ngModelChange)="mailAccountForm.port = $event ? 993 : 143; resetImapFolders()">
-                  <option [ngValue]="true">TLS</option><option [ngValue]="false">STARTTLS</option>
-                </select></label>
-                <label>Port<input type="number" min="1" max="65535" [(ngModel)]="mailAccountForm.port" (ngModelChange)="resetImapFolders()"></label>
-                <label>Anmeldung<select [(ngModel)]="mailAccountForm.authType" (ngModelChange)="resetImapFolders()">
-                  <option value="password">Passwort / App-Passwort</option><option value="access_token">Zugriffstoken</option>
-                </select></label>
-                <label>{{ mailAccountForm.authType === 'password' ? 'Passwort' : 'Zugriffstoken' }}<input type="password" autocomplete="new-password" [(ngModel)]="mailAccountForm.secret" (ngModelChange)="resetImapFolders()"></label>
-              </div>
-              <details><summary>Abweichender Benutzername und Kontoname</summary>
+            <span class="kicker">MAILKONTO</span>
+            <h3>{{ mailAccounts.length ? 'IMAP-Konten' : 'IMAP verbinden' }}</h3>
+            @if (mailAccounts.length) {
+              <button class="secondary compact" type="button" (click)="toggleMailAccountForm()" [disabled]="busy">
+                {{ addingMailAccount ? 'Abbrechen' : 'Weiteres Konto hinzufügen' }}
+              </button>
+            }
+            @if (!mailAccounts.length || addingMailAccount) {
+              <p class="description">Lade die Ordner deines Mailkontos und wähle einen für Bewerbungsantworten. Die App liest Mails nur auf Knopfdruck und ändert sie nicht auf dem Server.</p>
+              <fieldset [disabled]="busy">
                 <div class="form-grid">
-                  <label>Benutzername<input autocomplete="username" [placeholder]="mailAccountForm.email || 'E-Mail-Adresse'" [(ngModel)]="mailAccountForm.username" (ngModelChange)="resetImapFolders()"></label>
-                  <label>Kontoname<input [placeholder]="mailAccountForm.email || 'E-Mail-Adresse'" [(ngModel)]="mailAccountForm.label"></label>
+                  <label>E-Mail<input type="email" [(ngModel)]="mailAccountForm.email" (ngModelChange)="resetImapFolders()"></label>
+                  <label>IMAP-Server<input placeholder="imap.beispiel.de" [(ngModel)]="mailAccountForm.host" (ngModelChange)="resetImapFolders()"></label>
+                  <label>Verschlüsselung<select [(ngModel)]="mailAccountForm.secure" (ngModelChange)="mailAccountForm.port = $event ? 993 : 143; resetImapFolders()">
+                    <option [ngValue]="true">TLS</option><option [ngValue]="false">STARTTLS</option>
+                  </select></label>
+                  <label>Port<input type="number" min="1" max="65535" [(ngModel)]="mailAccountForm.port" (ngModelChange)="resetImapFolders()"></label>
+                  <label>Anmeldung<select [(ngModel)]="mailAccountForm.authType" (ngModelChange)="resetImapFolders()">
+                    <option value="password">Passwort / App-Passwort</option><option value="access_token">Zugriffstoken</option>
+                  </select></label>
+                  <label>{{ mailAccountForm.authType === 'password' ? 'Passwort' : 'Zugriffstoken' }}<input type="password" autocomplete="new-password" [(ngModel)]="mailAccountForm.secret" (ngModelChange)="resetImapFolders()"></label>
                 </div>
-              </details>
-              <button class="secondary" type="button" (click)="loadImapFolders()" [disabled]="!mailAccountForm.host || !mailAccountForm.email || !mailAccountForm.secret">Verbinden und Ordner laden</button>
-              @if (newMailFolders.length) {
-                <label>IMAP-Ordner<select [(ngModel)]="mailAccountForm.mailbox">
-                  <option value="" disabled>Ordner auswählen</option>
-                  @for (folder of newMailFolders; track folder) { <option [value]="folder">{{ folder }}</option> }
-                </select></label>
-              } @else {
-                <label>IMAP-Ordner manuell<input [(ngModel)]="mailAccountForm.mailbox"></label>
-              }
-              <button class="primary" type="button" (click)="saveMailAccount()" [disabled]="!mailAccountForm.host || !mailAccountForm.email || !mailAccountForm.secret || !mailAccountForm.mailbox">Konto speichern</button>
-              <small>Zugangsdaten werden lokal verschlüsselt. Der Abruf bleibt zunächst deaktiviert.</small>
-            </fieldset>
+                <details><summary>Abweichender Benutzername und Kontoname</summary>
+                  <div class="form-grid">
+                    <label>Benutzername<input autocomplete="username" [placeholder]="mailAccountForm.email || 'E-Mail-Adresse'" [(ngModel)]="mailAccountForm.username" (ngModelChange)="resetImapFolders()"></label>
+                    <label>Kontoname<input [placeholder]="mailAccountForm.email || 'E-Mail-Adresse'" [(ngModel)]="mailAccountForm.label"></label>
+                  </div>
+                </details>
+                <button class="secondary" type="button" (click)="loadImapFolders()" [disabled]="!mailAccountForm.host || !mailAccountForm.email || !mailAccountForm.secret">Verbinden und Ordner laden</button>
+                @if (newMailFolders.length) {
+                  <label>IMAP-Ordner<select [(ngModel)]="mailAccountForm.mailbox">
+                    <option value="" disabled>Ordner auswählen</option>
+                    @for (folder of newMailFolders; track folder) { <option [value]="folder">{{ folder }}</option> }
+                  </select></label>
+                } @else {
+                  <label class="form-grid">IMAP-Ordner manuell<input [(ngModel)]="mailAccountForm.mailbox"></label>
+                }
+                <button class="primary" type="button" (click)="saveMailAccount()" [disabled]="!mailAccountForm.host || !mailAccountForm.email || !mailAccountForm.secret || !mailAccountForm.mailbox">Konto speichern</button>
+                <small>Zugangsdaten werden lokal verschlüsselt. Der Abruf bleibt zunächst deaktiviert.</small>
+              </fieldset>
+            }
             @for (account of mailAccounts; track account.id) {
               <section class="imap-account" [attr.aria-label]="account.label">
                 <strong>{{ account.label }}</strong>

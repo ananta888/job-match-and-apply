@@ -46,7 +46,11 @@ for (const width of [390, 1440]) {
     await panel.getByRole('combobox', { name: 'IMAP-Ordner' }).selectOption({ label: folder });
     await panel.getByRole('button', { name: 'Konto speichern' }).click();
     await expect(panel.getByLabel('Abrufordner')).toHaveValue(folder);
+    await expect(panel.getByText('IMAP-Ordner manuell')).toHaveCount(0);
+    await panel.getByText('Weiteres Konto hinzufügen').click();
     await expect(panel.getByLabel('Passwort', { exact: true })).toHaveValue('');
+    await expect(panel.getByLabel('E-Mail', { exact: true })).toHaveValue('');
+    await panel.getByRole('button', { name: 'Abbrechen' }).click();
     await expect(panel.getByText('Jetzt abrufen')).toHaveCount(0);
     expect(await panel.evaluate(el => el.getBoundingClientRect().right)).toBeLessThanOrEqual(width);
     await open();

@@ -73,6 +73,12 @@ interface CvAiSuggestionGroup {
   suggestions: CvAiStructuringSuggestion[];
 }
 
+function emptyMailAccount() {
+  return { label: '', email: '',
+    host: '', port: 993, secure: true, username: '', secret: '',
+    authType: 'password' as 'password' | 'access_token', enabled: false, mailbox: 'INBOX' };
+}
+
 @Component({
   selector: 'app-root',
   imports: [CommonModule, FormsModule, CvFactsEditorComponent],
@@ -135,7 +141,8 @@ export class App implements OnInit, OnDestroy {
   mailAccounts: MailAccount[] = [];
   mailInbox: CorrelatedMail[] = [];
   mailCorrelationTarget: Record<string, string> = {};
-  mailAccountForm = { label: '', email: '', host: '', port: 993, secure: true, username: '', secret: '', authType: 'password' as 'password' | 'access_token', enabled: false, mailbox: 'INBOX' };
+  mailAccountForm = emptyMailAccount();
+  addingMailAccount = false;
   newMailFolders: string[] = [];
   accountFolders: Record<string, string[]> = {};
   importPreview?: ProfileImportPreview;
@@ -3291,6 +3298,12 @@ export class App implements OnInit, OnDestroy {
     this.api.mailAccounts().subscribe({ next: (items) => { this.mailAccounts = items; this.refreshView(); }, error: (error) => this.fail(error) });
     this.api.mailMessages().subscribe({ next: (items) => { this.mailInbox = items.filter((item) => !item.correlation.applicationCaseId); this.refreshView(); }, error: (error) => this.fail(error) });
   }
+  toggleMailAccountForm(): void {
+    this.addingMailAccount = !this.addingMailAccount;
+    this.mailAccountForm = emptyMailAccount();
+    this.newMailFolders = [];
+  }
+
   resetImapFolders(): void {
     this.newMailFolders = [];
     this.mailAccountForm.mailbox = 'INBOX';
@@ -3330,7 +3343,10 @@ export class App implements OnInit, OnDestroy {
     this.api.saveMailAccount({ ...form, email, label: form.label.trim() || email, username: form.username.trim() || email }).subscribe({ next: (account) => {
       this.mailAccounts.unshift(account);
       this.accountFolders[account.id] = this.newMailFolders;
-      this.mailAccountForm.secret = ''; this.resetImapFolders(); this.busy = false;
+      this.addingMailAccount = false;
+      this.mailAccountForm = emptyMailAccount();
+      this.newMailFolders = [];
+      this.busy = false;
       this.notice = 'Konto gespeichert. Zum ersten Abruf das Konto aktivieren.'; this.refreshView();
     }, error: (error) => this.fail(error) });
   }

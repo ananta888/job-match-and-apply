@@ -381,7 +381,7 @@ describe('agent control API', () => {
     const { app, dependencies } = fixture();
     const queue = await request(app).get('/api/agents/queue');
     expect(queue.status).toBe(200);
-    expect(queue.body).toMatchObject({ depth: 0, active: 0, limits: { global: 2, perProvider: 1 }, queue: [] });
+    expect(queue.body).toMatchObject({ depth: 0, active: 0, limits: { global: 3, perProvider: 1 }, queue: [] });
 
     const timestamp = '2026-08-14T00:00:00.000Z';
     await dependencies.store.create({

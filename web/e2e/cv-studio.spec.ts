@@ -83,8 +83,20 @@ test.describe('Lebenslauf-Studio – vollständiger Offline-Vertrag', () => {
       applicationCaseId: application.id
     });
     expect(agentApi.orchestrationCreateRequests[0]?.prompt).toContain('ausschließlich bestätigte CandidateProfile-Claims');
-    await expect(pipeline.locator('.cv-agent-progress')).toContainText('evidence_reviewer');
-    await expect(pipeline.locator('.cv-agent-progress')).toContainText('finalizer');
+    const chain = pipeline.locator('.cv-agent-progress');
+    await expect(chain.getByRole('button', { name: /Belege · .*Analyse öffnen/ })).toBeVisible();
+    await expect(chain.getByRole('button', { name: /Abschluss · .*Analyse öffnen/ })).toBeVisible();
+    await expect(chain.locator('app-agent-progress progress[value="100"]')).toHaveCount(5);
+    const roleRun = { id:'fixture-orchestration-evidence', provider:'codex-exec', role:'evidence_reviewer',
+      workflow:'evidence-application-package', state:'succeeded', started:'2026-08-13T18:00:00Z',
+      timeoutMs:180000, elapsedMs:15000, input:'Belege für den ersten Schritt', size:30 };
+    await page.route('**/api/diagnostics/runs/' + roleRun.id, route => route.fulfill({ json:roleRun }));
+    await chain.getByRole('button', {name:/Belege · Fertig/}).click();
+    const modal = page.getByRole('dialog', { name:'Laufanalyse · Belege' });
+    await expect(modal).toContainText('Belege für den ersten Schritt');
+    await expect(modal).toContainText('180 Sekunden');
+    await modal.getByRole('button', {name:'Schließen'}).click();
+    await expect(modal).toBeHidden();
     const preview = pipeline.getByTestId('cv-agent-html-result');
     await expect(preview).toHaveAttribute('sandbox', '');
     await expect(preview).not.toHaveAttribute('allow');
@@ -93,6 +105,41 @@ test.describe('Lebenslauf-Studio – vollständiger Offline-Vertrag', () => {
     expect(agentApi.orchestrationContinueRequests).toHaveLength(0);
     expect(agentApi.cvHtmlRenderRequests).toHaveLength(0);
     await expectAxeClean(page, '[data-testid="cv-pipeline-step"]');
+    await pipeline.getByRole('button', {name:/Version überarbeiten/}).click();
+    const compare = page.getByRole('dialog', { name:'Dokumentversionen vergleichen' });
+    await expect(compare.locator('iframe[sandbox]')).toHaveCount(1);
+    await compare.getByRole('textbox').fill('Stationen knapper darstellen');
+    await compare.getByRole('button', {name:'Neue Fassung erstellen'}).click();
+    await expect(pipeline.locator('app-document-versions')).toContainText('2 Fassungen');
+    expect(agentApi.orchestrationCreateRequests[1]?.variants).toHaveLength(1);
+    expect(agentApi.orchestrationCreateRequests[1]?.prompt).toContain('Stationen knapper darstellen');
+  });
+
+  test('shows live time against the configured CV limit and opens the exact run in a dialog', async ({page, agentApi}) => {
+    const run = { id: '88888888-8888-4888-8888-888888888888', workflow: 'cv-ai-structuring', state: 'running',
+      provider: 'opencode', model: 'fixture-cv', started: new Date(Date.now() - 15000).toISOString(), timeoutMs: 120000, size: 15 };
+    await page.route('**/api/diagnostics/runs', route => route.fulfill({ json: [run] }));
+    await page.route('**/api/diagnostics/runs/' + run.id, route => route.fulfill({ json: {...run, input:'CV-Testeingabe'} }));
+    await page.route('**/ai-structuring/runs/' + run.id, route => agentApi.cvAiRunGetRequests.length
+      ? route.fulfill({ json: { ...run, status:'running', attempt:1, provider:{ id:'opencode' }, binding:{} } })
+      : route.fallback());
+    await openCvStudio(page);
+    await page.getByTestId('cv-file-input').setInputFiles({
+      name:'probe.html', mimeType:'text/html', buffer:Buffer.from('<html><body><p>CV-Testeingabe</p></body></html>')
+    });
+    await page.getByTestId('cv-ai-start').click();
+    const card = page.getByTestId('cv-ai-status').locator('app-agent-progress');
+    const active = card.getByRole('button', {name:/Lebenslauf strukturieren · Läuft/});
+    await expect(active).toContainText('Zeitlimit 2:00');
+    await expect.poll(() => active.locator('progress').evaluate(el => (el as HTMLProgressElement).value)).toBeGreaterThan(0);
+    await active.click();
+    const dialog = page.getByRole('dialog', { name:'Laufanalyse · Lebenslauf strukturieren' });
+    await expect(dialog).toContainText('fixture-cv');
+    await expect(dialog).toContainText('CV-Testeingabe');
+    await expect(dialog).toContainText('120 Sekunden');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(active).toBeFocused();
   });
 
   test('lists, atomically adds and CAS-deletes a local CV import only after exact confirmation', async ({ page, agentApi }) => {

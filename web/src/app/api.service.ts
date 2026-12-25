@@ -1,8 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import type { CareerReasoning, DiagnosticResult, AgentProviderInstallation } from './models';
+import type { RunSummary, CareerReasoning, DiagnosticResult, AgentProviderInstallation } from './models';
 import { Observable } from 'rxjs';
-import type { TopicContext, ApplicationTopicGroups, AtsCheckReport, AgentArtifactAdoptionResult, AgentArtifactContent, AgentArtifactRecord, AgentConfigProfile, AgentConfigProfileView, AgentNodeRetryRefinement, AgentOrchestrationConfirmationInput, AgentOrchestrationConflict, AgentOrchestrationConflictResolutionRequest, AgentOrchestrationCreateRequest, AgentOrchestrationRecord, AgentProvider, AgentQueueSnapshot, AgentRecoveryDecision, AgentRecoveryLease, AgentRecoveryResolution, AgentRecoverySnapshot, AgentRun, AgentRunEvent, AgentRunEventsPage, AgentRunPreflight, AgentRunRequest, AgentWorkflow, AppConfig, ApplicationCase, ApplicationSourceCvCandidate, ApplicationDraft, ApplicationExportResult, ApplicationPipelineFinalizeResult, ApplicationProfileSetupStatus, ApplicationStyleProfileView, ArtifactRevision, CandidateMatchAnalysis, CandidateProfileSummary, CompanyCrm, CorrelatedMail, CvAiProviderSelection, CvAiStructuringOptions, CvAiStructuringPublicRun, CvAiStructuringSelection, CvAdoptionRevocationCandidates, CvFactOperation, CvIncognitoPreview, CvImportRecord, CvProfileSnapshotList, CvImportSummary, CvRecognitionVersionList, CvTheme, DataInventory, EditableApplicationStyleProfile, IdentityProfile, JobDecision, JobInventoryCategory, JobInventoryView, JobMatch, JobSearchMcpRuntimeCandidate, JobSourceCapabilities, LanguageCheckResult, MailAccount, McpRuntimeStatus, ProfileImportPreview, ProviderModelCatalog, ProviderCredentialSummary, AgentWslDistributionsView, SearchProfile, SearchRunSummary, SearchSchedule, SourceStatus, VersionApproval, VersionApprovalSnapshot } from './models';
+import type { ApplicationTopic, TopicContext, ApplicationTopicGroups, AtsCheckReport, AgentArtifactAdoptionResult, AgentArtifactContent, AgentArtifactRecord, AgentConfigProfile, AgentConfigProfileView, AgentNodeRetryRefinement, AgentOrchestrationConfirmationInput, AgentOrchestrationConflict, AgentOrchestrationConflictResolutionRequest, AgentOrchestrationCreateRequest, AgentOrchestrationRecord, AgentProvider, AgentQueueSnapshot, AgentRecoveryDecision, AgentRecoveryLease, AgentRecoveryResolution, AgentRecoverySnapshot, AgentRun, AgentRunEvent, AgentRunEventsPage, AgentRunPreflight, AgentRunRequest, AgentWorkflow, AppConfig, ApplicationCase, ApplicationSourceCvCandidate, ApplicationDraft, ApplicationExportResult, ApplicationPipelineFinalizeResult, ApplicationProfileSetupStatus, ApplicationStyleProfileView, ArtifactRevision, CandidateMatchAnalysis, CandidateProfileSummary, CompanyCrm, CorrelatedMail, CvAiProviderSelection, CvAiStructuringOptions, CvAiStructuringPublicRun, CvAiStructuringSelection, CvAdoptionRevocationCandidates, CvFactOperation, CvIncognitoPreview, CvImportRecord, CvProfileSnapshotList, CvImportSummary, CvRecognitionVersionList, CvTheme, DataInventory, EditableApplicationStyleProfile, IdentityProfile, JobDecision, JobInventoryCategory, JobInventoryView, JobMatch, JobSearchMcpRuntimeCandidate, JobSourceCapabilities, LanguageCheckResult, MailAccount, McpRuntimeStatus, ProfileImportPreview, ProviderModelCatalog, ProviderCredentialSummary, AgentWslDistributionsView, SearchProfile, SearchRunSummary, SearchSchedule, SourceStatus, VersionApproval, VersionApprovalSnapshot } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
@@ -28,15 +28,19 @@ export class ApiService {
     return this.http.put<AppConfig>('/api/config/mcp/portal-access', { enabled, confirmed: true, expectedRevision });
   }
   sources(): Observable<SourceStatus[]> { return this.http.get<SourceStatus[]>('/api/sources'); }
+  analysisRuns() { return this.http.get<RunSummary[]>('/api/diagnostics/runs'); }
+  analysisRun(id: string) { return this.http.get<RunSummary & { input: string }>('/api/diagnostics/runs/' + encodeURIComponent(id)); }
+  clearAnalysisRuns() { return this.http.delete<void>('/api/diagnostics/runs'); }
+
   testSearch(sourceId: string) {
     return this.http.post<DiagnosticResult>('/api/diagnostics/search', { sourceId });
   }
-  testAgent(providerId: string, target: AgentProviderInstallation) {
+  testAgent(providerId: string, target: AgentProviderInstallation, traceKey: string) {
     const { runtimeTarget, distribution, executable, version } = target;
     return this.http.post<DiagnosticResult>('/api/diagnostics/agent', {
       providerId, runtimeTarget, wslDistribution: distribution,
       ...(executable && version ? { installation: { executable, version } } : {})
-    });
+    }, { headers: { 'X-Analysis-Id': traceKey } });
   }
   sourceRuntime(): Observable<McpRuntimeStatus> { return this.http.get<McpRuntimeStatus>('/api/sources/runtime'); }
   mcpRuntimeCandidates(): Observable<{ candidates: JobSearchMcpRuntimeCandidate[] }> {
@@ -325,8 +329,8 @@ export class ApiService {
     });
   }
   groupTopics(job: JobMatch['job'], documentType: ApplicationCase['documentType'],
-    provider: Pick<AgentOrchestrationCreateRequest, 'providerId' | 'runtimeTarget' | 'installation' | 'wslDistribution'>, context: TopicContext): Observable<ApplicationTopicGroups> {
-    return this.http.post<ApplicationTopicGroups>('/api/applications/topic-groups', { job, documentType, ...provider, context });
+    provider: Pick<AgentOrchestrationCreateRequest, 'providerId' | 'runtimeTarget' | 'installation' | 'wslDistribution'>, context: TopicContext, traceKey: string): Observable<ApplicationTopicGroups & { matches: ApplicationTopic[]; analysisId: string }> {
+    return this.http.post<ApplicationTopicGroups & { matches: ApplicationTopic[]; analysisId: string }>('/api/applications/topic-groups', { job, documentType, ...provider, context }, { headers: { 'X-Analysis-Id': traceKey } });
   }
   analyze(match: Pick<JobMatch, 'job'>, documentType: 'cv' | 'cover_letter' | 'email'): Observable<CandidateMatchAnalysis> {
     return this.http.post<CandidateMatchAnalysis>('/api/applications/analyze', { match, documentType, preview: true });
@@ -389,6 +393,10 @@ export class ApiService {
   }
   agentOrchestration(orchestrationId: string): Observable<AgentOrchestrationRecord> {
     return this.http.get<AgentOrchestrationRecord>(`/api/agent-orchestrations/${encodeURIComponent(orchestrationId)}`);
+  }
+  documentPrompt(id: string, sha256: string) {
+    return this.http.get<{prompt: string; sources?: {slot:string; id:string}[]}>(
+      '/api/agent-orchestrations/' + encodeURIComponent(id) + '/result-prompt', {params: {sha256}});
   }
   agentOrchestrationResultHtmlUrl(orchestrationId: string, sha256: string): string {
     return `/api/agent-orchestrations/${encodeURIComponent(orchestrationId)}/result.html?sha256=${encodeURIComponent(sha256)}`;

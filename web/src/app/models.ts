@@ -221,6 +221,24 @@ export interface SearchSuggestions {
 }
 
 export interface CandidateProfileSummary { searchSuggestions?: SearchSuggestions; contractVersion: string; valid: boolean; errors: string[]; profile: Record<string, unknown>; claims: CandidateClaim[]; }
+export interface RunSummary {
+  traceKey?: string;
+  timeoutMs?: number;
+  id: string;
+  workflow: string;
+  provider: string;
+  role?: string;
+  model?: string;
+  parent?: string;
+  runtime?: string;
+  started: string;
+  state: string;
+  elapsedMs?: number;
+  error?: string;
+  size: number;
+  truncated: boolean;
+}
+
 export interface ApplicationTopic {
   requirement_id: string;
   competency: string;
@@ -1138,7 +1156,7 @@ export interface AgentOrchestrationRecord {
   unresolvedGates: Array<{ nodeId: string; gate: AgentOrchestrationGate }>;
   conflicts?: AgentOrchestrationConflict[];
   nodes: Array<{
-    nodeId: string; role: string; dependsOn: string[]; status: AgentOrchestrationNodeStatus; attempts: number; runIds: string[];
+    nodeId: string; role: string; dependsOn: string[]; status: AgentOrchestrationNodeStatus; timeoutMs?: number; attempts: number; runIds: string[];
     inputDigests: Record<string, string>; artifacts: AgentOrchestrationArtifactReference[]; failureCategory?: string; reason?: string;
   }>;
   nodeRunIds: Record<string, string[]>; artifactRefs: AgentOrchestrationArtifactReference[];
@@ -1181,7 +1199,10 @@ export interface AgentOrchestrationConflictResolutionRequest {
   selectedArtifactId?: string; confirmed: true;
 }
 
+export interface DocumentVariantReference { slot: 'A' | 'B'; id: string; sha256: string }
+export interface DocumentRevisionRequest { variants: DocumentVariantReference[]; instruction: string }
 export interface AgentOrchestrationCreateRequest {
+  variants?: DocumentVariantReference[];
   workflowId: AgentWorkflow['id']; providerId: string; prompt: string; runtimeTarget: AgentRuntimeTarget; wslDistribution?: string;
   /** Exact UI-selected installation; validated server-side against live discovery. */
   installation?: { version: string; executable: string };

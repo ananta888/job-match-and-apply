@@ -1,0 +1,28 @@
+<button class="step" type="button" [attr.data-state]="state" [class.done]="done" [class.failed]="failed"
+  [class.active]="running" aria-haspopup="dialog" [attr.aria-label]="title + ' · ' + status + ' · Analyse öffnen'"
+  (click)="opened.set(true); dialog.showModal()">
+  <span class="top"><b>{{ title }}</b><span aria-hidden="true">↗</span></span>
+  <span class="status-text">{{ status }} @if (attempts && attempts > 1) { · Versuch {{ attempts }} }</span>
+  <progress max="100" [attr.value]="value" [attr.aria-label]="title + (done ? ' abgeschlossen' : ' · verstrichene Zeit')"></progress>
+  <span class="time">
+    @if (elapsed !== undefined) { {{ time(elapsed!) }} verstrichen · }
+    @if (limit) { Zeitlimit {{ time(limit!) }} } @else if (running) { Zeitlimit wird ermittelt }
+    @else if (elapsed === undefined) { Analyse öffnen }
+  </span>
+</button>
+<dialog #dialog [attr.aria-label]="'Laufanalyse · ' + title" (close)="opened.set(false)">
+  @if (opened()) {
+    <header>
+      <b>Laufanalyse · {{ title }}</b>
+      <button type="button" autofocus (click)="dialog.close()">Schließen</button>
+    </header>
+    <p>{{ status }} @if (elapsed !== undefined) { · {{ time(elapsed!) }} verstrichen }
+      @if (limit) { · Zeitlimit {{ time(limit!) }} }
+    </p>
+    @if (summary()?.id || runId; as id) {
+      <app-run-analysis [compact]="true" [runId]="id" [stepStatus]="state" />
+    } @else {
+      <p>Für diesen Schritt liegen noch keine Eingabedaten vor.</p>
+    }
+  }
+</dialog>

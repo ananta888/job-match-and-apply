@@ -1,3 +1,4 @@
+import { AgentProgressComponent } from './agent-progress.component';
 import { ChangeDetectorRef, Component, ElementRef, inject, Input, OnChanges, OnDestroy, output } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -27,7 +28,7 @@ function topicFailure(code: unknown, status: number): string {
 
 @Component({
   selector: 'app-application-topics',
-  imports: [FormsModule, NgTemplateOutlet],
+  imports: [FormsModule, NgTemplateOutlet, AgentProgressComponent],
   templateUrl: './application-topics.component.html',
   styleUrl: './application-topics.component.scss'
 })
@@ -37,15 +38,27 @@ export class ApplicationTopicsComponent implements OnChanges, OnDestroy {
   @Input({ required: true }) plan!: TopicPlan;
   @Input() claims: CandidateClaim[] = [];
   @Input() providerId = '';
+  @Input() autoStart = true;
   @Input() providerName = '';
   @Input() installation?: AgentProviderInstallation;
   readonly setup = output<void>();
   readonly diagnostics = output<void>();
+  readonly inspect = output<string>();
   readonly question = questionFor;
   groups: TopicGroup[] = [];
   grouping = false;
+  traceKey?: string;
   groupError = '';
   private aiRequest?: Subscription;
+  private startTimer?: ReturnType<typeof setTimeout>;
+  private activePlan?: TopicPlan;
+  private stopMatching() {
+    clearTimeout(this.startTimer);
+    this.aiRequest?.unsubscribe();
+    if (this.activePlan) this.activePlan.matching = false;
+    this.activePlan = undefined;
+    this.grouping = false;
+  }
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
 
   get grouped() { return this.topics.length > 5 || !!this.plan.grouping; }
@@ -55,6 +68,7 @@ export class ApplicationTopicsComponent implements OnChanges, OnDestroy {
       && this.installation.authStatus !== 'unauthenticated';
   }
 
+  get shownCount() { return this.plan.grouping ? this.groups.reduce((n,g) => n + g.members.length, 0) : this.topics.length; }
   showAll = false;
   get questions() { return openQuestions(this.topics, this.plan); }
 
@@ -97,39 +111,58 @@ export class ApplicationTopicsComponent implements OnChanges, OnDestroy {
   }
 
   get automatic() {
-    try { return globalThis.localStorage?.getItem('jobmatch.topicProvider') === this.providerKey; }
+    try {
+      const choice = globalThis.localStorage?.getItem('jobmatch.topicProvider');
+      return choice == null || choice === this.providerKey;
+    }
     catch { return false; }
   }
 
   setAutomatic(enabled: boolean) {
     try {
       if (enabled) globalThis.localStorage.setItem('jobmatch.topicProvider', this.providerKey);
-      else globalThis.localStorage.removeItem('jobmatch.topicProvider');
+      else globalThis.localStorage.setItem('jobmatch.topicProvider', 'off');
     } catch { this.groupError = 'Die automatische Auswahl konnte nicht gespeichert werden.'; return; }
     if (enabled) this.autoGroup();
   }
 
   private autoGroup() {
-    if (this.ready && this.automatic && !this.loading && !this.plan.grouping && this.topics.length > 0 && !this.groupError) {
-      this.groupWithAi(false);
+    if (this.autoStart && this.ready && this.automatic && !this.loading && !this.grouping && !this.plan.grouping && !this.groupError) {
+      clearTimeout(this.startTimer);
+      this.activePlan = this.plan;
+      this.plan.matching = true;
+      this.startTimer = setTimeout(() => {
+        if (this.ready && this.automatic && this.autoStart) this.groupWithAi(false);
+        else this.stopMatching();
+        this.view.markForCheck();
+      }, 350);
     }
   }
 
   groupWithAi(manual = true) {
     if (!this.ready || !this.installation || this.grouping) return;
+    clearTimeout(this.startTimer);
+    this.activePlan = this.plan;
+    this.plan.matching = true;
     if (manual) this.host.nativeElement.scrollIntoView({ block: 'start' });
     this.grouping = true;
+    this.traceKey = crypto.randomUUID();
     this.groupError = '';
     const { runtimeTarget, distribution, executable, version } = this.installation;
     const selected = this.providerKey;
     this.aiRequest = this.api.groupTopics(this.job, this.documentType, {
       providerId: this.providerId, runtimeTarget, wslDistribution: distribution,
       ...(version && executable ? { installation: { version, executable } } : {})
-    }, this.plan.context()).subscribe({
+    }, this.plan.context(), this.traceKey).subscribe({
       next: result => {
+        this.plan.matching = false;
         if (selected !== this.providerKey) { this.grouping = false; this.view.markForCheck(); return; }
         this.showAll = false;
-        this.plan.grouping = result;
+        const { matches, analysisId, ...grouping } = result;
+        this.plan.grouping = grouping;
+        this.plan.analysisId = analysisId;
+        this.topics = matches;
+        this.plan.matchedTopics = matches;
         this.plan.automaticLinks.clear();
         for (const topic of this.topics) {
           const id = result.links[topic.requirement_id];
@@ -137,11 +170,15 @@ export class ApplicationTopicsComponent implements OnChanges, OnDestroy {
           this.plan.automaticLinks.set(topic.requirement_id, id);
           if (!this.suggestion(topic)) this.plan.automaticLinks.delete(topic.requirement_id);
         }
-        this.groups = groupTopics(this.topics, result);
+        this.groups = groupTopics(this.topics, grouping);
+        const shown = new Set(this.groups.flatMap(group => group.members.map(topic => topic.requirement_id)));
+        const edited = this.topics.filter(topic => this.plan.choices.has(topic.requirement_id) && !shown.has(topic.requirement_id));
+        if (edited.length) this.groups.push({title:'Deine Ergänzungen',members:edited});
         this.grouping = false;
         this.view.markForCheck();
       },
       error: error => {
+        this.plan.matching = false;
         this.grouping = false;
         this.groupError = topicFailure(error.error?.code, error.status) + ' Deine bisherige Auswahl bleibt erhalten.';
         this.view.markForCheck();
@@ -161,24 +198,38 @@ export class ApplicationTopicsComponent implements OnChanges, OnDestroy {
   failed = false;
 
   ngOnChanges(changes: Record<string, unknown>): void {
-    if (changes['plan'] || changes['job'] || changes['documentType']) { this.filters = {}; this.load(); }
-    else if (changes['providerId'] || changes['installation'] || changes['providerName']) this.autoGroup();
+    if (changes['plan'] || changes['documentType']) { this.filters = {}; this.load(); }
+    else if (changes['providerId'] || changes['installation'] || changes['providerName'] || changes['autoStart']) this.autoGroup();
   }
-  ngOnDestroy(): void { this.request?.unsubscribe(); this.aiRequest?.unsubscribe(); }
+  ngOnDestroy(): void { this.request?.unsubscribe(); this.stopMatching(); }
 
   load(refresh = false): void {
     this.request?.unsubscribe();
-    this.aiRequest?.unsubscribe();
+    this.stopMatching();
     this.groupError = '';
+    this.traceKey = undefined;
     this.grouping = false;
     this.showAll = false;
     if (refresh) {
       this.plan.grouping = undefined;
+      this.plan.analysisId = undefined;
+      this.plan.matchedTopics = undefined;
       this.plan.automaticLinks.clear();
     }
-    this.loading = true;
+    this.loading = false;
     this.failed = false;
     this.topics = [];
+    this.groups = [];
+    if (!refresh && this.plan.grouping && this.plan.matchedTopics) {
+      this.topics = this.plan.matchedTopics;
+      this.groups = groupTopics(this.topics, this.plan.grouping);
+      return;
+    }
+    if (!refresh && this.automatic && this.autoStart) {
+      this.autoGroup();
+      return;
+    }
+    this.loading = true;
     this.request = this.api.analyze({ job: this.job }, this.documentType).subscribe({
       next: analysis => {
         this.topics = analysis.matchMatrix.matches ?? [];

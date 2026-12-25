@@ -10,6 +10,16 @@ import { EncryptedMailVault } from './services/mail-vault.js';
 import { defaultConfig } from './config/defaults.js';
 
 describe('API', () => {
+  it('uses the saved search ID to retrieve its technical input without putting the profile in the list', async () => {
+    const api = request(createApp(new MemoryConfigStore(), new MemoryAuditLogger(), new MemoryWorkspaceStore()));
+    const { body } = await api.post('/api/jobs/search').send({}).expect(200);
+    const runs = await api.get('/api/diagnostics/runs').expect(200);
+    expect(runs.body[0]).toMatchObject({ id: body.runId, workflow: 'job-search', state: 'succeeded' });
+    expect(runs.body[0]).not.toHaveProperty('input');
+    const detail = await api.get('/api/diagnostics/runs/' + body.runId).expect(200);
+    expect(JSON.parse(detail.body.input)).toHaveProperty('sourceIds');
+  });
+
   it('only returns a reply count for the overview', async () => {
     const messages = vi.spyOn(EncryptedMailVault.prototype, 'listMessages').mockResolvedValue([]);
     try {

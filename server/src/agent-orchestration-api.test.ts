@@ -51,7 +51,7 @@ it('groups topics with the selected tool-free provider and only returns eligible
   const { app, dependencies } = await apiFixture({ provider, isolated: true });
   const job = { id: 'group', sourceId: 'demo', title: 'Techniker', company: 'Test', location: 'Halle', workModel: 'onsite',
     employmentType: 'full_time', skills: ['Lieferung', 'Betrieb'], description: '' };
-  const reply = await request(app).post('/api/applications/topic-groups')
+  const reply = await request(app).post('/api/applications/topic-groups').set('X-Analysis-Id', 'check-1')
     .send({ providerId: 'fake', runtimeTarget, job: {...job,description:'Stelle mit Schichtdienst'}, documentType: 'cover_letter',
       context: {previous: { groups:[{title:'Technische Praxis',ids:['req-2-betrieb'],
         question:{id:'req-2-betrieb',text:'Welche Maschinen?'}}],links:{'req-2-betrieb':'claim-role'} },
@@ -59,6 +59,20 @@ it('groups topics with the selected tool-free provider and only returns eligible
         feedback:'Auch die Werkstatt berücksichtigen.'} }).expect(200);
   const task = provider.requests[0]!.task;
   expect(task).toContain('Stelle mit Schichtdienst');
+  expect(task).toContain('Deterministische Voranalyse ohne KI');
+  expect(task).toContain('"portalTags":["Lieferung","Betrieb"]');
+  expect(reply.body.matches).toHaveLength(2);
+  const runs = await request(app).get('/api/diagnostics/runs').expect(200);
+  expect(runs.headers['cache-control']).toBe('no-store');
+  expect(runs.body[0]).toMatchObject({id:reply.body.analysisId, timeoutMs:90000, traceKey:'check-1', workflow:'application-topic-groups',state:'succeeded'});
+  expect(runs.text).not.toContain('Stelle mit Schichtdienst');
+  const detail = await request(app).get('/api/diagnostics/runs/' + reply.body.analysisId).expect(200);
+  expect(detail.body.input).toContain('Stelle mit Schichtdienst');
+  expect(detail.body.input).toContain('Vertretung im Versand');
+  expect(detail.text).not.toContain('100,000 users');
+  expect(detail.text).not.toContain('retryInput');
+  await request(app).delete('/api/diagnostics/runs').expect(204);
+  await request(app).get('/api/diagnostics/runs/' + reply.body.analysisId).expect(404);
   expect(task).toContain('Welche Maschinen?');
   expect(task).toContain('Vertretung im Versand');
   expect(task).toContain('Auch die Werkstatt berücksichtigen.');
@@ -361,6 +375,48 @@ describe('public agent orchestration API', { timeout: 20_000 }, () => {
       .query({ sha256: '0'.repeat(64) });
     expect(stale.status).toBe(409);
   }, 30_000);
+
+  it('combines only verified variants for the same job, identity and document type in a fresh five-role run', async () => {
+    const provider = new CapturingFakeProvider({
+      steps: [{kind:'agent_message_completed', data:{text:'<!doctype html><html><body><p>Vorschlag mit Praxisbezug</p></body></html>'}}],
+      outcome: {state:'succeeded'}
+    });
+    const {app, workspace} = await apiFixture({real:true, provider});
+    const current = application();
+    await workspace.saveApplicationCase(current);
+    const base = {workflowId:'evidence-application-package', providerId:'fake', runtimeTarget, applicationCaseId:current.id};
+    const create = async (prompt:string, variants?: unknown[]) => {
+      const result = await request(app).post('/api/agent-orchestrations').send({...base, prompt, variants}).expect(202);
+      const done = await waitForStatus(app, result.body.id);
+      expect(done.body.status).toBe('succeeded');
+      const final = done.body.artifactRefs.find((item:{outputRef:string}) => item.outputRef === 'final_html');
+      return {id:result.body.id, sha256:final.sha256};
+    };
+    const a = {slot:'A', ...await create('Erste Fassung')};
+    const b = {slot:'B', ...await create('Zweite Fassung', [a])};
+    const c = await create('Einstieg aus A und Schluss aus B', [a,b]);
+    expect(new Set([a.id,b.id,c.id]).size).toBe(3);
+    const tasks = provider.requests.filter(item => item.metadata?.orchestrationId === c.id);
+    expect(tasks).toHaveLength(5);
+    for (const {task} of tasks) {
+      expect(task).toContain('Einstieg aus A und Schluss aus B');
+      const variants = JSON.parse(task.split('<input reference="comparison_drafts">')[1]!.split('</input>')[0]!);
+      expect(variants).toEqual([{...a,text:'Vorschlag mit Praxisbezug'},{...b,text:'Vorschlag mit Praxisbezug'}]);
+    }
+    const prompt = await request(app).get('/api/agent-orchestrations/' + c.id + '/result-prompt').query({sha256:c.sha256}).expect(200);
+    expect(prompt.body).toEqual({prompt:'Einstieg aus A und Schluss aus B',sources:[{id:a.id,slot:'A'},{id:b.id,slot:'B'}]});
+    expect(prompt.headers['cache-control']).toBe('no-store');
+    const invalid = (variants:unknown[], applicationCaseId=current.id) => request(app).post('/api/agent-orchestrations')
+      .send({...base, prompt:'Noch eine Fassung', variants, applicationCaseId});
+    await invalid([a, {...a,slot:'B'}]).expect(400);
+    await invalid([{...a,sha256:'0'.repeat(64)}]).expect(409);
+    const other = {...current, id:'88888888-8888-4888-8888-888888888888'};
+    for (const change of [{job:{...current.job,id:'another-job'}},{documentType:'cv' as const},{identityMode:'incognito' as const}]) {
+      await workspace.saveApplicationCase({...other,...change});
+      await invalid([a],other.id).expect(409);
+    }
+    expect(provider.requests).toHaveLength(15);
+  }, 30000);
 
   it('binds a cover letter to an approved CV revision and fails closed when the binding breaks', async () => {
     const finalHtml = '<!doctype html><html lang="de"><head><title>Gebundenes Anschreiben</title></head><body><h1>Gebundenes Anschreiben</h1><p>Sicherer Inhalt</p></body></html>';

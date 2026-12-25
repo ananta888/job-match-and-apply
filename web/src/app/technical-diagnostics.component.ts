@@ -1,3 +1,5 @@
+import { AgentProgressComponent } from './agent-progress.component';
+import { RunAnalysisComponent } from './run-analysis.component';
 import { Component, Input, OnChanges, OnDestroy, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Subscription, type Observable } from 'rxjs';
@@ -39,7 +41,7 @@ interface Target { provider: AgentProvider; installation: AgentProviderInstallat
 
 @Component({
   selector: 'app-technical-diagnostics',
-  imports: [FormsModule],
+  imports: [FormsModule, RunAnalysisComponent, AgentProgressComponent],
   templateUrl: './technical-diagnostics.component.html',
   styleUrl: './technical-diagnostics.component.scss'
 })
@@ -54,10 +56,13 @@ export class TechnicalDiagnosticsComponent implements OnChanges, OnDestroy {
   @Input() demo = true;
   @Input() focusArea: Area = 'search';
   @Input() loading = false;
+  @Input() runId?: string;
+  showRuns = false;
   readonly open = output<'sources' | 'agents' | 'ai' | 'refresh'>();
   private readonly api = inject(ApiService);
   private readonly subscriptions = new Subscription();
   readonly results = signal<Partial<Record<Area, DiagnosticResult>>>({});
+  traceKey?: string;
   readonly active = signal<Area | undefined>(undefined);
   readonly guidance = guidance;
   targets: Target[] = [];
@@ -65,6 +70,7 @@ export class TechnicalDiagnosticsComponent implements OnChanges, OnDestroy {
   portal = 'arbeitsagentur';
 
   ngOnChanges(changes: Record<string, unknown>) {
+    if (changes['runId']) this.showRuns = !!this.runId;
     if (changes['profile'] || changes['providers'] || changes['selectedProvider']) {
       this.targets = this.providers.flatMap(provider => (provider.installations ?? []).map(installation => ({
         provider, installation, key: JSON.stringify([provider.id, installation.runtimeTarget,
@@ -126,7 +132,8 @@ export class TechnicalDiagnosticsComponent implements OnChanges, OnDestroy {
     else {
       const t = this.target;
       if (!t || this.blocker(t)) return;
-      request = this.api.testAgent(t.provider.id, t.installation);
+      this.traceKey = crypto.randomUUID();
+      request = this.api.testAgent(t.provider.id, t.installation, this.traceKey);
     }
     this.clear(area);
     this.active.set(area);

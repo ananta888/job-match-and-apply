@@ -165,10 +165,12 @@ export class AgentControlCenter {
   private ordinal = 0;
   private scheduling = false;
   private disposed = false;
-  private filterText?: (text: string, request: AgentRunRequest) => Promise<string>;
+  private filterText?: (text: string, request: AgentRunRequest, runId?: string) => Promise<string>;
+  private finished?: (id: string, state: string, code?: string) => void;
 
-  configurePromptFilter(filter: NonNullable<AgentControlCenter['filterText']>): void {
+  configurePromptFilter(filter: NonNullable<AgentControlCenter['filterText']>, finished?: AgentControlCenter['finished']): void {
     this.filterText = filter;
+    this.finished = finished;
   }
 
   private domainToolFactory: AgentControlCenterOptions['domainToolFactory'];
@@ -630,7 +632,7 @@ export class AgentControlCenter {
       if (domainTools) this.activeDomainTools.set(runId, domainTools);
       const providerRequest = { ...run.request, metadata: { ...run.request.metadata } };
       delete providerRequest.metadata.retryInput;
-      if (this.filterText) providerRequest.task = await this.filterText(run.request.task, run.request);
+      if (this.filterText) providerRequest.task = await this.filterText(run.request.task, run.request, runId);
       const handle = await provider.start({
         runId, request: providerRequest, installation,
         emit: (draft) => this.emit(runId, draft, 'provider'),
@@ -658,6 +660,7 @@ export class AgentControlCenter {
         await this.emit(runId, { kind: 'run_completed', data: { state: run.state } });
       }
     } finally {
+      this.finished?.(runId, run.state, run.failure?.code);
       // Revocation is idempotent and owned by the factory/session. A provider
       // process cannot keep using a capability after its run becomes terminal.
       const bridge = this.activeDomainTools.get(runId);

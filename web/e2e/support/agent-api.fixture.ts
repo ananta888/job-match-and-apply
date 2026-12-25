@@ -835,6 +835,7 @@ export class AgentApiStub {
       return this.json(route, { key: decodeURIComponent(jobInventoryAppliedMatch[1]!), category: 'inbox', status: { applied: body.applied, ...(body.applied ? { manualApplied: { at: FIXED_TIME, note: body.note } } : {}), cases: [], documents: [], appliedWith: [], tracking: [] } });
     }
     if (method === 'GET' && path === '/api/assistant/status') return this.json(route, { available: true, note: 'Synthetisches Offline-Fixture.' });
+    if (method === 'GET' && path === '/api/diagnostics/runs') return this.json(route, []);
     if (method === 'GET' && path === '/api/agents/version-approvals') return this.json(route, { schemaVersion: 1, updatedAt: null, approvals: [] });
     if (method === 'GET' && path === '/api/agents/providers/credentials') return this.json(route, []);
     if (method === 'GET' && path === '/api/application-cases/source-cv-candidates') return this.json(route, []);
@@ -1319,6 +1320,14 @@ export class AgentApiStub {
     if (method === 'GET' && path === '/api/agents/workflows') return this.json(route, WORKFLOWS);
     if (method === 'GET' && path === '/api/agents/queue') return this.json(route, this.queueSnapshot);
     if (method === 'GET' && path === '/api/agents/recovery') return this.json(route, { runs: [...this.recoveries.values()] });
+    if (method === 'GET' && path.endsWith('/result-prompt')) {
+      const id = path.split('/').at(-2)!;
+      const item = this.orchestrationCreateRequests[Number(id.slice(-12)) - 1];
+      if (!item || !this.orchestrations.has(id) || url.searchParams.get('sha256') !== '7'.repeat(64)) {
+        return this.json(route, {error:'Kein Versionsauftrag'}, 404);
+      }
+      return this.json(route, {prompt:item.prompt});
+    }
     const orchestrationHtmlMatch = path.match(/^\/api\/agent-orchestrations\/([^/]+)\/result\.html$/);
     if (method === 'GET' && orchestrationHtmlMatch) {
       const orchestration = this.orchestrations.get(decodeURIComponent(orchestrationHtmlMatch[1]));

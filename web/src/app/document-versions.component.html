@@ -1,0 +1,42 @@
+<button class="launcher" type="button" aria-haspopup="dialog" (click)="open(comparison)">
+  <b>{{ versions.length === 1 ? 'Version überarbeiten' : 'Versionen vergleichen' }}</b>
+  <span>{{ versions.length }} {{ versions.length === 1 ? 'Fassung' : 'Fassungen' }} ↗</span>
+</button>
+<dialog #comparison aria-label="Dokumentversionen vergleichen" (close)="close()">
+  @if (opened()) {
+    <header>
+      <div><h2>{{ documentName }} · {{ versions.length > 1 ? 'Versionen vergleichen' : 'Version überarbeiten' }}</h2>
+      <p>{{ job }}</p></div>
+      <button type="button" (click)="comparison.close()" autofocus>Schließen</button>
+    </header>
+    <div class="panes" [class.single]="versions.length === 1">
+      @for (slot of slots; track slot) {
+        @if (version(slot); as source) {
+          <section [class.chosen]="include[slot]">
+            <div class="tools">
+              <label><input type="checkbox" [(ngModel)]="include[slot]"> {{ slot }} verwenden</label>
+              <select [attr.aria-label]="'Version ' + slot" [ngModel]="source.id" (ngModelChange)="select(slot, $event)">
+                @for (v of versions; track v.id; let i = $index) {
+                  <option [value]="v.id">V{{ versions.length - i }} · {{ v.createdAt | date:'dd.MM.yyyy HH:mm' }} · {{ v.provider }}</option>
+                }
+              </select>
+            </div>
+            <iframe sandbox [src]="source.url" [title]="documentName + ' · Fassung ' + slot"></iframe>
+            <details><summary>Prompt anzeigen</summary><pre tabindex="0">{{ prompts()[source.id] || 'Auftrag wird geladen …' }}</pre></details>
+          </section>
+        }
+      }
+    </div>
+    <footer>
+      <label>Was soll die neue Fassung ändern?
+        <textarea [(ngModel)]="instruction" rows="2" maxlength="4000"
+          [placeholder]="versions.length > 1 ? 'Zum Beispiel den Einstieg aus A übernehmen, die Beispiele aus B kürzen.' : 'Zum Beispiel die wichtigsten Erfahrungen nach vorn stellen.'"></textarea>
+      </label>
+      <div class="actions">
+        <p>{{ !sources.length ? 'Wähle mindestens eine Fassung.' : blocked || (provider + ' erhält den ausgewählten Text und deinen Wunsch. Die bisherigen Versionen bleiben erhalten.') }}</p>
+        <button class="create" type="button" (click)="start(comparison)"
+          [disabled]="busy || !!blocked || !sources.length || !instruction.trim()">Neue Fassung erstellen</button>
+      </div>
+    </footer>
+  }
+</dialog>

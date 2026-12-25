@@ -54,7 +54,7 @@ export function groupTopics(topics: ApplicationTopic[], suggestions?: Applicatio
       }
       if (members.length) groups.push({ title: group.title, members });
     }
-    if (remaining.size) groups.push({ title: 'Weitere Angaben der Anzeige', members: [...remaining.values()] });
+
     return groups;
   }
   const categories = new Map<string, ApplicationTopic[]>();
@@ -112,6 +112,10 @@ export class TopicPlan {
   readonly choices = new Map<string, Exclude<TopicChoice, 'auto'>>();
   personal = true;
   grouping?: ApplicationTopicGroups;
+  analysisId?: string;
+  matchedTopics?: ApplicationTopic[];
+  reviewOnly = false;
+  matching = false;
   feedback = '';
   readonly automaticLinks = new Map<string, string>();
 

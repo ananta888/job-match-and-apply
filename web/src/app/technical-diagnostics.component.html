@@ -1,3 +1,10 @@
+<div class="views" role="group" aria-label="Technische Ansicht">
+  <button type="button" class="outline" [attr.aria-pressed]="!showRuns" (click)="showRuns=false">Techniktests</button>
+  <button type="button" class="outline" [attr.aria-pressed]="showRuns" (click)="showRuns=true">Laufanalyse</button>
+</div>
+@if (showRuns) {
+  <app-run-analysis [runId]="runId" />
+} @else {
 <section class="intro">
   <div><h2>Was funktioniert schon?</h2>
     <p>Die Erkennung läuft lokal. Erst ein Test fragt das gewählte Portal oder Modell an.</p>
@@ -57,6 +64,10 @@
       <button type="button" class="link" (click)="open.emit('ai')">KI einrichten</button>
       <button type="button" class="link" (click)="open.emit('agents')">Agent Center</button>
     </div>
+    @if (traceKey && (active() === 'agent' || results().agent)) {
+      <app-agent-progress roleName="Modelltest" [traceKey]="traceKey"
+        [state]="active() === 'agent' ? 'running' : results().agent?.code === 'ok' ? 'succeeded' : 'failed'" />
+    }
     @if (results().agent; as r) {
       <div class="result" [class.ok]="r.code === 'ok'" role="status">
         <strong>{{ r.code === 'ok' ? 'Modell antwortet · Prüfcode korrekt' : 'Modelltest fehlgeschlagen' }}</strong>
@@ -100,3 +111,4 @@ npm run job-mcp:smoke</pre>
     <p>Bei einem Fehler zuerst den genannten Installationsschritt wiederholen. Danach die App neu starten und „Neu erkennen“ wählen.</p>
   </details>
 </section>
+}

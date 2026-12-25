@@ -10,7 +10,8 @@ async function openSection(page: Page, label: string): Promise<void> {
   await navigation.click();
 }
 
-async function openPipelineWorkbench(page: Page): Promise<void> {
+async function openPipelineWorkbench(page: Page, mode: 'local' | 'automatic' = 'local'): Promise<void> {
+  if (mode === 'local') await page.addInitScript(() => localStorage.setItem('jobmatch.topicProvider', 'off'));
   await openSection(page, 'Bewerbung');
   await page.locator('.application-docs button.compact').first().click();
   await expect(page.getByTestId('case-pipeline-workbench')).toBeVisible();
@@ -33,6 +34,43 @@ const VALID_ITERATION_MANIFEST = JSON.stringify({
 
 test.describe('Bewerbungspipeline – offline browser contract', () => {
   for (const width of [390, 1440]) {
+    test(`compares saved versions and requests a separate draft from the selected texts at ${width}px`, async ({page, agentApi}) => {
+      test.setTimeout(75000);
+      agentApi.seedPipelineCase();
+      await page.setViewportSize({width,height:960});
+      await openPipelineWorkbench(page);
+      const start = page.getByTestId('application-agent-start');
+      const versions = page.locator('app-document-versions');
+      await start.click();
+      await expect(versions).toContainText('Version überarbeiten');
+      await start.click();
+      await versions.getByRole('button',{name:/Versionen vergleichen/}).click();
+      const dialog = versions.getByRole('dialog');
+      await expect(dialog.locator('iframe[sandbox]')).toHaveCount(2);
+      await expect(dialog.getByRole('button',{name:'Neue Fassung erstellen'})).toBeDisabled();
+      await dialog.locator('summary').first().click();
+      await expect(dialog.locator('pre').first()).toContainText('Erstelle ein belegbasiertes');
+      const a = await dialog.getByLabel('Version A').inputValue();
+      const b = await dialog.getByLabel('Version B').inputValue();
+      expect(a).not.toBe(b);
+      if (width === 390) await dialog.getByLabel('A verwenden').uncheck();
+      const instruction = 'Bitte präziser formulieren und Beispiele kürzen.';
+      await dialog.getByRole('textbox').fill(instruction);
+      expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await expectAxeClean(page,'app-document-versions dialog');
+      await dialog.getByRole('button',{name:'Neue Fassung erstellen'}).click();
+      await expect(versions).toContainText('3 Fassungen');
+      const request = agentApi.orchestrationCreateRequests[2]!;
+      expect(request.prompt).toContain(instruction);
+      const refs = [{slot:'A',id:a,sha256:'7'.repeat(64)},{slot:'B',id:b,sha256:'7'.repeat(64)}];
+      expect(request.variants).toEqual(width === 390 ? refs.slice(1) : refs);
+      await versions.getByRole('button',{name:/Versionen vergleichen/}).click();
+      await expect(dialog.getByLabel('Version A').locator('option')).toHaveCount(3);
+      await dialog.getByLabel('Version A').selectOption(b);
+      await expect(dialog.getByLabel('Version B')).not.toHaveValue(b);
+      await page.keyboard.press('Escape');
+    });
+
     test(`uses automatic topic defaults and sends only selected preferences at ${width}px`, async ({ page, agentApi }) => {
       agentApi.seedPipelineCase();
       await page.setViewportSize({ width, height: 1000 });
@@ -90,6 +128,7 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
       await page.route('**/api/applications/topic-groups', route => {
         if (attempts++) return route.fulfill({ status: 502, json: { code: 'openrouter_output_truncated' } });
         return route.fulfill({ json: {
+          matches, analysisId: 'test-analysis',
           groups: [
             { title: 'Ausbildung & Praxis', ids: ['req-0-test', 'req-1-test', 'req-6-test'] },
             { title: 'Datenverarbeitung', ids: ['req-2-test', 'req-3-test'] },
@@ -104,12 +143,13 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
           links: { 'req-3-test': 'fixture-claim' }
         } });
       });
-      await openPipelineWorkbench(page);
+      await openPipelineWorkbench(page, width === 390 ? 'automatic' : 'local');
       const topics = page.getByTestId('application-topics');
       await expect(topics.getByRole('combobox')).toHaveCount(0);
-      if (width === 390) await topics.getByRole('checkbox', { name: /Anzeigen mit diesem Anbieter/ }).check();
-      else await topics.getByRole('button', { name: 'Mit KI abgleichen' }).click();
-      await expect(topics.locator('.group')).toHaveCount(4);
+      if (width === 1440) await topics.getByRole('button', { name: 'Mit KI abgleichen' }).click();
+      await expect(topics.locator('.group')).toHaveCount(3);
+      await expect(topics).toContainText('Mit KI abgeglichen');
+      await expect(topics).not.toContainText('Weitere Angaben der Anzeige');
       await topics.getByText('Datenverarbeitung').click();
       const sql = topics.getByRole('combobox', { name: /SQL/ });
       await expect(sql).toHaveValue('auto');

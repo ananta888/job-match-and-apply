@@ -635,7 +635,8 @@ test.describe('Agent Center – offline browser contract', () => {
   });
 
   test('matches reviewed desktop, tablet and mobile baselines', async ({ page, agentApi }) => {
-    agentApi.seedVisualRun();
+    const visual = agentApi.seedVisualRun();
+    await page.clock.setFixedTime(new Date(Date.parse(visual.startedAt!) + 125_000));
     const viewports = [
       { name: 'desktop', width: 1440, height: 1000 },
       { name: 'tablet', width: 900, height: 1100 },

@@ -1,0 +1,39 @@
+:host { display:block; min-width:0; margin:14px 0; }
+* { box-sizing:border-box; }
+button,select,textarea { background:white; color:inherit; border:1px solid var(--color-border); border-radius:9px; font:inherit; padding:9px 12px; }
+button,summary,select,input { cursor:pointer; }
+button:hover { border-color:var(--color-primary); }
+.launcher,header,.tools,.actions { display:flex; align-items:center; gap:12px; justify-content:space-between; flex-wrap:wrap; }
+.launcher { width:100%; background:#f6f5ff; color:#48379b; padding:14px 16px; }
+.launcher span { font-size:13px; }
+dialog { width:min(1440px,96vw); max-width:none; max-height:94dvh; padding:0; border:0; border-radius:18px; color:#212942; background:white; font-size:14px; }
+dialog::backdrop { background:#151b35a6; }
+header,footer { background:white; padding:16px 20px; }
+header { position:sticky; top:0; z-index:1; border-bottom:1px solid var(--color-border); }
+header div,.actions p { flex:1 1 200px; min-width:0; overflow-wrap:anywhere; }
+p,h2,pre { margin:0; }
+p { font-size:13px; color:#525e70; line-height:1.55; }
+h2 { font-size:19px; margin-bottom:5px; }
+.panes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; padding:16px 20px; background:#f2f4f8; align-items:start; }
+.single { grid-template-columns:minmax(0,820px); justify-content:center; }
+section { border:1px solid #d5dae4; border-radius:12px; overflow:hidden; background:white; }
+.chosen { border-color:#7966cf; box-shadow:0 0 0 1px #7966cf; }
+.tools { padding:12px 14px; }
+label,summary { font-weight:650; }
+input { accent-color:#5943bc; }
+select { min-width:0; max-width:100%; font-size:13px; flex:1; }
+summary { color:#503899; padding:10px 14px; }
+pre { white-space:pre-wrap; overflow-wrap:anywhere; overflow:auto; max-height:165px; padding:4px 14px 12px; font:inherit; line-height:1.55; }
+iframe { display:block; width:100%; height:clamp(300px,49dvh,800px); border:none; border-block:1px solid var(--color-border); }
+textarea { display:block; width:100%; resize:vertical; margin:7px 0 12px; font-weight:400; }
+.create { font-weight:650; color:white; background:#523bb4; }
+.create:disabled { background:#e9e9ef; color:#55596a; cursor:default; }
+@media(min-width:761px) { .panes:has(details[open]) iframe { height:clamp(260px,calc(49dvh - 165px),635px); } }
+@media(max-width:760px) {
+  .panes { grid-template-columns:minmax(0,1fr); padding:12px; }
+  header,footer { padding:12px; }
+  header div { flex-basis:135px; }
+  h2 { font-size:16px; }
+  .create { width:100%; }
+  select { flex-basis:100%; }
+}

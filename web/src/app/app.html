@@ -111,7 +111,7 @@
 
     @if (section === 'diagnostics') {
       @defer (on immediate) {
-        <app-technical-diagnostics [providers]="agentProviders" [profile]="agentConfigProfile?.profile"
+        <app-technical-diagnostics [runId]="analysisRunId" [providers]="agentProviders" [profile]="agentConfigProfile?.profile"
           [selectedProvider]="diagnosticProvider || agentOrchestrationForm.providerId"
           [selectedInstallation]="diagnosticInstallation || selectedAgentOrchestrationInstallation()"
           [sources]="sources" [runtime]="mcpRuntime" [capabilities]="capabilities" [demo]="config?.mcp?.mode !== 'stdio'"
@@ -747,14 +747,8 @@
 
                 @if (cvAiRun; as run) {
                   <section class="cv-ai-status" data-testid="cv-ai-status" aria-labelledby="cv-ai-status-heading">
-                    <div class="panel-head"><div><span class="kicker">GETRENNTER AI-LAUF</span><h4 id="cv-ai-status-heading" tabindex="-1">{{ cvAiRunStatusLabel(run.status, run) }}</h4></div><div class="cv-ai-actions"><button class="secondary compact" type="button" (click)="refreshCvAiRun()" [disabled]="cvAiBusy">Status aktualisieren</button>@if (cvAiCanCancel(run)) { <button class="secondary compact" data-testid="cv-ai-cancel" type="button" (click)="cancelCvAiStructuring()" [disabled]="cvAiBusy || run.status === 'cancel_requested'">Lauf abbrechen</button> }</div></div>
-                    <label [for]="'cv-ai-progress-' + run.id">Fortschritt: {{ cvAiRunStatusLabel(run.status, run) }}</label>
-                    @if (run.status === 'running') {
-                      <progress [id]="'cv-ai-progress-' + run.id" data-testid="cv-ai-progress-running">läuft</progress>
-                      <p class="field-help" data-testid="cv-ai-elapsed">{{ cvAiElapsedLabel(run) }}</p>
-                    } @else {
-                      <progress [id]="'cv-ai-progress-' + run.id" max="5" [value]="cvAiProgressValue(run)">{{ cvAiProgressValue(run) }} von 5</progress>
-                    }
+                    <div class="panel-head"><div><span class="kicker">LEBENSLAUF · KI-ANALYSE</span><h4 id="cv-ai-status-heading" tabindex="-1">{{ cvAiRunStatusLabel(run.status, run) }}</h4></div><div class="cv-ai-actions"><button class="secondary compact" type="button" (click)="refreshCvAiRun()" [disabled]="cvAiBusy">Status aktualisieren</button>@if (cvAiCanCancel(run)) { <button class="secondary compact" data-testid="cv-ai-cancel" type="button" (click)="cancelCvAiStructuring()" [disabled]="cvAiBusy || run.status === 'cancel_requested'">Lauf abbrechen</button> }</div></div>
+                    <app-agent-progress roleName="Lebenslauf strukturieren" [runId]="run.id" [state]="run.status" />
                     <dl class="cv-ai-run-meta"><div><dt>Provider</dt><dd>{{ cvAiProviderLabel(run.provider.id) }} · {{ run.provider.version }}</dd></div><div><dt>Versuch</dt><dd>{{ run.attempt }}</dd></div><div><dt>Gestartet</dt><dd>{{ run.createdAt | date:'short' }}</dd></div><div><dt>Laufdaten werden gelöscht am</dt><dd>{{ run.expiresAt | date:'short' }}</dd></div></dl>
                     <details class="cv-fact-technical"><summary>Technische Details</summary><p>Import-Revision {{ run.binding.cvImportRevision }} · <code>{{ run.binding.cvImportSha256 }}</code></p></details>
                     @if (run.failure; as failure) { <div class="warning-box" role="alert"><strong>{{ cvAiFailureLabel(failure.code) }}</strong><p>{{ failure.retryable ? 'Du kannst es nach erneuter Datenfreigabe noch einmal versuchen.' : 'Ein einfacher neuer Versuch hilft hier meist nicht.' }} Deine Angaben im Lebenslauf sind unverändert.</p><p class="field-help">Fehlercode: <code>{{ failure.stage }} · {{ failure.code }}</code></p> <ng-container *ngTemplateOutlet="diagnosticLink" /></div> }
@@ -1009,10 +1003,21 @@
               </div></article>
               <article><span>2</span><div><h3>HTML automatisch ansehen</h3><p>Nach dem fünften Agenten wird das Ergebnis direkt unten eingeblendet. JSON-Pakete, Reviews und Freigaben müssen für die Anzeige nicht geöffnet werden.</p>@if (cvAgentOrchestration(); as currentRun) { <span class="status" [class.ok]="!!agentOrchestrationResultArtifact(currentRun)">{{ agentOrchestrationResultArtifact(currentRun) ? 'HTML bereit' : agentOrchestrationStatusLabel(currentRun.status) }}</span> }</div></article>
             </div>
+            @if (cvSelectedApplicationCase(); as application) {
+              @for (item of [application]; track item.id) {
+                @let versions = documentVersions(item);
+                @if (versions.length) {
+                  <app-document-versions [versions]="versions" [documentName]="applicationDocumentLabel(item.documentType)"
+                    [job]="item.job.title + ' · ' + item.job.company" [provider]="cvAiProviderLabel(agentOrchestrationForm.providerId)"
+                    [busy]="agentOrchestrationBusy" [blocked]="cvAgentStartUnavailableReason()"
+                    (revise)="startCvAgentOrchestration($event)" />
+                }
+              }
+            }
             @if (cvAgentOrchestration(); as orchestration) {
               <section class="cv-agent-progress" aria-labelledby="cv-agent-progress-heading"><div class="panel-head"><div><span class="kicker">ROOT-ORCHESTRIERUNG</span><h3 id="cv-agent-progress-heading">Agentenlauf {{ orchestration.status }}</h3></div><div class="cv-inline-actions"><button class="secondary compact" type="button" (click)="refreshCvAgentStatus()" [disabled]="cvAgentStatusBusy()">Status aktualisieren</button><button class="secondary compact" type="button" (click)="openCvAgentOrchestration()">Im Agent Center öffnen</button></div></div>
                 <p class="snapshot-time" data-testid="career-run-origin">Gestartet: {{ orchestration.createdAt | date:'dd.MM.yyyy HH:mm' }} · Anbieter: {{ agentProviderName(orchestration.providerId) }}</p>
-                <ol>@for (node of orchestration.nodes; track node.nodeId) { <li><span class="run-state" [attr.data-state]="node.status"></span><div><strong>{{ node.role }}</strong><small>{{ node.status }} · {{ node.attempts }} Versuch(e)</small></div>@if (node.status === 'failed' || node.status === 'policy_blocked') { <button class="primary compact" type="button" [attr.data-testid]="'node-retry-' + node.nodeId" [disabled]="applicationRetryBusy" (click)="retryOrchestrationNode(orchestration, node.nodeId)">Schritt wiederholen</button> }</li> }</ol>
+                <ol>@for (node of orchestration.nodes; track node.nodeId) { <li><app-agent-progress [roleName]="node.role" [state]="node.status" [runId]="latestAgentOrchestrationNodeRun(node)" [timeoutMs]="node.timeoutMs" [attempts]="node.attempts" />@if (node.status === 'failed' || node.status === 'policy_blocked') { <button class="primary compact" type="button" [attr.data-testid]="'node-retry-' + node.nodeId" [disabled]="applicationRetryBusy" (click)="retryOrchestrationNode(orchestration, node.nodeId)">Schritt wiederholen</button> }</li> }</ol>
                 @if (agentOrchestrationResultUrl(orchestration); as resultUrl) {
                   <section class="agent-final-html cv-agent-final-html" aria-labelledby="cv-agent-final-html-heading">
                     <div><span class="kicker">FÜNFTER AGENT · FERTIG</span><h4 id="cv-agent-final-html-heading">Finale HTML-Version</h4><p>Das Ergebnis ist vollständig und wird direkt angezeigt.</p></div>
@@ -1106,9 +1111,9 @@
               }
               @if (draft) { <textarea [(ngModel)]="draft.content" aria-label="Bewerbungsentwurf"></textarea><div class="warnings">@for (warning of draft.warnings; track warning) { <p>◇ {{ warning }}</p> }</div> } @else { <div class="empty compact-empty"><span>✦</span><h3>Entwurf erstellen</h3><p>Der lokale Assistent formuliert eine sichere Basis ohne erfundene Erfahrung.</p><button class="primary" (click)="prepareApplication()">Entwurf erzeugen</button></div> }
             </article></section>
-            @if (!caseShowsTopics(match)) {
+            @if (!selectedApplicationCase() || (!caseShowsTopics(match) && selectedApplicationCase()?.job?.id === match.job.id)) {
               @defer (on immediate) {
-                <app-application-topics [claims]="candidateProfile?.claims ?? []"
+                <app-application-topics (inspect)="inspectRun($event)" [claims]="candidateProfile?.claims ?? []"
                     [providerId]="agentOrchestrationForm.providerId" [providerName]="cvAiProviderLabel(agentOrchestrationForm.providerId)"
                     [installation]="selectedAgentOrchestrationInstallation()" (setup)="openAiSetup()" (diagnostics)="select('diagnostics')" [job]="match.job" [documentType]="documentType"
                   [plan]="topicPlan(match.job, documentType)" (openProfile)="select('identity')" />
@@ -1142,11 +1147,21 @@
                 </div>
                 @if (application.identityMode === 'incognito') { <div class="warning-box" role="status"><strong>Finalisierung gesperrt</strong><p>Inkognito-Identitäten sind ausschließlich für Vorschau und UI-Tests erlaubt. Freigabe und Export bleiben serverseitig blockiert.</p></div> }
                 @defer (on immediate) {
-                  <app-application-topics [claims]="candidateProfile?.claims ?? []"
+                  <app-application-topics (inspect)="inspectRun($event)" [claims]="candidateProfile?.claims ?? []"
                     [providerId]="agentOrchestrationForm.providerId" [providerName]="cvAiProviderLabel(agentOrchestrationForm.providerId)"
                     [installation]="selectedAgentOrchestrationInstallation()" (setup)="openAiSetup()" (diagnostics)="select('diagnostics')" [job]="application.job" [documentType]="application.documentType"
+                    [autoStart]="!caseTopicPlan(application).reviewOnly && (!selectedMatch || selectedMatch.job.id !== application.job.id || caseShowsTopics(selectedMatch)) && !['approved','exported','dry_run','submitted','closed'].includes(application.state)"
                     [plan]="caseTopicPlan(application)" (openProfile)="select('identity')" />
                 }
+              @for (item of [application]; track item.id) {
+                @let versions = documentVersions(item);
+                @if (versions.length) {
+                  <app-document-versions [versions]="versions" [documentName]="applicationDocumentLabel(item.documentType)"
+                    [job]="item.job.title + ' · ' + item.job.company" [provider]="cvAiProviderLabel(agentOrchestrationForm.providerId)"
+                    [busy]="agentOrchestrationBusy" [blocked]="applicationAgentStartUnavailableReason()"
+                    (revise)="startApplicationAgentOrchestration($event)" />
+                }
+              }
                 <section class="cv-agent-progress" data-testid="application-agent-chain" aria-labelledby="application-agent-heading">
                   <div class="panel-head"><div><span class="kicker">FÜNF AGENTEN · {{ application.documentType === 'cv' ? 'LEBENSLAUF' : (application.documentType === 'cover_letter' ? 'ANSCHREIBEN' : 'E-MAIL') }}</span><h4 id="application-agent-heading">Agentenlauf für diesen Fall</h4><p>Evidence, Author, ATS, Recruiter/Style und Finalizer laufen automatisch durch. Anschreiben und E-Mail bauen logisch auf dem gebundenen Lebenslauf auf.</p></div><span class="status" [class.ok]="!!application.sourceCv">{{ application.sourceCv ? 'CV-gebunden' : 'ohne CV-Bindung' }}</span></div>
                   @if (application.sourceCv; as boundCv) { <p class="info-box">Basis: CV-Fall <code>{{ boundCv.caseId }}</code> · Revision <code>{{ boundCv.revisionId }}</code></p> }
@@ -1160,7 +1175,7 @@
                     <div class="cv-inline-actions"><span class="status">{{ agentOrchestrationStatusLabel(orchestration.status) }}</span><button class="secondary compact" type="button" (click)="refreshApplicationAgentStatus()" [disabled]="agentOrchestrationBusy">Status aktualisieren</button><button class="secondary compact" type="button" (click)="openApplicationAgentOrchestration()">Im Agent Center öffnen</button></div>
                     @if (orchestration.runConfig; as runConfig) { <p class="agent-config-contract-note" data-testid="application-run-config">Eingefroren: {{ agentProviderName(runConfig.providerId) }} · {{ runConfig.model || 'Profilstandard' }} · Workflow {{ runConfig.workflowVersion }} · Laufzeit {{ runConfig.runtimeTarget }}</p> }
                     <p class="snapshot-time" data-testid="career-run-origin">Gestartet: {{ orchestration.createdAt | date:'dd.MM.yyyy HH:mm' }} · Anbieter: {{ agentProviderName(orchestration.providerId) }}</p>
-                <ol>@for (node of orchestration.nodes; track node.nodeId) { <li><span class="run-state" [attr.data-state]="node.status"></span><div><strong>{{ node.role }}</strong><small>{{ node.status }} · {{ node.attempts }} Versuch(e)</small></div>@if (node.status === 'failed' || node.status === 'policy_blocked') { <button class="primary compact" type="button" [attr.data-testid]="'node-retry-' + node.nodeId" [disabled]="applicationRetryBusy" (click)="retryOrchestrationNode(orchestration, node.nodeId)">Schritt wiederholen</button> }</li> }</ol>
+                <ol>@for (node of orchestration.nodes; track node.nodeId) { <li><app-agent-progress [roleName]="node.role" [state]="node.status" [runId]="latestAgentOrchestrationNodeRun(node)" [timeoutMs]="node.timeoutMs" [attempts]="node.attempts" />@if (node.status === 'failed' || node.status === 'policy_blocked') { <button class="primary compact" type="button" [attr.data-testid]="'node-retry-' + node.nodeId" [disabled]="applicationRetryBusy" (click)="retryOrchestrationNode(orchestration, node.nodeId)">Schritt wiederholen</button> }</li> }</ol>
                     @if (applicationFinalizerRound() || applicationRetryNode() || orchestration.status === 'failed' || orchestration.status === 'waiting_for_gate' || orchestration.status === 'orphaned' || orchestration.status === 'cancelled' || orchestration.status === 'cancelling') {
                       <section class="agent-run-notices" data-testid="agent-run-notices" aria-label="Hinweise und Entscheidungen">
                         <h4>Hinweise &amp; Entscheidungen</h4>
@@ -1655,7 +1670,7 @@
                     </section>
                   }
                   <ol class="orchestration-nodes" aria-label="Orchestrierungsrollen">
-                    @for (node of orchestration.nodes; track node.nodeId) { <li [attr.data-state]="node.status"><div><span class="run-state" [attr.data-state]="node.status"></span><strong>{{ node.role }}</strong><code>{{ node.nodeId }}</code><span class="status">{{ node.status }}</span></div><p>Abhängig von: {{ node.dependsOn.join(', ') || 'Startnode' }} · Versuche {{ node.attempts }}</p><p>Run-IDs: {{ node.runIds.join(', ') || 'noch keiner' }}</p>@if (latestAgentOrchestrationNodeRun(node); as nodeRunId) { <button class="text-button" type="button" (click)="openAgentRunFromOrchestration(nodeRunId)">Letzten Node-Run öffnen</button> }@if (node.reason) { <p class="approval-block-reason">{{ node.failureCategory || 'Blockiert' }}: {{ node.reason }}</p> }@for (artifact of node.artifacts; track artifact.artifactId) { <div class="orchestration-artifact">@if (artifact.outputRef === 'final_html') { <span class="status ok">HTML</span> } @else { <span class="status">PROPOSED</span> }<code>{{ artifact.outputRef }}</code><small>{{ artifact.sha256 }}</small>@if (artifact.outputRef === 'final_html' || artifact.outputRef === 'package_proposal') { <p>Die fertige Ausgabe des fünften Agenten wird direkt darunter als HTML-Seite angezeigt.</p> } @else if (orchestration.workflowId === 'employer-response-triage' && artifact.outputRef === 'response_and_calendar_proposal') { <p>Strikt typisierter, quellen- und confidence-gebundener Mail-/Termin-/Antwortvorschlag. Eine Nutzerentscheidung ist erforderlich; Senden und Kalendereinträge bleiben gesperrt.</p><button class="secondary compact" type="button" (click)="openAgentRunFromOrchestration(artifact.runId)">Proposal im Node-Run prüfen</button> } @else if (orchestration.workflowId === 'application-next-actions' && artifact.outputRef === 'suggestions') { <p>Strikt typisierte, quellen- und confidence-gebundene nächste Schritte. Eine Nutzerentscheidung ist erforderlich; Statuswechsel, Reminder und Zusammenführungen bleiben gesperrt.</p><button class="secondary compact" type="button" (click)="openAgentRunFromOrchestration(artifact.runId)">Quell-Run prüfen</button> } @else { <p>Proposal-only; kein veröffentlichter fachlicher Übernahmepfad.</p><button class="secondary compact" type="button" (click)="openAgentRunFromOrchestration(artifact.runId)">Quell-Run prüfen</button> }</div> }</li> }
+                    @for (node of orchestration.nodes; track node.nodeId) { <li [attr.data-state]="node.status"><app-agent-progress [roleName]="node.role" [state]="node.status" [runId]="latestAgentOrchestrationNodeRun(node)" [timeoutMs]="node.timeoutMs" [attempts]="node.attempts" /><code>{{ node.nodeId }} · {{ node.role }}</code><p>Abhängig von: {{ node.dependsOn.join(', ') || 'Startnode' }} · Versuche {{ node.attempts }}</p><p>Run-IDs: {{ node.runIds.join(', ') || 'noch keiner' }}</p>@if (latestAgentOrchestrationNodeRun(node); as nodeRunId) { <button class="text-button" type="button" (click)="openAgentRunFromOrchestration(nodeRunId)">Letzten Node-Run öffnen</button> }@if (node.reason) { <p class="approval-block-reason">{{ node.failureCategory || 'Blockiert' }}: {{ node.reason }}</p> }@for (artifact of node.artifacts; track artifact.artifactId) { <div class="orchestration-artifact">@if (artifact.outputRef === 'final_html') { <span class="status ok">HTML</span> } @else { <span class="status">PROPOSED</span> }<code>{{ artifact.outputRef }}</code><small>{{ artifact.sha256 }}</small>@if (artifact.outputRef === 'final_html' || artifact.outputRef === 'package_proposal') { <p>Die fertige Ausgabe des fünften Agenten wird direkt darunter als HTML-Seite angezeigt.</p> } @else if (orchestration.workflowId === 'employer-response-triage' && artifact.outputRef === 'response_and_calendar_proposal') { <p>Strikt typisierter, quellen- und confidence-gebundener Mail-/Termin-/Antwortvorschlag. Eine Nutzerentscheidung ist erforderlich; Senden und Kalendereinträge bleiben gesperrt.</p><button class="secondary compact" type="button" (click)="openAgentRunFromOrchestration(artifact.runId)">Proposal im Node-Run prüfen</button> } @else if (orchestration.workflowId === 'application-next-actions' && artifact.outputRef === 'suggestions') { <p>Strikt typisierte, quellen- und confidence-gebundene nächste Schritte. Eine Nutzerentscheidung ist erforderlich; Statuswechsel, Reminder und Zusammenführungen bleiben gesperrt.</p><button class="secondary compact" type="button" (click)="openAgentRunFromOrchestration(artifact.runId)">Quell-Run prüfen</button> } @else { <p>Proposal-only; kein veröffentlichter fachlicher Übernahmepfad.</p><button class="secondary compact" type="button" (click)="openAgentRunFromOrchestration(artifact.runId)">Quell-Run prüfen</button> }</div> }</li> }
                   </ol>
                   @if (agentOrchestrationResultUrl(orchestration); as resultUrl) {
                     <section class="agent-final-html" aria-labelledby="agent-final-html-heading">
@@ -1758,6 +1773,7 @@
 
           <article class="panel agent-detail">
             @if (selectedAgentRun; as run) {
+              <app-agent-progress [roleName]="agentRunWorkflowTitle(run) || agentProviderName(run.providerId)" [state]="run.status" [runId]="run.id" [started]="run.startedAt" [timeoutMs]="run.request.budget.wallTimeMinutes * 60000" />
               <div class="agent-detail-head"><div><span class="kicker">RUN-DETAIL</span><h2>{{ agentProviderName(run.providerId) }}</h2><p><code>{{ run.id }}</code> · erstellt {{ run.createdAt | date:'medium' }}</p></div><span class="status run-status" [class.ok]="run.status === 'succeeded'" [attr.data-state]="run.status">{{ agentStatusLabel(run.status) }}</span></div>
               <div class="agent-context"><div><small>Aufgabe</small><p>{{ run.request.prompt }}</p></div><div><small>Schutzbereich</small><p>{{ run.request.workspaceMode === 'read_only' ? 'Nur lesen' : 'Workspace schreiben' }} · Netzwerk {{ run.request.network ? 'erlaubt' : 'gesperrt' }}</p></div><div><small>Laufzeit</small><p>{{ run.request.runtimeTarget === 'wsl' ? 'WSL · ' + (run.request.wslDistribution || 'Distribution unbekannt') : run.request.runtimeTarget === 'darwin' ? 'macOS' : run.request.runtimeTarget === 'linux' ? 'Linux' : 'Windows' }}</p></div>@if (agentRunApplication(run); as application) { <div><small>Bewerbungsfall</small><p>{{ application.job.company }} · {{ application.job.title }}</p></div> }</div>
               <section class="agent-provenance" aria-labelledby="agent-provenance-heading"><div class="panel-head"><div><span class="kicker">PROVENIENZ</span><h3 id="agent-provenance-heading">Version, Policy und Kontext</h3></div>@if (run.parentRunId) { <span class="status">Kindlauf von {{ run.parentRunId }}</span> }</div><dl><div><dt>Provider-Version</dt><dd>{{ agentRunProviderVersion(run) }}</dd></div><div><dt>Workflow</dt><dd>{{ agentRunWorkflowTitle(run) }} · {{ agentRunWorkflowVersion(run) }}</dd></div><div><dt>Policy</dt><dd>{{ agentRunPolicySummary(run) }} · {{ agentRunPolicyVersion(run) }}</dd></div><div><dt>Kontext</dt><dd>{{ agentRunContextSummary(run) }}</dd></div></dl></section>

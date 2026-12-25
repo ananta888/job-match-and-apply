@@ -94,8 +94,6 @@
 .cv-ai-status .panel-head { align-items: flex-start; }
 .cv-ai-status .panel-head h4 { margin: 3px 0 0; color: #342b66; font-size: var(--fs-2); }
 .cv-ai-status .cv-ai-actions { margin-top: 0; }
-.cv-ai-status > label { margin-top: 12px; }
-.cv-ai-status progress { width: 100%; height: 10px; margin: 6px 0 2px; accent-color: #6755d3; }
 .cv-ai-suggestions { margin-top: 18px; padding-top: 18px; border-top: 1px solid #dcd8ef; }
 .cv-ai-legacy-review { margin-top: 16px; padding: 11px 13px; border: 1px solid #ddd9eb; border-radius: 9px; background: #fbfafe; }
 .cv-ai-legacy-review > summary { cursor: pointer; color: #514778; font-size: var(--fs-2); font-weight: 800; min-height: 24px; padding: 5px 2px; box-sizing: border-box; }
@@ -210,7 +208,8 @@ details.cv-provenance > summary, .cv-fact-technical > summary { cursor: pointer;
 .cv-gates span { margin-right: 4px; }
 .cv-html-preview { width: 100%; min-height: 680px; margin-top: 13px; border: 1px solid var(--color-border); border-radius: 10px; background: white; }
 .cv-agent-progress ol { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; margin: 12px 0; padding: 0; list-style: none; }
-.cv-agent-progress li { display: grid; grid-template-columns: 9px 1fr; gap: 7px; align-items: center; padding: 9px; border: 1px solid var(--color-border); border-radius: 8px; }
+.cv-agent-progress li { display:grid; min-width:0; gap:7px; grid-template-columns:minmax(0,1fr); align-content:stretch; }
+.cv-agent-progress li app-agent-progress { margin:0; }
 .cv-agent-progress strong, .cv-agent-progress small { display: block; font-size: var(--fs-1); overflow-wrap: anywhere; }
 .cv-agent-progress small { margin-top: 3px; color: var(--color-text-tertiary); font-size: var(--fs-1); }
 

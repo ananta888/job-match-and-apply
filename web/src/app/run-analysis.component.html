@@ -1,0 +1,58 @@
+@if (!compact) {
+<header>
+  <div><h2>Laufanalyse</h2><p>Die letzten 50 Läufe seit dem Serverstart. Gefilterte Eingaben können vertrauliche Texte enthalten.</p></div>
+  <div class="actions">
+    <button type="button" (click)="refresh()" [disabled]="busy()">Aktualisieren</button>
+    <button type="button" (click)="clear()" [disabled]="busy() || !entries().length">Verlauf leeren</button>
+  </div>
+</header>
+}
+@if (error()) { <p role="alert">{{ error() }}</p> }
+@if (busy()) { <p role="status">Läufe werden geladen …</p> }
+@if (compact || entries().length) {
+  <div class="columns" [class.compact]="compact">
+    @if (!compact) {
+    <aside aria-label="Läufe">
+      <label>Läufe durchsuchen
+        <input type="search" [(ngModel)]="filter" placeholder="Modell, Rolle, Status oder ID">
+      </label>
+      <div class="list">
+        @for (entry of visible; track entry.id) {
+          <button type="button" [attr.aria-pressed]="selected === entry.id" (click)="select(entry.id)">
+            <strong>{{ label(entry.role || entry.workflow) }}</strong>
+            <span>{{ entry.provider }} · {{ entry.started | date:'dd.MM. HH:mm:ss' }}</span>
+            <small [class.problem]="entry.state !== 'succeeded'">{{ label(entry.state) }}</small>
+          </button>
+        } @empty { <p>Kein passender Lauf.</p> }
+      </div>
+    </aside>
+    }
+    @if (current(); as run) {
+      <article>
+        <div class="heading">
+          <h3>{{ label(run.workflow) }} @if (run.role) { · {{ label(run.role) }} }</h3>
+          <small [class.problem]="run.state !== 'succeeded'">{{ label(run.state) }}</small>
+        </div>
+        <dl>
+          <dt>Lauf-ID</dt><dd>{{ run.id }}</dd>
+          @if (run.parent) { <dt>Agentenkette</dt><dd>{{ run.parent }}</dd> }
+          <dt>Start</dt><dd>{{ run.started | date:'dd.MM.yyyy HH:mm:ss' }}</dd>
+          <dt>Anbieter</dt><dd>{{ run.provider }} @if (run.runtime) { · {{ run.runtime }} }</dd>
+          @if (run.model) { <dt>Modell</dt><dd>{{ run.model }}</dd> }
+          @if (run.timeoutMs) { <dt>Zeitlimit</dt><dd>{{ run.timeoutMs / 1000 }} Sekunden</dd> }
+          @if (run.elapsedMs !== undefined) { <dt>Dauer</dt><dd>{{ run.elapsedMs }} ms</dd> }
+          <dt>Eingabe</dt><dd>{{ run.size }} Bytes</dd>
+          @if (run.error) { <dt>Fehlercode</dt><dd>{{ run.error }}</dd> }
+        </dl>
+        <h4>Eingabedaten</h4>
+        @if (run.truncated) { <p>Die Ansicht ist auf 192.000 Zeichen gekürzt.</p> }
+        @for (section of blocks(); track $index) {
+          <details><summary>{{ section.title }}</summary><pre>{{ section.text }}</pre></details>
+        }
+        <details [open]="!blocks().length"><summary>Gesamte gefilterte Eingabe</summary><pre>{{ run.input }}</pre></details>
+      </article>
+    }
+  </div>
+} @else if (!busy() && !error()) {
+  <p>Hier erscheinen neue Jobsuchen, KI-Abgleiche, Agentenläufe und technische Tests.</p>
+}

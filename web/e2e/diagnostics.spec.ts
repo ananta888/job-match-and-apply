@@ -13,6 +13,7 @@ for (const width of [390, 1440]) {
       ]
     } }));
     await page.route('**/api/diagnostics/*', route => {
+      if (route.request().method() === 'GET') return route.fallback();
       calls.push(route.request().postDataJSON());
       return route.fulfill({ json: calls.length === 1 ? { code: 'policy' }
         : calls.length === 2 ? { code: 'ok', count: 8, elapsedMs: 120 }
@@ -40,6 +41,19 @@ for (const width of [390, 1440]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     const audit = await new AxeBuilder({ page }).include('app-technical-diagnostics').analyze();
     expect(audit.violations.map(v => v.id)).toEqual([]);
+    const run = {id:'test-run', workflow:'application-topic-groups', provider:'DeepSeek', model:'test-model',
+      state:'succeeded', started:'2026-12-01T10:20:30Z', elapsedMs:312, size:320, truncated:false};
+    await page.route('**/api/diagnostics/runs', route => route.fulfill({json:[run]}));
+    await page.route('**/api/diagnostics/runs/test-run', route => route.fulfill({json:{...run,
+      input:'Auftrag\n' + JSON.stringify({topics:[{topic:'cloud-architect'}],claims:[{id:0,statement:'Planung'}],previous:{groups:[]}})}}));
+    await area.getByRole('button', { name:'Laufanalyse' }).click();
+    await expect(area.getByText('test-model', {exact:true})).toBeVisible();
+    await area.getByText(/Deterministische Voranalyse/).click();
+    await expect(area.getByText(/cloud-architect/).first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const runsAudit = await new AxeBuilder({ page }).include('app-run-analysis').analyze();
+    expect(runsAudit.violations.map(v => v.id)).toEqual([]);
+    await area.getByRole('button', { name: 'Techniktests' }).click();
     await area.getByRole('button', { name: 'Quellen & MCP' }).click();
     await expect(page.getByTestId('mcp-runtime-panel')).toBeVisible();
   });

@@ -8,7 +8,26 @@
       <button type="button" class="link" (click)="plan.reset()">Alles auf Standard</button>
     }
   </header>
-  @if (loading) {
+  @if (traceKey || plan.analysisId) {
+    <app-agent-progress roleName="Stelle und Lebenslauf abgleichen" [traceKey]="traceKey"
+      [runId]="grouping || groupError ? undefined : plan.analysisId"
+      [state]="grouping ? 'running' : groupError ? 'failed' : 'succeeded'" />
+  }
+  @if (!topics.length && !plan.grouping && !loading && !failed && automatic && autoStart) {
+    <div class="overview">
+      @if (grouping || plan.matching) {
+        <strong role="status">{{ providerName }} gleicht die Stelle mit deinem Lebenslauf ab …</strong>
+        <small>Anzeige, freigegebene Profilangaben und die regelbasierte Voranalyse werden gemeinsam geprüft.</small>
+      } @else if (ready) {
+        <button type="button" class="action" (click)="groupWithAi()">Mit KI abgleichen</button>
+      } @else {
+        <strong>Für den Abgleich fehlt ein verfügbarer KI-Anbieter.</strong>
+        <button type="button" class="link" (click)="setup.emit()">KI einrichten</button>
+      }
+      @if (groupError) { <p role="status">{{ groupError }} <button type="button" class="link" (click)="diagnostics.emit()">Technik &amp; Tests öffnen</button></p> }
+      <button type="button" class="link" (click)="setAutomatic(false); load(true)">Nur lokal prüfen</button>
+    </div>
+  } @else if (loading) {
     <p role="status">Die Anforderungen werden mit deinem Profil abgeglichen …</p>
   } @else if (failed) {
     <p role="status">Der Profilabgleich ist gerade nicht verfügbar. <button class="link" type="button" (click)="load()">Erneut versuchen</button> <button type="button" class="link" (click)="diagnostics.emit()">Technik &amp; Tests öffnen</button></p>
@@ -24,7 +43,7 @@
       <div class="overview">
         <div>
           <strong>{{ groups.length }} {{ groups.length === 1 ? 'Themenbereich' : 'Themenbereiche' }}</strong>
-          <p>{{ plan.grouping ? 'Mit KI abgeglichen' : 'Lokal sortiert' }} · {{ topics.length }} {{ topics.length === 1 ? 'Einzelpunkt' : 'Einzelpunkte' }}</p>
+          <p>{{ plan.grouping ? 'Mit KI abgeglichen' : 'Lokal sortiert' }} · {{ shownCount }} {{ shownCount === 1 ? 'Einzelpunkt' : 'Einzelpunkte' }}</p>
         </div>
         @if (ready) {
           <button type="button" class="action" (click)="groupWithAi()" [disabled]="grouping">
@@ -171,7 +190,8 @@
     @if (documentType === 'cover_letter') {
       <label><input type="checkbox" [(ngModel)]="plan.clarifications"> Rückfragen zu Ton und Schwerpunkt zulassen</label>
     }
+    @if (plan.analysisId; as runId) { <button type="button" class="link" (click)="inspect.emit(runId)">Laufanalyse öffnen</button> }
     <button class="link" type="button" (click)="openProfile.emit()">Profil ergänzen</button>
-    @if (!failed) { <button class="link" type="button" [disabled]="loading" (click)="load(true)">Lokal neu prüfen</button> }
+    @if (!failed && topics.length) { <button class="link" type="button" [disabled]="loading" (click)="load(true)">Lokal neu prüfen</button> }
   </footer>
 </section>

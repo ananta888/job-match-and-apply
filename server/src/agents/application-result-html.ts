@@ -1,6 +1,32 @@
 import { Parser } from 'htmlparser2';
 import { caseSchema, parseDocumentContent } from './application-document-content.js';
 
+export function documentVariantText(html: string): string {
+  const parts: string[] = [];
+  let depth = 0;
+  let hidden = 0;
+  const parser = new Parser({
+    onopentag(name, attrs) {
+      if (!depth && name !== 'article') return;
+      depth++;
+      if (hidden || ['style', 'script', 'footer'].includes(name) || attrs.class === 'sender') hidden++;
+      if (!hidden && name === 'br') parts.push('\n');
+    },
+    ontext(text) { if (depth && !hidden) parts.push(text); },
+    onclosetag(name) {
+      if (!depth) return;
+      if (hidden) hidden--;
+      else if (!['span', 'strong', 'em', 'code'].includes(name)) parts.push('\n');
+      depth--;
+    },
+  });
+  parser.write(html);
+  parser.end();
+  const text = parts.join('').replace(/\n{3,}/g, '\n\n').trim();
+  if (!text || text.length > 60000) throw Object.assign(new Error('Diese Fassung hat keinen verwendbaren Text oder ist für den Vergleich zu lang.'), { statusCode: 409 });
+  return text;
+}
+
 const MAX_PACKAGE_FIELD_LENGTH = 200_000;
 const HASH = /^[a-f0-9]{64}$/;
 const EVIDENCE_ANNOTATION = /<!--\s*evidence:[\s\S]*?-->/gi;

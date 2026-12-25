@@ -1,3 +1,6 @@
+import { DocumentVersionsComponent, type DocumentVersion } from './document-versions.component';
+import type { DocumentRevisionRequest } from './models';
+import { AgentProgressComponent } from './agent-progress.component';
 import { TechnicalDiagnosticsComponent } from './technical-diagnostics.component';
 import { ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -87,7 +90,7 @@ function emptyMailAccount() {
 
 @Component({
   selector: 'app-root',
-  imports: [CommonModule, FormsModule, CvFactsEditorComponent, OverviewHomeComponent, ApplicationTopicsComponent, SearchProfileComponent, TechnicalDiagnosticsComponent],
+  imports: [CommonModule, FormsModule, AgentProgressComponent, DocumentVersionsComponent, CvFactsEditorComponent, OverviewHomeComponent, ApplicationTopicsComponent, SearchProfileComponent, TechnicalDiagnosticsComponent],
   templateUrl: './app.html',
   styleUrl: './app.scss'
 })
@@ -659,6 +662,12 @@ export class App implements OnInit, OnDestroy {
   diagnosticProvider = '';
   diagnosticInstallation?: AgentProviderInstallation;
 
+  analysisRunId?: string;
+  inspectRun(id: string) {
+    this.select('diagnostics');
+    this.analysisRunId = id;
+  }
+
   diagnosticsAction(action: 'sources' | 'agents' | 'ai' | 'refresh') {
     if (action === 'ai') { this.openAiSetup(); return; }
     if (action !== 'refresh') { this.select(action); return; }
@@ -670,6 +679,7 @@ export class App implements OnInit, OnDestroy {
 
   select(section: Section): void {
     if (section === 'diagnostics') {
+      this.analysisRunId = undefined;
       this.diagnosticArea = ['agents', 'applications', 'cv'].includes(this.section) || this.aiSetupOpen ? 'agent' : 'search';
       this.diagnosticProvider = this.section === 'agents' ? this.agentRunForm.providerId : this.agentOrchestrationForm.providerId;
       this.diagnosticInstallation = this.section === 'agents' ? this.selectedAgentInstallation() : this.selectedAgentOrchestrationInstallation();
@@ -1378,7 +1388,7 @@ export class App implements OnInit, OnDestroy {
   agentOrchestrationWorkflow(): AgentWorkflow | undefined {
     return this.agentWorkflows.find((item) => item.id === this.agentOrchestrationForm.workflowId);
   }
-  createAgentOrchestration(allowClarifications = true): void {
+  createAgentOrchestration(allowClarifications = true, revision?: DocumentRevisionRequest): void {
     const form = this.agentOrchestrationForm;
     const workflow = this.agentOrchestrationWorkflow();
     const installation = this.selectedAgentOrchestrationInstallation();
@@ -1395,7 +1405,9 @@ export class App implements OnInit, OnDestroy {
     }
     const boundCase = this.applicationCases.find((item) => item.id === form.applicationCaseId);
     const request: AgentOrchestrationCreateRequest = {
-      workflowId: workflow.id, providerId: form.providerId, prompt, runtimeTarget: installation.runtimeTarget,
+      workflowId: workflow.id, providerId: form.providerId, runtimeTarget: installation.runtimeTarget,
+      prompt: revision ? prompt + '\n\nÄnderungswunsch für die neue Fassung:\n' + revision.instruction : prompt,
+      ...(revision ? { variants: revision.variants } : {}),
       ...(allowClarifications && boundCase?.documentType === 'cover_letter' ? { clarifications: true } : {}),
       ...(installation.runtimeTarget === 'wsl' && installation.distribution ? { wslDistribution: installation.distribution } : {}),
       ...(installation.version && installation.executable ? { installation: { version: installation.version, executable: installation.executable } } : {}),
@@ -1881,6 +1893,7 @@ export class App implements OnInit, OnDestroy {
         this.agentArtifacts = this.agentArtifacts.map((item) => item.id === updated.id ? updated : item);
 
         this.adoptedDocumentRevisionId = documentRevisionId;
+        this.caseTopicPlan(application).reviewOnly = true;
         this.selectApplicationCase(application);
         this.loadApplicationArtifacts(application.id);
         this.agentBusy = false;
@@ -3089,7 +3102,7 @@ export class App implements OnInit, OnDestroy {
         this.applicationCases = [application, ...this.applicationCases.filter((item) => item.id !== application.id)];
         const previewKey = JSON.stringify([application.identityId, application.job.sourceId, application.job.id, application.documentType]);
         const preview = this.topicPlans.get(previewKey);
-        if (preview && (preview.choices.size || preview.clarifications)) {
+        if (preview && (preview.grouping || preview.choices.size || preview.clarifications)) {
           this.topicPlans.set(application.id, preview);
           this.topicPlans.delete(previewKey);
         }
@@ -3130,7 +3143,21 @@ export class App implements OnInit, OnDestroy {
     return candidate ? { caseId: candidate.caseId, revisionId: candidate.revisionId, sha256: candidate.sha256 } : undefined;
   }
 
-  startApplicationAgentOrchestration(): void {
+  documentVersions(application: ApplicationCase): DocumentVersion[] {
+    if (application.documentType === 'email') return [];
+    const cases = new Set(this.applicationCases.filter(item => item.job.id === application.job.id
+      && item.job.sourceId === application.job.sourceId && item.identityId === application.identityId
+      && item.identityMode === application.identityMode && item.documentType === application.documentType).map(item => item.id));
+    return this.agentOrchestrations.flatMap(run => {
+      if (!run.scope.applicationCaseId || !cases.has(run.scope.applicationCaseId)
+        || run.scope.identityMode !== application.identityMode || run.scope.jobId !== application.job.id) return [];
+      const artifact = this.agentOrchestrationResultArtifact(run);
+      const url = artifact && this.agentOrchestrationResultUrl(run);
+      return url ? [{ id:run.id, sha256:artifact.sha256, createdAt:run.createdAt, provider:run.runConfig?.model || this.cvAiProviderLabel(run.providerId), url }] : [];
+    }).sort((a,b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  startApplicationAgentOrchestration(revision?: DocumentRevisionRequest): void {
     const application = this.selectedApplicationCase();
     const unavailable = this.applicationAgentStartUnavailableReason();
     if (unavailable || !application) { this.agentOrchestrationError = unavailable; this.refreshView(); return; }
@@ -3157,7 +3184,7 @@ export class App implements OnInit, OnDestroy {
           if (this.selectedApplicationCaseId === updated.id && this.selectedApplicationCase() === updated
             && JSON.stringify(topics.submitted) === JSON.stringify(answers)
             && JSON.stringify(updated.topicAnswers) === JSON.stringify(answers)) {
-            this.startApplicationAgentOrchestration();
+            this.startApplicationAgentOrchestration(revision);
           }
           this.refreshView();
         },
@@ -3177,12 +3204,13 @@ export class App implements OnInit, OnDestroy {
         ? { wslDistribution: this.agentOrchestrationForm.wslDistribution } : {}),
       applicationCaseId: application.id, userInputConfirmed: false
     };
-    this.createAgentOrchestration(topics.clarifications);
+    this.createAgentOrchestration(topics.clarifications, revision);
   }
 
   applicationAgentStartUnavailableReason(): string {
     const application = this.selectedApplicationCase();
     if (!application) return 'Wähle in der Werkstatt einen Bewerbungsfall.';
+    if (this.topicPlans.get(application.id)?.matching) return 'Der Profilabgleich läuft noch.';
     if (!this.agentWorkflows.some((item) => item.id === 'evidence-application-package')) {
       return 'Der versionierte Evidence-Agentenworkflow ist serverseitig nicht verfügbar.';
     }
@@ -4495,25 +4523,15 @@ export class App implements OnInit, OnDestroy {
   }
 
   /** The provider reports no percentage, so elapsed time is the only honest progress. */
-  cvAiElapsedLabel(run: CvAiStructuringPublicRun, now = Date.now()): string {
-    const seconds = Math.max(0, Math.floor((now - Date.parse(run.createdAt)) / 1000));
-    return `Läuft seit ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} Minuten. Meist dauert es ein bis zwei Minuten; nach 20 Minuten bricht die App ab.`;
-  }
-
   cvAiFailureLabel(code: string): string {
     return ({
+      openrouter_output_truncated: 'Die Modellantwort wurde abgeschnitten. Wähle ein Modell mit größerer Ausgabelänge oder kürze den Import.',
       agent_run_timed_out: 'Die KI wurde nicht rechtzeitig fertig.',
       crash: 'Die KI ist abgebrochen. Häufigste Ursache: Die Anmeldung bei Claude fehlt oder ist abgelaufen.',
       provider_rate_limit: 'Das Nutzungslimit deines KI-Kontos ist erreicht. Versuche es später noch einmal.',
       invalid_ai_structure: 'Die Antwort der KI hatte nicht das erwartete Format.',
       out_of_source_value: 'Die KI hat Text geliefert, der so nicht im Lebenslauf steht. Er wurde verworfen.',
     } as Record<string, string>)[code] ?? 'Der KI-Lauf ist fehlgeschlagen.';
-  }
-
-  cvAiProgressValue(run = this.cvAiRun): number {
-    if (!run) return 0;
-    return ({ queued: 1, running: 2, validating: 3, suggestions_ready: 4, cancel_requested: 2,
-      cancelled: 5, applying: 4, applied: 5, failed: 5, expired: 5 } as const)[run.status];
   }
 
   cvAiSuggestionGroups(): CvAiSuggestionGroup[] {
@@ -5459,7 +5477,7 @@ export class App implements OnInit, OnDestroy {
     this.refreshView();
   }
 
-  startCvAgentOrchestration(): void {
+  startCvAgentOrchestration(revision?: DocumentRevisionRequest): void {
     const application = this.cvSelectedApplicationCase();
     const unavailable = this.cvAgentStartUnavailableReason();
     if (unavailable || !application) { this.cvError = unavailable; this.refreshView(); return; }
@@ -5475,7 +5493,7 @@ export class App implements OnInit, OnDestroy {
         ? { wslDistribution: this.agentOrchestrationForm.wslDistribution } : {}),
       applicationCaseId: application.id, userInputConfirmed: false
     };
-    this.createAgentOrchestration();
+    this.createAgentOrchestration(true, revision);
   }
 
   cvAgentStartUnavailableReason(): string {

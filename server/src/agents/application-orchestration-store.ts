@@ -31,6 +31,7 @@ export interface ApplicationOrchestrationNodeRecord {
   status: ApplicationOrchestrationNodeStatus;
   attempts: number;
   runIds: string[];
+  timeoutMs?: number;
   inputDigests: Record<string, string>;
   artifacts: ApplicationOrchestrationArtifactReference[];
   /** Cumulative, observed usage across every attempt of this node. */

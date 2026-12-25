@@ -1,3 +1,4 @@
+import { clockTime } from './agent-progress.component';
 import { TestBed } from '@angular/core/testing';
 import { EMPTY, of, Subject, throwError } from 'rxjs';
 import { App } from './app';
@@ -403,6 +404,8 @@ describe('App', () => {
       createCvProposal: vi.fn(),
       cvProposalHtmlUrl: vi.fn().mockImplementation((importId: string, sha256: string) => `/api/cv-imports/${importId}/proposal.html?sha256=${sha256}&download=false`),
       downloadCvProposal: vi.fn(),
+      analysisRuns: vi.fn().mockReturnValue(of([])),
+      groupTopics: vi.fn().mockReturnValue(of({ groups: [], links: {}, matches: [], analysisId: 'test-run' })),
       analyze: vi.fn().mockReturnValue(of({ jobAnalysis: {}, matchMatrix: { matches: [] } })),
       applicationCases: vi.fn().mockReturnValue(of([])),
       applicationArtifacts: vi.fn().mockReturnValue(of([])),
@@ -2314,8 +2317,7 @@ describe('App', () => {
 
   it('shows elapsed time for a running AI run and explains failures in plain words', () => {
     const component = TestBed.createComponent(App).componentInstance;
-    const run = { createdAt: '2026-01-01T10:00:00.000Z' } as Parameters<typeof component.cvAiElapsedLabel>[0];
-    expect(component.cvAiElapsedLabel(run, Date.parse('2026-01-01T10:02:05.000Z'))).toContain('Läuft seit 2:05 Minuten');
+    expect(clockTime(125000)).toBe('2:05');
     expect(component.cvAiFailureLabel('agent_run_timed_out')).toContain('nicht rechtzeitig');
     expect(component.cvAiFailureLabel('etwas_neues')).toBe('Der KI-Lauf ist fehlgeschlagen.');
   });

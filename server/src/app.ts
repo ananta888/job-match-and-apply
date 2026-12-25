@@ -1,3 +1,4 @@
+import { RunAnalysis } from './services/run-analysis.js';
 import { testJobSearch } from './services/technical-diagnostics.js';
 import { runPrivateAnalysis, topicRequest, topicErrorCode, topicContextSchema } from './services/application-topic-groups.js';
 import { maskPrompt } from './agents/prompt-privacy.js';
@@ -104,7 +105,7 @@ import { createRunBoundAgentDomainPorts } from './services/agent-domain-ports.js
 import { VerifiedApplicationArtifactAdoptionPort } from './services/agent-artifact-adoption.js';
 import { ApplicationAgentOrchestrationService, type RevisionBoundGateConfirmation } from './agents/application-orchestration-service.js';
 import { JsonApplicationOrchestrationStore, MemoryApplicationOrchestrationStore } from './agents/application-orchestration-store.js';
-import { parseApplicationPipelinePackage, renderApplicationPipelinePackageHtml } from './agents/application-result-html.js';
+import { documentVariantText, parseApplicationPipelinePackage, renderApplicationPipelinePackageHtml } from './agents/application-result-html.js';
 import { LocalApplicationOrchestrationDomain } from './services/application-orchestration-domain.js';
 import { ApplicationStyleProfileStore } from './services/style-profile.js';
 import { SubmoduleCvNormalizationAdapter } from './adapters/submodule-cv-normalization.js';
@@ -1015,14 +1016,31 @@ export function createApp(
   };
   const domainCapabilityAuthority = new RunCapabilityAuthority(randomBytes(32));
   const domainPorts = createRunBoundAgentDomainPorts({ workspace, config: store, mailVault });
-  agentApi.center.configurePromptFilter(async (text, request) => {
+  const runAnalysis = new RunAnalysis();
+  const searchWithTrace = async (config: AppConfig, profile: AppConfig['searchProfile'], id: string) => {
+    runAnalysis.begin(id, 'job-search', config.mcp.mode, JSON.stringify(profile));
+    try {
+      const result = await sourceFor(config).searchDetailed(profile);
+      runAnalysis.finish(id, result.failures.length ? result.jobs.length ? 'partial' : 'failed' : 'succeeded', result.failures[0]?.category);
+      return result;
+    } catch (error) {
+      runAnalysis.finish(id, 'failed', 'search_failed');
+      throw error;
+    }
+  };
+  agentApi.center.configurePromptFilter(async (text, request, runId) => {
     const rules = (await agentApi.configProfiles?.load())?.profile.privacy;
-    if (!rules) return text;
     const id = request.metadata?.cvImportId;
     const cv = typeof id === 'string' && request.metadata?.workflowId === 'cv-ai-structuring'
       ? await (await cvImports()).get(id) : undefined;
-    return maskPrompt(text, rules, (await store.load()).identities, cv?.facts ?? []);
-  });
+    const identities = (await store.load()).identities;
+    const task = rules ? maskPrompt(text, rules, identities, cv?.facts ?? []) : text;
+    if (runId) {
+      const filtered = maskPrompt(task, {name:true,address:true,contact:true,extra:rules?.extra ?? ''}, identities, cv?.facts ?? []);
+      runAnalysis.begin(runId, String(request.metadata?.workflowId ?? 'agent'), request.provider, filtered, request);
+    }
+    return task;
+  }, (id, state, code) => runAnalysis.finish(id, state, code));
   agentApi.center.configureDomainToolFactory(({ run, installation, capabilities }) => {
     if (!providerSupportsRootDomainTools(run.provider, installation.runtimeTarget)
       || capabilities.extensions?.dynamicTools !== true) return undefined;
@@ -1668,6 +1686,9 @@ export function createApp(
     wslDistribution: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/).optional(),
     installation: installationPinSchema.optional(),
     clarifications: z.boolean().optional(),
+    variants: z.array(z.object({
+      slot: z.enum(['A', 'B']), id: z.string().uuid(), sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    }).strict()).min(1).max(2).optional(),
     applicationCaseId: z.string().uuid().optional(),
     mailId: z.string().uuid().optional(),
     documentRevisionId: z.string().uuid().optional(),
@@ -1749,9 +1770,7 @@ export function createApp(
     response.json(orchestration);
   }));
 
-  app.get('/api/agent-orchestrations/:orchestrationId/result.html', asyncRoute(async (request, response) => {
-    const id = z.string().uuid().parse(request.params.orchestrationId);
-    const query = z.object({ sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict().parse(request.query);
+  const readDocumentResult = async (id: string, expectedSha256: string) => {
     const orchestration = await orchestrationService.get(id);
     if (!orchestration) throw Object.assign(new Error('Agentenorchestrierung nicht gefunden.'), { statusCode: 404 });
     if (orchestration.workflowId !== 'evidence-application-package' || orchestration.status !== 'succeeded') {
@@ -1761,7 +1780,7 @@ export function createApp(
     const reference = references.length === 1 ? references[0] : undefined;
     const directHtml = reference?.outputRef === 'final_html';
     const finalizer = orchestration.nodes.find((node) => node.nodeId === 'finalizer' && node.role === 'finalizer');
-    if (!reference || reference.sha256 !== query.sha256 || finalizer?.status !== 'succeeded'
+    if (!reference || reference.sha256 !== expectedSha256 || finalizer?.status !== 'succeeded'
       || !finalizer.artifacts.some((candidate) => candidate.outputRef === reference.outputRef && candidate.artifactId === reference.artifactId
         && candidate.runId === reference.runId && candidate.sha256 === reference.sha256)) {
       throw Object.assign(new Error('Die HTML-Fassung stimmt nicht mit dem abgeschlossenen Finalizer-Ergebnis überein.'), { statusCode: 409 });
@@ -1791,6 +1810,16 @@ export function createApp(
       identityMode: artifact.provenance.identityMode === 'incognito' ? 'incognito' : 'real',
       artifactLifecycle: artifact.lifecycle,
     });
+    return { html, orchestration };
+  };
+  const resultQuery = z.object({ sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
+  app.get('/api/agent-orchestrations/:orchestrationId/result-prompt', asyncRoute(async (request, response) => {
+    response.setHeader('cache-control', 'no-store');
+    const { orchestration } = await readDocumentResult(z.string().uuid().parse(request.params.orchestrationId), resultQuery.parse(request.query).sha256);
+    response.json(await orchestrationService.documentPrompt(orchestration));
+  }));
+  app.get('/api/agent-orchestrations/:orchestrationId/result.html', asyncRoute(async (request, response) => {
+    const { html } = await readDocumentResult(z.string().uuid().parse(request.params.orchestrationId), resultQuery.parse(request.query).sha256);
     response.setHeader('cache-control', 'no-store');
     response.setHeader('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; sandbox");
     response.setHeader('x-content-type-options', 'nosniff');
@@ -1822,12 +1851,13 @@ export function createApp(
       selectedMailId = message.id;
     }
     if (payload.workflowId === 'guided-job-analysis') {
-      const sourceResult = await sourceFor(configuration).searchDetailed(configuration.searchProfile);
+      const searchId = randomUUID();
+      const sourceResult = await searchWithTrace(configuration, configuration.searchProfile, searchId);
       const matches = deduplicateJobs(sourceResult.jobs.filter(companyAllowed(configuration.excludedCompanies))).map((job) => matchJob(configuration.searchProfile, job))
         .sort((left, right) => right.searchPreferenceScore - left.searchPreferenceScore).slice(0, 20);
       if (!matches.length) throw Object.assign(new Error('Die Trusted-Host-Jobsuche lieferte keine Stellen.'), { statusCode: 409 });
       await workspace.saveSearchRun({
-        id: randomUUID(), createdAt: new Date().toISOString(), profile: configuration.searchProfile,
+        id: searchId, createdAt: new Date().toISOString(), profile: configuration.searchProfile,
         sourceIds: configuration.searchProfile.sourceIds, matches, partialFailures: sourceResult.failures,
       });
     }
@@ -1866,7 +1896,27 @@ export function createApp(
       workspaceRootId: 'workspace-local',
       identityMode: application?.identityMode ?? identity.mode,
     } as const;
+    const comparisonDrafts = [];
+    if (payload.variants) {
+      if (workflow.id !== 'evidence-application-package' || !application || application.documentType === 'email'
+        || new Set(payload.variants.map(item => item.id)).size !== payload.variants.length
+        || new Set(payload.variants.map(item => item.slot)).size !== payload.variants.length) {
+        throw Object.assign(new Error('Wähle eine oder zwei verschiedene Dokumentfassungen.'), { statusCode: 400 });
+      }
+      for (const variant of payload.variants) {
+        const { html, orchestration } = await readDocumentResult(variant.id, variant.sha256);
+        const source = orchestration.scope.applicationCaseId ? await workspace.getApplicationCase(orchestration.scope.applicationCaseId) : undefined;
+        if (!source || source.job.id !== application.job.id || source.job.sourceId !== application.job.sourceId
+          || source.identityId !== application.identityId || source.identityMode !== application.identityMode
+          || source.documentType !== application.documentType || orchestration.scope.identityMode !== application.identityMode
+          || orchestration.scope.jobId !== application.job.id) {
+          throw Object.assign(new Error('Diese Fassung gehört nicht zur selben Stelle, Identität und Dokumentart.'), { statusCode: 409 });
+        }
+        comparisonDrafts.push({ ...variant, text: documentVariantText(html) });
+      }
+    }
     const orchestration = await orchestrationService.create({
+      ...(comparisonDrafts.length ? { comparisonDrafts } : {}),
       workflowId: workflow.id, providerId: payload.providerId,
       workspaceRoot: agentApi.workspaceRoot, runtimeTarget: payload.runtimeTarget,
       wslDistribution: payload.wslDistribution,
@@ -2186,7 +2236,8 @@ export function createApp(
         // This is deliberately executed by the Root host before the agent is
         // spawned. job-search-mcp remains a direct trusted-host stdio process;
         // the offline/sandboxed provider receives only normalized data.
-        sourceResult = await sourceFor(config).searchDetailed(config.searchProfile);
+        guidedSearchRunId = randomUUID();
+        sourceResult = await searchWithTrace(config, config.searchProfile, guidedSearchRunId);
       } catch (error) {
         throw Object.assign(new Error(`Trusted-Host-Jobsuche fehlgeschlagen: ${error instanceof Error ? error.message : String(error)}`), { statusCode: 503 });
       }
@@ -2197,7 +2248,6 @@ export function createApp(
       if (!matches.length) {
         throw Object.assign(new Error('Die Trusted-Host-Jobsuche lieferte keine Stellen; der Agent wird ohne Quelldaten nicht gestartet.'), { statusCode: 409 });
       }
-      guidedSearchRunId = randomUUID();
       await workspace.saveSearchRun({
         id: guidedSearchRunId, createdAt: new Date().toISOString(), profile: config.searchProfile,
         sourceIds: config.searchProfile.sourceIds, matches, partialFailures: sourceResult.failures
@@ -3045,11 +3095,11 @@ export function createApp(
     const profile = request.body && Object.keys(request.body).length > 0
       ? searchProfileSchema.parse(request.body)
       : config.searchProfile;
-    const sourceResult = await sourceFor(config).searchDetailed(profile);
+    const runId = randomUUID();
+    const sourceResult = await searchWithTrace(config, profile, runId);
     const allowed = sourceResult.jobs.filter(companyAllowed(config.excludedCompanies));
     const matches = deduplicateJobs(allowed).map((job) => matchJob(profile, job)).sort((a, b) => b.searchPreferenceScore - a.searchPreferenceScore);
     const now = new Date().toISOString();
-    const runId = randomUUID();
     const newKeys = fold
       ? (await workspace.foldJobsIntoInventory(matches.map((match) => ({ job: match.job, match: inventoryMatch(match) })), runId, now, discoverySettingsFrom(profile))).newKeys
       : [];
@@ -3225,9 +3275,9 @@ export function createApp(
       const decision = scheduleDecision(schedule, now);
       if (!decision.due) { results.push({ scheduleId: schedule.id, status: 'skipped', reason: decision.reason }); continue; }
       try {
-        const jobs = deduplicateJobs((await sourceFor({ ...config, searchProfile: schedule.profile }).searchDetailed(schedule.profile)).jobs.filter(companyAllowed(config.excludedCompanies)));
-        const matches = jobs.map((job) => matchJob(schedule.profile, job)).sort((a, b) => b.searchPreferenceScore - a.searchPreferenceScore);
         const runId = randomUUID();
+        const jobs = deduplicateJobs((await searchWithTrace({ ...config, searchProfile: schedule.profile }, schedule.profile, runId)).jobs.filter(companyAllowed(config.excludedCompanies)));
+        const matches = jobs.map((job) => matchJob(schedule.profile, job)).sort((a, b) => b.searchPreferenceScore - a.searchPreferenceScore);
         const nowIso = now.toISOString();
         const { newKeys } = await workspace.foldJobsIntoInventory(matches.map((match) => ({ job: match.job, match: inventoryMatch(match) })), runId, nowIso);
         const run = { id: runId, createdAt: nowIso, profile: schedule.profile, sourceIds: schedule.profile.sourceIds, matches, newInventoryKeys: newKeys };
@@ -4180,12 +4230,30 @@ export function createApp(
     response.json(draft);
   }));
 
+  app.get('/api/diagnostics/runs', (_request, response) => {
+    response.setHeader('cache-control', 'no-store');
+    response.json(runAnalysis.list());
+  });
+  app.get('/api/diagnostics/runs/:id', (request, response) => {
+    response.setHeader('cache-control', 'no-store');
+    const entry = runAnalysis.get(request.params.id);
+    if (!entry) { response.sendStatus(404); return; }
+    response.json(entry);
+  });
+  app.delete('/api/diagnostics/runs', (_request, response) => {
+    runAnalysis.clear();
+    response.sendStatus(204);
+  });
+
   app.post('/api/diagnostics/search', asyncRoute(async (request, response) => {
     response.setHeader('cache-control', 'no-store');
     const { sourceId } = z.object({ sourceId: z.string().regex(/^[a-z0-9-]{1,80}$/) }).strict().parse(request.body);
     const start = Date.now();
     const config = await store.load();
+    const traceId = randomUUID();
+    runAnalysis.begin(traceId, 'search-test', config.mcp.mode, JSON.stringify({sourceId}));
     const result = await testJobSearch(config, sourceFor(config), sourceId);
+    runAnalysis.finish(traceId, result.code === 'ok' ? 'succeeded' : 'failed', result.code === 'ok' ? undefined : result.code);
     response.json({ ...result, sourceId, elapsedMs: Date.now() - start });
   }));
 
@@ -4212,12 +4280,13 @@ export function createApp(
         model, sandbox: 'read-only', network: 'disabled', approvalMode: 'deny',
         task: 'Verbindungstest. Keine Werkzeuge, keine Dateien. Gib ausschließlich dieses JSON zurück: {"probe":"' + marker + '"}',
         limits: { wallTimeMs: Math.min(60000, provider.profile?.budgets.maxRunDurationMs ?? 60000) },
-        metadata: { workflowId: 'connection-test', ownerId: 'local-user', requiredRootMcpTools: [],
+        metadata: { workflowId: 'connection-test', traceKey: request.get('X-Analysis-Id'), ownerId: 'local-user', requiredRootMcpTools: [],
           expectedProviderVersion: provider.installation.version, expectedProviderExecutable: provider.installation.executable,
           reasoning: 'off', maxOutputTokens: 1024 }
       }, cancelled.signal);
       let valid = false;
       try { valid = JSON.parse(result.text.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ''))?.probe === marker; } catch { valid = false; }
+      if (!valid) runAnalysis.finish(result.id, 'failed', 'invalid_response');
       response.json({ code: valid ? 'ok' : 'invalid_response', protocol: result.protocol, adapter: result.adapter,
         model, elapsedMs: Date.now() - start });
     } catch (error) {
@@ -4253,17 +4322,22 @@ export function createApp(
       ...(contact.success ? contact.data : {}) }).flatMap(([field, value]) => typeof value === 'string' ? [{ field, value }] : []);
     try {
       const prepared = topicRequest(analysis.matchMatrix.matches, evidence, payload.job, payload.context);
-      const { text } = await runPrivateAnalysis(agentApi, {
+      const { id: analysisId, text } = await runPrivateAnalysis(agentApi, {
         provider: payload.providerId, runtimeTarget: payload.runtimeTarget, wslDistribution: payload.wslDistribution,
         workspaceRoot: await prepareCvAiWorkspace(applicationPipeline.workRoot, agentApi.workspaceRoot),
         model: provider.providerProfile?.model, sandbox: 'read-only', network: 'disabled', approvalMode: 'deny',
         task: maskPrompt(prepared.task, rules, config.identities, facts),
         limits: { wallTimeMs: Math.min(90000, provider.profile?.budgets.maxRunDurationMs ?? 90000) },
-        metadata: { workflowId: 'application-topic-groups', ownerId: 'local-user', providerToolMode: 'none',
+        metadata: { workflowId: 'application-topic-groups', traceKey: request.get('X-Analysis-Id'), ownerId: 'local-user', providerToolMode: 'none',
           requiredRootMcpTools: [], expectedProviderVersion: provider.installation.version,
           expectedProviderExecutable: provider.installation.executable, reasoning: 'off', maxOutputTokens: 8192 }
       }, cancelled.signal);
-      response.json(prepared.decode(text));
+      try {
+        response.json({ ...prepared.decode(text), analysisId, matches: analysis.matchMatrix.matches });
+      } catch (error) {
+        runAnalysis.finish(analysisId, 'failed', 'invalid_response');
+        throw error;
+      }
     } catch (error) {
       response.status(502).json({ code: topicErrorCode(error), error: 'Die lokale Einteilung bleibt erhalten.' });
     }
@@ -4278,9 +4352,19 @@ export function createApp(
     const config = await store.load();
     const assistant = new LocalApplicationAssistantAdapter(config.assistant);
     response.setHeader('cache-control', 'no-store');
-    response.json(payload.preview
-      ? await assistant.previewTopics(payload.match.job, payload.documentType)
-      : await assistant.analyze(payload.match.job, payload.documentType));
+    const traceId = randomUUID();
+    const {title, company, description, skills} = payload.match.job;
+    runAnalysis.begin(traceId, 'local-matching', 'local', JSON.stringify({documentType:payload.documentType, title, company, description, skills}));
+    try {
+      const analysis = payload.preview
+        ? await assistant.previewTopics(payload.match.job, payload.documentType)
+        : await assistant.analyze(payload.match.job, payload.documentType);
+      runAnalysis.finish(traceId, 'succeeded');
+      response.json(analysis);
+    } catch (error) {
+      runAnalysis.finish(traceId, 'failed', 'local_matching_failed');
+      throw error;
+    }
   }));
 
   app.post('/api/applications/validate-match', asyncRoute(async (request, response) => {

@@ -85,6 +85,18 @@ installierten Agenten. Die beiden Live-Tests starten erst auf Knopfdruck.
   OpenRouter-Test bestätigt daher keine separate OpenCode-Anmeldung.
 
 Bei einer Störung führen die Schaltflächen an der Fehlermeldung zu den Tests.
+
+**Laufanalyse** zeigt die letzten 50 Läufe seit dem Serverstart. Du kannst nach
+Modell, Rolle, Anbieter, Status, Lauf-ID oder Agentenkette filtern. Für jeden Lauf
+siehst du die gefilterten Eingaben, den Start, die Dauer und gegebenenfalls das
+Zeitlimit und den Fehlercode. Die Ansicht zeigt maximal 192.000 Zeichen pro Lauf.
+Auch gefilterte Texte können persönliche Angaben enthalten. Der Verlauf liegt
+im Arbeitsspeicher. **Verlauf leeren** oder ein Serverneustart entfernt ihn.
+
+Ein Klick auf eine Agentenkarte öffnet die zugehörige Analyse direkt im aktuellen
+Fenster. Während der Ausführung zeigt der Balken den Verbrauch des Zeitlimits.
+Die Restdauer der Modellantwort ist unbekannt. Erfolgreich abgeschlossene Schritte
+werden grün, Fehler rot. Bei einem neuen Versuch gehört die Karte zum jüngsten Lauf.
 Unter **Installation & Fehlerhilfe** stehen die Befehle für die Basisinstallation,
 den optionalen Browser und die lokale Diagnose.
 
@@ -126,11 +138,27 @@ Gehaltsobergrenze führt unabhängig von den Punkten zu „Prüfen“. Unter **W
 siehst du die Rechnung des jeweiligen Suchlaufs. Der Wert bewertet Suchwünsche und
 ist kein ATS-Score.
 
+## Dokumentfassungen vergleichen
+
+Nach dem ersten erfolgreichen Fünf-Agenten-Lauf findest du **Version überarbeiten**
+in der Bewerbungswerkstatt bzw. im letzten Schritt des Lebenslauf-Studios.
+Ab zwei Fassungen öffnet **Versionen vergleichen** zwei Vorschauen derselben
+Stelle, Identität und Dokumentart. In jeder Spalte kannst du die Version wechseln
+und den ursprünglichen Prompt einblenden, solange der geschützte Lauf noch vorliegt.
+
+Wähle **A verwenden**, **B verwenden** oder beides und beschreibe deine Änderung.
+**Neue Fassung erstellen** startet die fünf Agenten erneut. Die ausgewählten
+Texte dienen als Vorlagen. Für die Fakten gelten weiterhin die aktuellen
+Profilbelege. Die bisherige Auswahl bleibt als eigenständige Version erhalten.
+
 ## Eigene Angaben zur Bewerbung
 
-Ab sechs Einzelpunkten zeigt die Werkstatt zuerst aufklappbare Themenbereiche.
-**Mit KI abgleichen** übergibt die Anzeige, die für das Dokument freigegebenen
-Profilaussagen und deine Korrekturen an den gewählten Anbieter. Das Modell sieht,
+Die Werkstatt startet den ersten Abgleich mit dem eingerichteten Anbieter
+automatisch. **Nur lokal prüfen** schaltet die Automatik im Browser aus.
+Beim KI-Abgleich erhält der Anbieter die Stellenanzeige, dafür freigegebene
+Lebenslaufangaben, deine Korrekturen und die ausdrücklich als regelbasiert
+gekennzeichnete Voranalyse. Diese findest du unter **Technik & Tests → Laufanalyse**.
+Das Modell sieht,
 welche Aussagen zur selben Station gehören. Es liefert kurze Bezeichnungen,
 Themenbereiche, Belegverweise und Rückfragen als strukturierte Daten.
 Dafür ist kein eigener Embedding-Dienst nötig. Die Werkstatt zeigt die Zahl der

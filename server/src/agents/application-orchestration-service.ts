@@ -113,7 +113,7 @@ export interface CreateApplicationOrchestrationInput {
   correlationId?: string;
   /** Kept only in transient memory and in the protected AgentRun store. */
   prompt: string;
-  comparisonDrafts?: { slot: 'A' | 'B'; id: string; sha256: string; text: string }[];
+  comparisonDrafts?: { slot: 'A' | 'B' | 'Mitte'; id: string; sha256: string; text: string; peer?: string; revision?: number }[];
   scope: ApplicationOrchestrationScope;
   claimIds?: readonly string[];
   reviewIds?: readonly string[];
@@ -1751,7 +1751,8 @@ export class ApplicationAgentOrchestrationService {
       throw Object.assign(new Error('Kein abgeschlossener Dokumentlauf.'), { statusCode: 409 });
     }
     const { input } = await this.retryContext(source, workflow.plan(source.providerId));
-    return { prompt: input.prompt, sources: input.comparisonDrafts?.map(({ slot, id }) => ({slot, id})) };
+    return { prompt: input.prompt, sources: input.comparisonDrafts?.map(({ slot, id, peer, revision }) =>
+      slot==='Mitte' ? {slot,id,peer,revision} : {slot,id}) };
   }
 
   private async retryContext(

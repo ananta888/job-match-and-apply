@@ -1,3 +1,4 @@
+import { PDFParse } from 'pdf-parse';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -578,6 +579,15 @@ describe('public agent orchestration API', { timeout: 20_000 }, () => {
     expect(JSON.stringify(failedProfile.body)).toContain('orchestration_candidate_profile_changed_since_binding');
   }, 30_000);
 
+  async function pdfText(file:Response) {
+    expect(file.headers['content-type']).toContain('application/pdf');
+    expect(file.headers['content-disposition']).toContain('attachment');
+    expect(file.body.subarray(0,4).toString()).toBe('%PDF');
+    const pdf=new PDFParse({data:file.body,isEvalSupported:false});
+    try { return (await pdf.getText()).text; }
+    finally { await pdf.destroy(); }
+  }
+
   it('rewrites just one letter block with the pinned finalizer and saves separately from the verified original',async()=>{
     const letter = '<!doctype html><html><body><h1>Bewerbung</h1><p>Erster Absatz.</p><p>Mein Projekt.</p><p>Letzter Absatz.</p></body></html>';
     const provider = new RoleAwareFakeProvider({
@@ -617,6 +627,11 @@ describe('public agent orchestration API', { timeout: 20_000 }, () => {
     await request(app).put(path).send({...data,text:'Veraltet'}).expect(409);
     await request(app).put(path).send({...data,revision:1,text:'<script>bad</script>'}).expect(400);
     const after = await request(app).get(path+'.html').query({sha256,revision:1}).expect(200);
+    const pdf=await pdfText(await request(app).get(path+'.pdf').query({sha256,revision:1}).expect(200));
+    expect(pdf).toContain('Mein Projekt & meine Arbeit.');
+    expect(pdf).not.toContain('<p>');
+    expect(await pdfText(await request(app).get(path+'.pdf').query({sha256}).expect(200))).toContain('Mein Projekt.');
+    await request(app).get(path+'.pdf').query({sha256,revision:0}).expect(409);
     expect(after.text).toBe(before.replace('Mein Projekt.','Mein Projekt &amp; meine Arbeit.'));
     expect((await request(app).get(base+'/result.html').query({sha256})).text).toBe(before);
     await request(app).put(path).send({...data,revision:1,text:null}).expect(200);
@@ -625,10 +640,10 @@ describe('public agent orchestration API', { timeout: 20_000 }, () => {
 
   it('combines two completed letters without changing their drafts or rerunning the agents',async()=>{
     const letter = (word:string)=>'<!doctype html><html><body><h1>Bewerbung</h1><p>'+word+'</p></body></html>';
-    const twice = ()=>[successScript('OK'),successScript('OK')];
+    const steps = ()=>Array.from({length:4},()=>successScript('OK'));
     const provider = new RoleAwareFakeProvider({
-      evidence:twice(),author:twice(),ats:twice(),style:twice(),
-      finalizer:[successScript(letter('Erste')),successScript(letter('Zweite'))]
+      evidence:steps(),author:steps(),ats:steps(),style:steps(),
+      finalizer:['Erste','Zweite','Dritte','Vierte'].map(word=>successScript(letter(word)))
     });
     const {app,workspace} = await apiFixture({real:true,provider,isolated:true});
     const item = application();
@@ -656,9 +671,37 @@ describe('public agent orchestration API', { timeout: 20_000 }, () => {
     const result = await request(app).get(path+'.html').query({...pair,revision:1}).expect(200);
     expect(result.text).toContain('<h1>Bewerbung</h1><p>Zweite &amp; mehr</p>');
     expect(result.text).not.toContain('Erste');
+    const pdf=await pdfText(await request(app).get(path+'.pdf').query({...pair,revision:1}).expect(200));
+    expect(pdf).toContain('Zweite & mehr');
+    expect(pdf).not.toContain('Erste');
+    await request(app).get(path+'.pdf').query({...pair,revision:2}).expect(409);
     expect(result.headers['content-security-policy']).toContain('sandbox');
     expect((await request(app).get('/api/agent-orchestrations/'+a.id+'/letter').query({sha256:a.hash})).body.blocks[1].text).toBe('Erste');
     expect(provider.requests).toHaveLength(10);
+
+    const center = {slot:'Mitte',id:a.id,...pair,revision:1};
+    const revise = (variants:unknown[])=>request(app).post('/api/agent-orchestrations').send({
+      workflowId:'evidence-application-package',providerId:'fake',prompt:'Kürzer formulieren',runtimeTarget,applicationCaseId:item.id,variants
+    });
+    await revise([{...center,revision:2}]).expect(409);
+    await revise([{...center,peerHash:'0'.repeat(64)}]).expect(409);
+    await revise([{...center,text:'Eigene Daten'}]).expect(400);
+    await revise([center,{slot:'B',id:a.id,sha256:a.hash}]).expect(400);
+    const variants=[{slot:'A',id:a.id,sha256:a.hash},center,{slot:'B',id:b.id,sha256:b.hash}];
+    for (const selection of [[center],variants]) {
+      const result=await revise(selection).expect(202);
+      const done=await waitForStatus(app,result.body.id);
+      expect(done.body.status).toBe('succeeded');
+      const final=done.body.artifactRefs.find((r:{outputRef:string})=>r.outputRef==='final_html');
+      const prompt=await request(app).get('/api/agent-orchestrations/'+result.body.id+'/result-prompt').query({sha256:final.sha256}).expect(200);
+      expect(prompt.body.sources).toContainEqual({slot:'Mitte',id:a.id,peer:b.id,revision:1});
+      for (const {task} of provider.requests.slice(-5)) {
+        const input=JSON.parse(task.split('<input reference="comparison_drafts">')[1]!.split('</input>')[0]!);
+        expect(input.map((item:{slot:string})=>item.slot)).toEqual(selection.map(item=>item.slot));
+        expect(input.find((item:{slot:string})=>item.slot==='Mitte').text).toBe('Bewerbung\nZweite & mehr');
+      }
+    }
+    expect(provider.requests).toHaveLength(20);
   },30000);
 
   it('asks bounded finalizer questions, resumes with answers and binds the result', async () => {

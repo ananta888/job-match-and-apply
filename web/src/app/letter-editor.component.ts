@@ -59,6 +59,8 @@ export class LetterEditorComponent implements OnChanges,OnDestroy {
   mode:'edit'|'layout'|'original' = 'edit';
   layout?:SafeResourceUrl;
   download = '';
+  pdf = '';
+  originalPdf = '';
 
   ngOnChanges(changes:Record<string,unknown>) {
     if (this.inline) {
@@ -94,6 +96,8 @@ export class LetterEditorComponent implements OnChanges,OnDestroy {
   private update(data:LetterDraft) {
     const url = this.api.letterUrl(this.runId,this.sha256,data.revision);
     this.layout = this.sanitizer.bypassSecurityTrustResourceUrl(url);
+    this.pdf = this.api.letterPdfUrl(this.runId,this.sha256,data.revision);
+    this.originalPdf = this.api.letterPdfUrl(this.runId,this.sha256);
     this.download = url+'&download=1';
     this.draft.set(data);
   }

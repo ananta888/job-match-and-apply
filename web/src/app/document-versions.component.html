@@ -19,12 +19,12 @@
       }
       <button type="button" (click)="comparison.close()" autofocus>Schließen</button>
     </header>
-    <div class="panes" [class.compact]="diff" [class.single]="versions.length === 1">
+    <div class="panes" [class.triple]="editable && layout" [class.compact]="diff" [class.single]="versions.length === 1">
       @for (slot of slots; track slot) {
         @if (version(slot); as source) {
           <section [class.chosen]="!diff && include[slot]">
             <div class="tools">
-              @if (diff) { <b>{{ slot }}</b> } @else { <label><input type="checkbox" [(ngModel)]="include[slot]"> {{ slot }} verwenden</label> }
+              @if (diff) { <b>{{ slot }}</b> } @else { <label><input type="checkbox" [ngModel]="include[slot]" (ngModelChange)="choose(slot,$event)"> {{ slot }} verwenden</label> }
               <select [attr.aria-label]="'Version ' + slot" [ngModel]="source.id" (ngModelChange)="select(slot, $event)">
                 @for (v of versions; track v.id; let i = $index) {
                   <option [value]="v.id">V{{ versions.length - i }} · {{ v.createdAt | date:'dd.MM.yyyy HH:mm' }} · {{ v.provider }}</option>
@@ -33,6 +33,9 @@
             </div>
             @if (!diff) {
             <iframe sandbox [src]="source.url" [title]="documentName + ' · Fassung ' + slot"></iframe>
+            @if (source.canEditLetter) {
+              <a class="pdf" [href]="pdfUrl(source)" [download]="'Anschreiben-'+slot+'.pdf'">Als PDF speichern</a>
+            }
             @if (source.canEditLetter && !editable) {
               <button type="button" class="edit-letter" (click)="comparison.close(); editLetter.emit(source.id)">Abschnitte von {{ slot }} bearbeiten</button>
             }
@@ -40,11 +43,39 @@
             }
           </section>
         }
+        @if (slot==='A' && editable && layout) {
+          <section class="center" [class.chosen]="include.Mitte && !!middle?.url">
+            @if (middle;as draft) {
+              @if (draft.url) {
+                <div class="tools">
+                  <label><input type="checkbox" [ngModel]="include.Mitte" (ngModelChange)="choose('Mitte',$event)"> Mitte verwenden</label>
+                  <span>Dein Entwurf · Stand {{ draft.revision }}</span>
+                </div>
+                <iframe sandbox [src]="draft.url" title="Anschreiben · Mitte"></iframe>
+                <a class="pdf" [href]="compare?.pdf" download="Anschreiben-Mitte.pdf">Als PDF speichern</a>
+                <button class="edit-letter" (click)="layout=false">Mitte bearbeiten</button>
+                <p>Aus A und B zusammengestellt. Die ursprünglichen Prompts findest du bei den beiden Fassungen.</p>
+              } @else {
+                <div class="tools"><strong>Mitte · Entwurf</strong>
+                  <button class="create" (click)="saveMiddle()" [disabled]="!draft.texts.length || !!compare?.saving() || !!compare?.editing">
+                    {{ compare?.saving() ? 'Speichert …' : 'Mitte speichern und verwenden' }}
+                  </button>
+                </div>
+                @if (compare?.error()) { <p role="alert">{{ compare?.error() }}</p> }
+                @if (compare?.editing) { <p>Schließe zuerst die Abschnittsbearbeitung ab.</p> }
+                <div class="text-preview" tabindex="0">
+                  @for (text of draft.texts;track $index) { <p>{{ text }}</p> } @empty { <p>Übernimm zuerst Abschnitte aus A oder B in die Mitte.</p> }
+                </div>
+                <button class="edit-letter" (click)="layout=false">Mitte bearbeiten</button>
+              }
+            } @else { <p role="status">{{ compare?.error() || 'Mitte wird geladen …' }}</p> }
+          </section>
+        }
       }
     </div>
     @if (editable && left && right) {
       @defer (when opened()) {
-        <app-letter-compare [hidden]="layout" [a]="left" [b]="right" [tone]="tone"
+        <app-letter-compare #compare [hidden]="layout" [a]="left" [b]="right" [tone]="tone"
           (diagnostics)="comparison.close();diagnostics.emit()" />
       } @placeholder { <p>Vergleich wird geöffnet …</p> }
     }
@@ -52,12 +83,12 @@
     <footer>
       <label>Was soll die neue Fassung ändern?
         <textarea [(ngModel)]="instruction" rows="2" maxlength="4000"
-          [placeholder]="versions.length > 1 ? 'Zum Beispiel den Einstieg aus A übernehmen, die Beispiele aus B kürzen.' : 'Zum Beispiel die wichtigsten Erfahrungen nach vorn stellen.'"></textarea>
+          [placeholder]="include.Mitte ? 'Zum Beispiel die Mitte kürzen und den persönlichen Einstieg erhalten.' : versions.length > 1 ? 'Zum Beispiel den Einstieg aus A übernehmen, die Beispiele aus B kürzen.' : 'Zum Beispiel die wichtigsten Erfahrungen nach vorn stellen.'"></textarea>
       </label>
       <div class="actions">
         <p>{{ !sources.length ? 'Wähle mindestens eine Fassung.' : blocked || (provider + ' erhält den ausgewählten Text und deinen Wunsch. Die bisherigen Versionen bleiben erhalten.') }}</p>
         <button class="create" type="button" (click)="start(comparison)"
-          [disabled]="busy || !!blocked || !sources.length || !instruction.trim()">Neue Fassung erstellen</button>
+          [disabled]="busy || !!blocked || !!compare?.saving() || (editable && !middle && !compare?.error()) || !sources.length || !instruction.trim()">Neue Fassung erstellen</button>
       </div>
     </footer>
     }

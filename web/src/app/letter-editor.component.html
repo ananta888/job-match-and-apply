@@ -8,6 +8,7 @@
       <button [attr.aria-pressed]="mode==='edit'" (click)="mode='edit'">Abschnitte</button>
       <button [attr.aria-pressed]="mode==='layout'" (click)="mode='layout'">Layout</button>
       @if (data.revision) { <button [attr.aria-pressed]="mode==='original'" (click)="mode='original'">Original</button> }
+      <a [href]="mode==='original' ? originalPdf : pdf" download="Anschreiben.pdf">Als PDF speichern</a>
       <a [href]="download" download="Anschreiben.html">HTML speichern</a>
     </div>
   </header>

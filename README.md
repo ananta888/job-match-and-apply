@@ -159,10 +159,17 @@ in der Mitte verfallen beim Schließen. **Mitte ansehen** und **HTML speichern**
 verwenden das Layout von A. Die Prüfungen der Originale gelten nur für diese.
 Der Vergleich, das Kopieren und das Speichern laufen lokal ohne KI.
 
-Unter **Layout & Prompt** siehst du die Originale und ihre ursprünglichen
-Aufträge, solange die geschützten Läufe noch vorliegen.
+Unter **Layout & Prompt** siehst du die Originale mit ihren ursprünglichen
+Aufträgen und bei Anschreiben die Mitte. **Mitte speichern und verwenden**
+übernimmt den aktuellen Entwurf als Vorlage. Bei einer gespeicherten Mitte ist
+**Mitte verwenden** automatisch ausgewählt. A und B lassen sich unabhängig
+dazunehmen. Für die Originale allein kannst du den Haken bei der Mitte entfernen.
+**Mitte ansehen** bleibt als Einzelvorschau im Abschnittsvergleich verfügbar.
 
-Wähle **A verwenden**, **B verwenden** oder beides und beschreibe deine Änderung.
+Mit **Als PDF speichern** erhältst du das jeweilige Anschreiben als lokal
+erzeugte A4-Datei. Der Zeilen- und Seitenumbruch kann vom HTML abweichen.
+
+Wähle deine Vorlagen und beschreibe deine Änderung.
 **Neue Fassung erstellen** startet die fünf Agenten erneut. Die ausgewählten
 Texte dienen als Vorlagen. Für die Fakten gelten weiterhin die aktuellen
 Profilbelege. Die bisherige Auswahl bleibt als eigenständige Version erhalten.

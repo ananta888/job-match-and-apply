@@ -37,6 +37,7 @@ export class LetterCompareComponent implements OnChanges,OnDestroy {
   readonly columns:Column[]=['A','Mitte','B'];
   readonly comparisons=comparisons;
   readonly workspace=signal<Workspace|undefined>(undefined);
+  readonly middle=signal<{id:string;peer:string;url?:SafeResourceUrl;revision:number;texts:string[]}|undefined>(undefined);
   readonly error=signal('');
   readonly saving=signal(false);
   readonly message=signal('');
@@ -45,6 +46,7 @@ export class LetterCompareComponent implements OnChanges,OnDestroy {
   onlyChanges=false;
   preview?:SafeResourceUrl;
   download='';
+  pdf='';
   dirty=false;
   hasMiddle=false;
   differences=0;
@@ -68,6 +70,7 @@ export class LetterCompareComponent implements OnChanges,OnDestroy {
     this.preview=undefined;
     this.onlyChanges=false;
     const existing=this.workspaces.get(this.key);
+    this.middle.set(undefined);
     this.workspace.set(existing);
     if (existing) { this.refresh(); return; }
     this.request=forkJoin({
@@ -103,7 +106,12 @@ export class LetterCompareComponent implements OnChanges,OnDestroy {
     });
     this.hasMiddle=state.rows.some(row=>row.Mitte);
     this.dirty=JSON.stringify(this.blocks(state.rows))!==JSON.stringify(state.saved.blocks);
-    this.download=state.saved.revision && !this.dirty ? this.api.letterMergeUrl(this.a.id,this.pair,state.saved.revision)+'&download=1' : '';
+    const url=state.saved.revision && !this.dirty ? this.api.letterMergeUrl(this.a.id,this.pair,state.saved.revision) : '';
+    this.pdf=url.replace('/merge.html?', '/merge.pdf?');
+    this.download=url ? url+'&download=1' : '';
+    this.middle.set({id:this.a.id,peer:this.b.id,revision:state.saved.revision,
+      url:url ? this.sanitizer.bypassSecurityTrustResourceUrl(url) : undefined,
+      texts:url ? [] : this.blocks(state.rows).map(block=>block.text)});
   }
   private change(rows:Row[],message:string) {
     const state=this.workspace()!;

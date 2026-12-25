@@ -17,6 +17,7 @@
       <button [disabled]="locked || !!preview || !state.future.length" (click)="history(false)">Wiederholen</button>
       @if (download) {
         <button (click)="toggleLayout()" [disabled]="locked">{{ preview ? 'Zum Vergleich' : 'Mitte ansehen' }}</button>
+        <a [href]="pdf" download="Anschreiben-Mitte.pdf">Als PDF speichern</a>
         <a [href]="download" download="Anschreiben.html">HTML speichern</a>
       } @else {
         <button class="primary" [disabled]="locked || !hasMiddle" (click)="save()">{{ saving() ? 'Speichert …' : 'Mitte speichern' }}</button>

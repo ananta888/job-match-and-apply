@@ -14,6 +14,9 @@ for (const width of [390,1440]) {
     const calls:Record<string,unknown>[]=[];
     await page.route('**/api/agent-orchestrations/*/letter**', async route=>{
       const req=route.request();
+      if (req.url().includes('.pdf?')) {
+        return route.fulfill({contentType:'application/pdf',headers:{'Content-Disposition':'attachment; filename=Anschreiben.pdf'},body:'%PDF-test'});
+      }
       if (req.url().includes('/letter/merge.html')) {
         return route.fulfill({contentType:'text/html',body:merge.blocks.map(b=>'<p>'+b.text+'</p>').join('')});
       }
@@ -130,7 +133,16 @@ for (const width of [390,1440]) {
       await expect(compare.frameLocator('iframe').getByText('Ein konkretes Projekt.')).toBeVisible();
       await button('Zum Vergleich').click();
       await dialog.getByRole('button',{name:'Layout & Prompt'}).click();
-      await expect(dialog.locator('iframe[sandbox]')).toHaveCount(2);
+      await expect(dialog.locator('iframe[sandbox]')).toHaveCount(3);
+      await expect(dialog.getByLabel('Mitte verwenden')).toBeChecked();
+      await expect(dialog.getByLabel('A verwenden')).not.toBeChecked();
+      await expect(dialog.getByLabel('B verwenden')).not.toBeChecked();
+      await expect(dialog.frameLocator('iframe[title="Anschreiben · Mitte"]').getByText('Ein konkretes Projekt.')).toBeVisible();
+      const pdf=dialog.locator('.center').getByRole('link',{name:'Als PDF speichern'});
+      await expect(pdf).toHaveAttribute('href',/letter\/merge\.pdf\?.*revision=1/);
+      const downloaded=page.waitForEvent('download');
+      await pdf.click();
+      expect((await downloaded).suggestedFilename()).toMatch(/\.pdf$/);
       await dialog.getByRole('button',{name:'Abschnitte vergleichen'}).click();
       await dialog.getByRole('button',{name:'Schließen',exact:true}).click();
       await versions.getByRole('button',{name:/Versionen vergleichen/}).click();
@@ -140,6 +152,22 @@ for (const width of [390,1440]) {
       expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
       const review=await new AxeBuilder({page}).include('app-letter-compare').withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
       expect(review.violations).toEqual([]);
+      await button('Alles aus B → Mitte').click();
+      await dialog.getByRole('button',{name:'Layout & Prompt'}).click();
+      await dialog.getByRole('button',{name:'Mitte speichern und verwenden'}).click();
+      await expect(dialog.getByLabel('Mitte verwenden')).toBeChecked();
+      const a=await dialog.getByLabel('Version A').inputValue();
+      const b=await dialog.getByLabel('Version B').inputValue();
+      if (width===1440) {
+        await dialog.getByLabel('A verwenden').check();
+        await dialog.getByLabel('B verwenden').check();
+      }
+      await dialog.getByLabel('Was soll die neue Fassung ändern?').fill('Mitte kürzen');
+      await dialog.getByRole('button',{name:'Neue Fassung erstellen'}).click();
+      await expect.poll(()=>agentApi.orchestrationCreateRequests.length).toBe(3);
+      const refs=agentApi.orchestrationCreateRequests[2].variants!;
+      expect(refs.map(source=>source.slot)).toEqual(width===1440 ? ['A','Mitte','B'] : ['Mitte']);
+      expect(refs.find(source=>source.slot==='Mitte')).toMatchObject({id:a,peer:b,revision:2});
     }
   });
 }

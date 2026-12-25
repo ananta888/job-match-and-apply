@@ -50,7 +50,7 @@ function discoverySettingsFrom(profile: SearchProfile) {
 import { LocalCandidateProfileAdapter } from './adapters/local-candidate-profile.js';
 import { transitionApplicationCase } from './services/application-case.js';
 import { createApplicationPackage, createSubmissionDryRun } from './services/application-package.js';
-import { exportDocument, validateExport } from './services/document-export.js';
+import { exportDocument, exportLetterPdf, validateExport } from './services/document-export.js';
 import { LocalLanguageChecker } from './services/language-check.js';
 import { importProfileDocument } from './services/profile-import.js';
 import { dataInventory, portableExport } from './services/data-management.js';
@@ -1710,9 +1710,10 @@ export function createApp(
     installation: installationPinSchema.optional(),
     clarifications: z.boolean().optional(),
     answerTone: answerToneSchema.optional(),
-    variants: z.array(z.object({
-      slot: z.enum(['A', 'B']), id: z.string().uuid(), sha256: z.string().regex(/^[a-f0-9]{64}$/),
-    }).strict()).min(1).max(2).optional(),
+    variants: z.array(z.union([
+      z.object({slot:z.enum(['A','B']),id:z.string().uuid(),sha256:mergePair.shape.sha256}).strict(),
+      mergePair.extend({slot:z.literal('Mitte'),id:z.string().uuid(),revision:z.number().int().positive()})
+    ])).min(1).max(3).optional(),
     applicationCaseId: z.string().uuid().optional(),
     mailId: z.string().uuid().optional(),
     documentRevisionId: z.string().uuid().optional(),
@@ -1883,6 +1884,24 @@ export function createApp(
     const {view} = await loadMerge(String(request.params.orchestrationId),edit,edit.revision,edit.blocks);
     response.json(view);
   }));
+  app.get([letterPath+'.pdf',letterPath+'/merge.pdf'],asyncRoute(async (request,response)=>{
+    const id=String(request.params.orchestrationId);
+    const revision=z.coerce.number().int().nonnegative();
+    const merged=request.path.endsWith('/merge.pdf');
+    let html:string;
+    if (merged) {
+      const pair=mergePair.extend({revision}).parse(request.query);
+      html=(await loadMerge(id,pair,pair.revision)).render();
+    } else {
+      const query=resultQuery.extend({revision:revision.optional()}).parse(request.query);
+      const letter=await loadLetter(id,query.sha256,query.revision);
+      html=query.revision===undefined ? letter.html : letter.render();
+    }
+    const pdf=await exportLetterPdf(html);
+    response.setHeader('cache-control','no-store');
+    response.setHeader('x-content-type-options','nosniff');
+    response.attachment(merged ? 'Anschreiben-Mitte.pdf' : 'Anschreiben.pdf').type('application/pdf').send(pdf);
+  }));
   app.get([letterPath+'.html',letterPath+'/merge.html'],asyncRoute(async (request,response)=>{
     const options = {revision:z.coerce.number().int().nonnegative(),download:z.literal('1').optional()};
     const query = z.object(options).parse(request.query);
@@ -2020,10 +2039,13 @@ export function createApp(
     } as const;
     const comparisonDrafts = [];
     if (payload.variants) {
+      const originals = payload.variants.filter(item=>item.slot!=='Mitte');
+      const middle = payload.variants.find(item=>item.slot==='Mitte');
       if (workflow.id !== 'evidence-application-package' || !application || application.documentType === 'email'
-        || new Set(payload.variants.map(item => item.id)).size !== payload.variants.length
+        || new Set(originals.map(item => item.id)).size !== originals.length
+        || (middle && originals.some(item=>item.id!==(item.slot==='A' ? middle.id : middle.peer)))
         || new Set(payload.variants.map(item => item.slot)).size !== payload.variants.length) {
-        throw Object.assign(new Error('Wähle eine oder zwei verschiedene Dokumentfassungen.'), { statusCode: 400 });
+        throw Object.assign(new Error('Wähle unterschiedliche Fassungen aus demselben Vergleich.'), { statusCode: 400 });
       }
       for (const variant of payload.variants) {
         const { html, orchestration } = await readDocumentResult(variant.id, variant.sha256);
@@ -2034,7 +2056,10 @@ export function createApp(
           || orchestration.scope.jobId !== application.job.id) {
           throw Object.assign(new Error('Diese Fassung gehört nicht zur selben Stelle, Identität und Dokumentart.'), { statusCode: 409 });
         }
-        comparisonDrafts.push({ ...variant, text: documentVariantText(html) });
+        const template = variant.slot==='Mitte'
+          ? (await loadMerge(variant.id,variant,variant.revision)).render()
+          : html;
+        comparisonDrafts.push({ ...variant, text: documentVariantText(template) });
       }
     }
     const orchestration = await orchestrationService.create({

@@ -408,7 +408,7 @@ export class ApiService {
     return this.http.get<AgentOrchestrationRecord>(`/api/agent-orchestrations/${encodeURIComponent(orchestrationId)}`);
   }
   documentPrompt(id: string, sha256: string) {
-    return this.http.get<{prompt: string; sources?: {slot:string; id:string}[]}>(
+    return this.http.get<{prompt: string; sources?: {slot:string; id:string; peer?:string; revision?:number}[]}>(
       '/api/agent-orchestrations/' + encodeURIComponent(id) + '/result-prompt', {params: {sha256}});
   }
   private letterPath(id:string) { return '/api/agent-orchestrations/'+encodeURIComponent(id)+'/letter'; }
@@ -423,6 +423,9 @@ export class ApiService {
   }
   letterMergeUrl(id:string,pair:LetterPair,revision:number) {
     return this.letterPath(id)+'/merge.html?'+new URLSearchParams({...pair,revision:String(revision)});
+  }
+  letterPdfUrl(id:string,sha256:string,revision?:number) {
+    return this.letterPath(id)+'.pdf?sha256='+encodeURIComponent(sha256)+(revision===undefined ? '' : '&revision='+revision);
   }
   letterUrl(id:string,sha256:string,revision:number) {
     return this.letterPath(id)+'.html?sha256='+encodeURIComponent(sha256)+'&revision='+revision;

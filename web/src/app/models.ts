@@ -1219,7 +1219,9 @@ export interface AgentOrchestrationConflictResolutionRequest {
   selectedArtifactId?: string; confirmed: true;
 }
 
-export interface DocumentVariantReference { slot: 'A' | 'B'; id: string; sha256: string }
+export type DocumentVariantReference =
+  | {slot:'A'|'B';id:string;sha256:string}
+  | (LetterPair & {slot:'Mitte';id:string;revision:number});
 export interface DocumentRevisionRequest { variants: DocumentVariantReference[]; instruction: string }
 export interface AgentOrchestrationCreateRequest {
   variants?: DocumentVariantReference[];

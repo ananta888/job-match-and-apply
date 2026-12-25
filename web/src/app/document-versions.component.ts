@@ -1,4 +1,4 @@
-import { Component, inject, Input, OnDestroy, output, signal } from '@angular/core';
+import { Component, inject, Input, OnDestroy, output, signal, ViewChild } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import type { SafeResourceUrl } from '@angular/platform-browser';
@@ -31,6 +31,7 @@ export class DocumentVersionsComponent implements OnDestroy {
   @Input() busy = false;
   @Input() tone:AnswerTone='Sachlich';
   readonly diagnostics=output<void>();
+  @ViewChild('compare') compare?:LetterCompareComponent;
   layout=false;
   readonly revise = output<DocumentRevisionRequest>();
   readonly editLetter = output<string>();
@@ -40,7 +41,22 @@ export class DocumentVersionsComponent implements OnDestroy {
   private requests = new Subscription();
   readonly slots = ['A','B'] as const;
   selected = { A:'', B:'' };
-  include = { A:true, B:true };
+  private choice?:{A:boolean;B:boolean;Mitte:boolean};
+  get middle() {
+    const current=this.compare?.middle();
+    return current && current.id===this.selected.A && current.peer===this.selected.B ? current : undefined;
+  }
+  get include() {
+    const useMiddle=!!this.middle?.url;
+    return this.choice ?? {A:!useMiddle,B:!useMiddle,Mitte:useMiddle};
+  }
+  choose(slot:'A'|'B'|'Mitte',checked:boolean) {
+    this.choice={...this.include,[slot]:checked};
+  }
+  saveMiddle() {
+    this.choice=undefined;
+    this.compare?.save();
+  }
   instruction = '';
   private mostRecent?: string;
 
@@ -48,7 +64,7 @@ export class DocumentVersionsComponent implements OnDestroy {
     if (this.mostRecent !== this.versions[0]?.id) {
       this.mostRecent = this.versions[0]?.id;
       this.selected = { A:'', B:'' };
-      this.include = { A:true, B:true };
+      this.choice=undefined;
       this.instruction = '';
     }
     for (const slot of this.slots) {
@@ -58,9 +74,14 @@ export class DocumentVersionsComponent implements OnDestroy {
       }
       this.readPrompt(this.selected[slot]);
     }
+    if (this.version('A')?.canEditLetter && this.version('B')?.canEditLetter) this.choice=undefined;
     this.layout=false;
     this.opened.set(true);
     dialog.showModal();
+  }
+
+  pdfUrl(source:DocumentVersion) {
+    return this.api.letterPdfUrl(source.id,source.sha256);
   }
 
   version(slot: 'A'|'B') { return this.versions.find(v => v.id === this.selected[slot]); }
@@ -71,8 +92,13 @@ export class DocumentVersionsComponent implements OnDestroy {
     this.requests.add(this.api.documentPrompt(id, version.sha256).subscribe({
       next: result => {
         const from = (result.sources ?? []).map(source => {
-          const index = this.versions.findIndex(v => v.id === source.id);
-          return source.slot + ' · ' + (index < 0 ? 'ältere Fassung' : 'Version ' + (this.versions.length - index));
+          const label=(id:string)=>{
+            const index=this.versions.findIndex(v=>v.id===id);
+            return index<0 ? 'ältere Fassung' : 'Version '+(this.versions.length-index);
+          };
+          return source.slot==='Mitte' && source.peer
+            ? 'Mitte aus '+label(source.id)+' und '+label(source.peer)+' · Stand '+source.revision
+            : source.slot+' · '+label(source.id);
         });
         this.prompts.update(all => ({...all, [id]: (from.length ? 'Vorlagen: ' + from.join(', ') + '\n\n' : '') + result.prompt}));
       },
@@ -84,6 +110,7 @@ export class DocumentVersionsComponent implements OnDestroy {
     const other = slot === 'A' ? 'B' : 'A';
     if (this.selected[other] === id) this.selected[other] = this.selected[slot];
     this.selected[slot] = id;
+    if (this.choice?.Mitte || (this.version('A')?.canEditLetter && this.version('B')?.canEditLetter)) this.choice=undefined;
     this.readPrompt(id);
   }
 
@@ -92,6 +119,12 @@ export class DocumentVersionsComponent implements OnDestroy {
     for (const slot of this.slots) {
       const current = this.version(slot);
       if (current && this.include[slot]) variants.push({slot, id:current.id, sha256:current.sha256});
+    }
+    const middle=this.middle;
+    const left=this.version('A'),right=this.version('B');
+    if (this.include.Mitte && middle?.url && left && right) {
+      variants.splice(this.include.A ? 1 : 0,0,{slot:'Mitte',id:left.id,sha256:left.sha256,
+        peer:right.id,peerHash:right.sha256,revision:middle.revision});
     }
     return variants;
   }

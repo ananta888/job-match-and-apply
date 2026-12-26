@@ -59,8 +59,7 @@ export class TechnicalDiagnosticsComponent implements OnChanges, OnDestroy {
   @Input() loading = false;
   @Input() runId?: string;
   @Input() openLearning = false;
-  showProfile = false;
-  showRuns = false;
+  view: 'tests' | 'runs' | 'profile' | 'import' = 'tests';
   readonly open = output<'sources' | 'agents' | 'ai' | 'refresh'>();
   private readonly api = inject(ApiService);
   private readonly subscriptions = new Subscription();
@@ -73,10 +72,8 @@ export class TechnicalDiagnosticsComponent implements OnChanges, OnDestroy {
   portal = 'arbeitsagentur';
 
   ngOnChanges(changes: Record<string, unknown>) {
-    if (changes['openLearning']) this.showProfile = this.openLearning;
-    if (changes['runId']) {
-      this.showRuns = !!this.runId;
-      if (this.showRuns) this.showProfile = false;
+    if (changes['openLearning'] || changes['runId']) {
+      this.view = this.runId ? 'runs' : this.openLearning ? 'profile' : 'tests';
     }
     if (changes['profile'] || changes['providers'] || changes['selectedProvider']) {
       this.targets = this.providers.flatMap(provider => (provider.installations ?? []).map(installation => ({

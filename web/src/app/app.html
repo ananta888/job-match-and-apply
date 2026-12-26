@@ -189,7 +189,69 @@
           [selectedProvider]="diagnosticProvider || agentOrchestrationForm.providerId"
           [selectedInstallation]="diagnosticInstallation || selectedAgentOrchestrationInstallation()"
           [sources]="sources" [runtime]="mcpRuntime" [capabilities]="capabilities" [demo]="config?.mcp?.mode !== 'stdio'"
-          [focusArea]="diagnosticArea" [loading]="agentBusy || agentConfigProfileBusy" (open)="diagnosticsAction($event)" />
+          [focusArea]="diagnosticArea" [loading]="agentBusy || agentConfigProfileBusy" (open)="diagnosticsAction($event)">
+          <section class="manual-review" data-testid="manual-review" aria-labelledby="review-import-title">
+            <h2 id="review-import-title">Prüfdaten aus einem separaten Lauf importieren</h2>
+            <p>Du hast dein Dokument mit den fünf Agenten in der App erstellt? Dann kannst du es direkt in der Bewerbung bearbeiten, vergleichen und als PDF speichern.</p>
+            <button type="button" class="text-button" (click)="select('applications')">Zur Bewerbung</button>
+            <details>
+              <summary>Wann brauche ich die beiden Dateien?</summary>
+              <p>Wenn du den Bewerbungs-Schreib-Assistenten separat ausgeführt hast, kannst du dessen geprüfte Fassung hier einer Bewerbung zuordnen. Suche im Arbeitsordner dieses Prüflaufs nach <code>annotated.md</code> und <code>iteration.yaml</code>.</p>
+              <p>Im Text steht zum Beispiel „Ich habe Schulungen geleitet.“ Eine Markierung verweist auf die passende Tätigkeit in deinem Profil. Das Protokoll hält fest, welche Fassung die Prüfer gesehen haben und welche Hinweise sie hatten.</p>
+              <p>Wenn du den Text danach geändert hast, gilt das alte Protokoll für eine andere Fassung. Lass den geänderten Text erneut prüfen und lade beide Dateien aus dem neuen Lauf. Du musst das Protokoll nicht selbst schreiben.</p>
+            </details>
+            @if (applicationCases.length) {
+              <label class="review-target">1. Bewerbung und Dokument auswählen
+                <select [ngModel]="selectedApplicationCaseId || ''" (ngModelChange)="selectReviewCase($event)" [disabled]="busy">
+                  <option value="" disabled>Bitte auswählen</option>
+                  @for (item of applicationCases; track item.id) {
+                    <option [value]="item.id">{{ applicationDocumentLabel(item.documentType) }} · {{ item.job.title }} bei {{ item.job.company }} · {{ applicationStateLabel(item.state) }} · {{ item.identityMode === 'real' ? 'Persönlich' : 'Inkognito' }} · {{ item.createdAt | date:'dd.MM.yyyy HH:mm' }}</option>
+                  }
+                </select>
+              </label>
+            } @else {
+              <p class="info-box">Lege zuerst unter „Bewerbung“ einen Fall für die passende Stelle an. Wähle dort auch das Dokument aus, das du geprüft hast.</p>
+            }
+            @if (selectedApplicationCase(); as application) {
+              <h3>2. Dateien derselben Fassung laden</h3>
+              <p>Wähle die beiden Dateien aus oder füge ihren Inhalt unverändert in die Felder ein.</p>
+              <div class="review-files">
+                <label>Textdatei laden<input type="file" accept=".md,.txt" (change)="readReviewFile($event,'content')"></label>
+                <label>Prüfprotokoll laden<input type="file" accept=".yaml,.yml,.json" (change)="readReviewFile($event,'manifest')"></label>
+              </div>
+              <div class="pipeline-inputs">
+                <div>
+                  <label for="review-text">Dokumenttext mit Belegverweisen</label>
+                  <p id="review-text-help"><code>annotated.md</code> enthält den Text und Verweise auf dein Profil. Lass alle Markierungen im Text, damit die App die Aussagen prüfen kann.</p>
+                  <textarea id="review-text" aria-describedby="review-text-help" [ngModel]="pipelineAnnotatedContent" (ngModelChange)="setPipelineAnnotatedContent($event)" rows="7" maxlength="200000" placeholder="Inhalt von annotated.md"></textarea>
+                </div>
+                <div>
+                  <label for="review-log">Prüfprotokoll zur gleichen Fassung</label>
+                  <p id="review-log-help"><code>iteration.yaml</code> beschreibt die Prüfschritte, die geprüften Textfassungen und die Ergebnisse. Übernimm das vollständige Protokoll aus demselben Lauf.</p>
+                  <textarea id="review-log" aria-describedby="review-log-help" [ngModel]="pipelineIterationManifest" (ngModelChange)="setPipelineIterationManifest($event)" rows="7" maxlength="200000" spellcheck="false" placeholder="Inhalt von iteration.yaml"></textarea>
+                </div>
+              </div>
+                <section class="language-check-panel" aria-labelledby="language-check-heading">
+                  <div><h4 id="language-check-heading">Text lokal prüfen (optional)</h4><p>Für die Rechtschreibung reicht ein normaler Text im ersten Feld. Die Prüfung läuft auf diesem Gerät und speichert keine Fassung.</p></div>
+                  <button class="secondary" type="button" (click)="runLocalLanguageCheck()" [disabled]="languageCheckBusy || !pipelineAnnotatedContent.trim()">{{ languageCheckBusy ? 'Prüfung läuft …' : 'Text lokal prüfen' }}</button>
+                  @if (languageCheckResult; as check) {
+                    <div class="language-result" role="status" [class.ready]="check.available"><strong>{{ check.available ? 'Backend verfügbar' : 'Backend nicht verfügbar' }}</strong><span>{{ check.backend || 'kein Backend' }} · {{ check.issues.length }} Hinweis(e)</span>@if (check.disclosure) { <p>{{ check.disclosure }}</p> }</div>
+                    @if (check.issues.length) { <ul class="language-issues">@for (issue of check.issues; track $index) { <li><strong>{{ issue.ruleId || issue.kind || 'Hinweis' }}</strong><span>{{ issue.word || 'Textstelle prüfen' }}@if (issue.suggestions?.length) { · Vorschläge: {{ issue.suggestions?.join(', ') }} }</span></li> }</ul> }
+                  }
+                </section>
+              <h3>3. Fassung prüfen und speichern</h3>
+              <p>Die App prüft Belege, Protokoll und Rechtschreibung. Bei Erfolg findest du die Fassung unter „Bewerbung“ zur Freigabe. Die App verschickt nichts.</p>
+              <div class="pipeline-primary-action">
+                <button class="primary" type="button" (click)="finalizeSelectedApplicationCase()" [disabled]="busy || application.state !== 'review' || application.identityMode !== 'real' || !pipelineAnnotatedContent.trim() || !pipelineIterationManifest.trim()">Fassung zur Freigabe vorbereiten</button>
+                <small>
+                  @if (application.identityMode !== 'real') { Wähle eine Bewerbung mit deinem persönlichen Profil. Inkognito ist nur für Vorschauen verfügbar. }
+                  @else if (application.state !== 'review') { Öffne den Fall unter „Bewerbung“ und wechsle zum Schritt „Prüfung“. }
+                  @else if (!pipelineAnnotatedContent.trim() || !pipelineIterationManifest.trim()) { Für die Freigabe brauchst du Text und Prüfprotokoll. }
+                </small>
+              </div>
+            }
+          </section>
+        </app-technical-diagnostics>
       }
     } @else if (loading || !config) {
       <section class="loading"><span></span><p>Lokalen Arbeitsbereich laden …</p></section>
@@ -1266,46 +1328,9 @@
                     } @else if (orchestration.status === 'running' || orchestration.status === 'queued') { <p role="status">Die Agenten arbeiten. Sobald der Finalizer abgeschlossen ist, erscheint die HTML-Seite hier automatisch.</p> }
                   }
                 </section>
-                <details class="manual-review" data-testid="manual-review">
-                  <summary>Erweitert · Vorhandene Prüfdaten importieren</summary>
-                  <p>Für die normale Bearbeitung kannst du diesen Bereich überspringen. Nutze ihn nur, wenn du den Text und das passende Prüfprotokoll aus einem separaten Prüflauf hast. Beide Dateien müssen zur gleichen Fassung gehören.</p>
-                  <div class="review-files">
-                    <label>Textdatei laden<input type="file" accept=".md,.txt" (change)="readReviewFile($event,'content')"></label>
-                    <label>Prüfprotokoll laden<input type="file" accept=".yaml,.yml,.json" (change)="readReviewFile($event,'manifest')"></label>
-                  </div>
-                  <div class="pipeline-inputs">
-                    <div>
-                      <label for="review-text">Dokumenttext mit Belegverweisen</label>
-                      <p id="review-text-help">Der Text aus <code>annotated.md</code> enthält Markierungen, die Aussagen mit deinem Profil verknüpfen. Lass diese Markierungen im Text. Für die Sprachprüfung allein genügt normaler Text.</p>
-                      <textarea id="review-text" aria-describedby="review-text-help" [ngModel]="pipelineAnnotatedContent" (ngModelChange)="setPipelineAnnotatedContent($event)" rows="7" maxlength="200000" placeholder="Text einfügen oder oben laden"></textarea>
-                    </div>
-                    <div>
-                      <label for="review-log">Prüfprotokoll zur gleichen Fassung</label>
-                      <p id="review-log-help">In <code>iteration.yaml</code> steht, wer welche Fassung geprüft hat und was dabei herauskam. Übernimm das vollständige Protokoll aus dem Prüflauf. Du musst es nicht selbst schreiben.</p>
-                      <textarea id="review-log" aria-describedby="review-log-help" [ngModel]="pipelineIterationManifest" (ngModelChange)="setPipelineIterationManifest($event)" rows="7" maxlength="200000" spellcheck="false" placeholder="Protokoll einfügen oder oben laden"></textarea>
-                    </div>
-                  </div>
-                <section class="language-check-panel" aria-labelledby="language-check-heading">
-                  <div><h4 id="language-check-heading">Lokale Sprachprüfung</h4><p>Prüfe den Text auf diesem Gerät. Vor der Freigabe prüft die App ihn erneut. Dafür muss die lokale Sprachprüfung verfügbar sein.</p></div>
-                  <button class="secondary" type="button" (click)="runLocalLanguageCheck()" [disabled]="languageCheckBusy || !pipelineAnnotatedContent.trim()">{{ languageCheckBusy ? 'Prüfung läuft …' : 'Text lokal prüfen' }}</button>
-                  @if (languageCheckResult; as check) {
-                    <div class="language-result" role="status" [class.ready]="check.available"><strong>{{ check.available ? 'Backend verfügbar' : 'Backend nicht verfügbar' }}</strong><span>{{ check.backend || 'kein Backend' }} · {{ check.issues.length }} Hinweis(e)</span>@if (check.disclosure) { <p>{{ check.disclosure }}</p> }</div>
-                    @if (check.issues.length) { <ul class="language-issues">@for (issue of check.issues; track $index) { <li><strong>{{ issue.ruleId || issue.kind || 'Hinweis' }}</strong><span>{{ issue.word || 'Textstelle prüfen' }}@if (issue.suggestions?.length) { · Vorschläge: {{ issue.suggestions?.join(', ') }} }</span></li> }</ul> }
-                  }
-                </section>
-                  <div class="pipeline-primary-action">
-                    <button class="primary" type="button" (click)="finalizeSelectedApplicationCase()" [disabled]="busy || application.state !== 'review' || application.identityMode !== 'real' || !pipelineAnnotatedContent.trim() || !pipelineIterationManifest.trim()">Fassung zur Freigabe vorbereiten</button>
-                    <small>
-                      @if (application.identityMode !== 'real') { Die Freigabe erfordert dein persönliches Profil. }
-                      @else if (application.state !== 'review') { Der Bewerbungsfall muss sich dafür im Schritt „Prüfung“ befinden. }
-                      @else if (!pipelineAnnotatedContent.trim() || !pipelineIterationManifest.trim()) { Für die Freigabe brauchst du beide Dateien. }
-                      @else { Die App prüft die Unterlagen und speichert eine eigene Fassung zur Freigabe. Es wird keine Bewerbung verschickt. }
-                    </small>
-                  </div>
-                </details>
-
+                @if (artifactsFor(application).length) {
                 <section class="artifact-revision-list" aria-labelledby="artifact-revisions-heading">
-                  <div class="panel-head"><div><h4 id="artifact-revisions-heading">Unveränderliche Revisionen</h4><p>Entscheidungen binden sich an Revisions-ID, vollständigen SHA-256 und die bestätigte Anzahl lokaler Sprachhinweise.</p></div><button class="text-button" type="button" (click)="loadApplicationArtifacts(application.id)">Aktualisieren</button></div>
+                  <div class="panel-head"><div><h4 id="artifact-revisions-heading">Fassungen zur Freigabe</h4><p>Die Freigabe gilt jeweils nur für die hier geprüfte Fassung.</p></div><button class="text-button" type="button" (click)="loadApplicationArtifacts(application.id)">Aktualisieren</button></div>
                   @for (revision of artifactsFor(application); track revision.id) {
                     <article class="artifact-revision" [attr.data-lifecycle]="revision.lifecycle">
                       <div class="artifact-revision-head"><div><span class="status" [class.ok]="revision.lifecycle === 'approved' || revision.lifecycle === 'used'">{{ revision.lifecycle }}</span><strong>{{ revision.type }}</strong></div><small>{{ revision.createdAt | date:'medium' }}</small></div>
@@ -1323,8 +1348,9 @@
                       }
                       @if (revision.lifecycle === 'used') { <p class="status ok">Für diesen Bewerbungsfall verwendet</p> }
                     </article>
-                  } @empty { <div class="approval-empty"><strong>Noch keine Pipeline-Revision</strong><p>Freie Entwürfe werden nicht als freigabefähige Revision gespeichert. Finalisiere im Review-Status über die vollständige Pipeline.</p></div> }
+                  }
                 </section>
+                }
                 @if (applicationExportResult; as result) { <div class="info-box ready" role="status"><strong>Export nachvollziehbar erzeugt</strong><p>{{ result.fileName }} · Revision {{ result.artifactRevisionId }} · SHA-256 {{ result.artifactSha256 }}</p></div> }
               </section>
             }

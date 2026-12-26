@@ -751,7 +751,10 @@ export class App implements OnInit, OnDestroy {
     if (section !== 'agents') { this.stopAgentStream(); this.closeAgentRecoveryDialog(); }
     if (section !== 'cv') this.stopCvAiPolling();
     this.settingsOpen = false;
-    if (section === 'diagnostics') this.diagnosticsAction('refresh');
+    if (section === 'diagnostics') {
+      this.diagnosticsAction('refresh');
+      this.loadApplicationCases();
+    }
     if (section === 'overview') this.loadOverview();
     if (section === 'jobs') this.loadJobs();
     // The status from page load can be missing or outdated, e.g. when the server was still starting.
@@ -3666,6 +3669,11 @@ export class App implements OnInit, OnDestroy {
     });
   }
 
+  selectReviewCase(id: string): void {
+    const target = this.applicationCases.find(item => item.id === id);
+    if (target) this.selectApplicationCase(target);
+  }
+
   selectApplicationCase(application: ApplicationCase): void {
     const previousCaseId = this.selectedApplicationCaseId;
     if (previousCaseId && previousCaseId !== application.id) {
@@ -3681,7 +3689,7 @@ export class App implements OnInit, OnDestroy {
     this.agentOrchestrationError = '';
     if (previousCaseId !== application.id) {
       const localDraft = this.pipelineDraftsByCase[application.id];
-      this.pipelineAnnotatedContent = localDraft?.annotatedContent ?? (this.draft?.jobId === application.job.id ? this.draft.content : '');
+      this.pipelineAnnotatedContent = localDraft?.annotatedContent ?? '';
       this.pipelineIterationManifest = localDraft?.iterationManifest ?? '';
     }
     this.loadApplicationArtifacts(application.id);
@@ -3725,12 +3733,17 @@ export class App implements OnInit, OnDestroy {
   artifactsFor(application: ApplicationCase): ArtifactRevision[] { return this.applicationArtifacts[application.id] ?? []; }
 
   runLocalLanguageCheck(): void {
-    const content = this.pipelineAnnotatedContent.trim() || this.draft?.content.trim() || '';
+    const caseId = this.selectedApplicationCaseId;
+    const content = this.pipelineAnnotatedContent.trim();
     if (!content) { this.error = 'Für die lokale Sprachprüfung fehlt ein Dokumenttext.'; return; }
     this.languageCheckBusy = true; this.error = '';
     this.api.languageCheck(content, 'de-DE').subscribe({
       next: (result) => {
-        this.languageCheckResult = result; this.languageCheckBusy = false;
+        this.languageCheckBusy = false;
+        if (caseId !== this.selectedApplicationCaseId || content !== this.pipelineAnnotatedContent.trim()) {
+          this.refreshView(); return;
+        }
+        this.languageCheckResult = result;
         this.notice = result.available
           ? `Lokale Sprachprüfung abgeschlossen: ${result.issues.length} Hinweis(e).`
           : 'Die lokale Sprachprüfung ist nicht verfügbar. Solange sie fehlt, kann die App die Fassung nicht zur Freigabe vorbereiten.';
@@ -3754,7 +3767,8 @@ export class App implements OnInit, OnDestroy {
         this.draft = draft;
         this.applicationArtifacts[application.id] = [revision, ...this.artifactsFor(application).filter((item) => item.id !== revision.id)];
         this.busy = false;
-        this.notice = `Pipeline-Revision ${revision.id} wurde serverseitig finalisiert und hashgebunden vorgeschlagen.`;
+        if (this.section === 'diagnostics' && application.id === this.selectedApplicationCaseId) this.select('applications');
+        this.notice = 'Die geprüfte Fassung ist gespeichert. Du kannst sie unter „Bewerbung“ freigeben.';
         this.refreshView();
       },
       error: (error) => { this.busy = false; this.fail(error); }

@@ -1,11 +1,14 @@
 <div class="views" role="group" aria-label="Technische Ansicht">
-  <button type="button" class="outline" [attr.aria-pressed]="!showRuns && !showProfile" (click)="showRuns=false; showProfile=false">Techniktests</button>
-  <button type="button" class="outline" [attr.aria-pressed]="showRuns" (click)="showRuns=true; showProfile=false">Laufanalyse</button>
-  <button type="button" class="outline" [attr.aria-pressed]="showProfile" (click)="showProfile=true; showRuns=false">Profilanalyse</button>
+  <button type="button" class="outline" [attr.aria-pressed]="view === 'tests'" (click)="view='tests'">Techniktests</button>
+  <button type="button" class="outline" [attr.aria-pressed]="view === 'runs'" (click)="view='runs'">Laufanalyse</button>
+  <button type="button" class="outline" [attr.aria-pressed]="view === 'profile'" (click)="view='profile'">Profilanalyse</button>
+  <button type="button" class="outline" [attr.aria-pressed]="view === 'import'" (click)="view='import'">Prüfdaten importieren</button>
 </div>
-@if (showProfile) {
+@if (view === 'import') {
+  <ng-content />
+} @else if (view === 'profile') {
   <app-profile-analysis />
-} @else if (showRuns) {
+} @else if (view === 'runs') {
   <app-run-analysis [runId]="runId" />
 } @else {
 <section class="intro">

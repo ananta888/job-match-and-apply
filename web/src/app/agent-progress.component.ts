@@ -43,6 +43,7 @@ export class AgentProgressComponent implements OnChanges, OnDestroy {
   @Input({required:true}) state = '';
   @Input() runId?: string;
   @Input() traceKey?: string;
+  @Input() estimateMs?: number;
   @Input() timeoutMs?: number;
   @Input() previousTimeoutMs?: number;
   @Input() recordedMs?: number;
@@ -64,7 +65,8 @@ export class AgentProgressComponent implements OnChanges, OnDestroy {
   get running() {
     return ['starting','running','retrying','waiting_for_approval','waiting_for_input','cancel_requested','cancelling','recovering'].includes(this.state);
   }
-  get limit() { return this.summary()?.timeoutMs ?? this.timeoutMs; }
+  get limit() { return this.timeoutMs ?? this.summary()?.timeoutMs; }
+  get estimate() { return !this.previousTimeoutMs && !this.failed ? this.estimateMs : undefined; }
   get elapsed() {
     const row = this.summary();
     if (!this.running && this.recordedMs) return this.recordedMs;
@@ -74,7 +76,11 @@ export class AgentProgressComponent implements OnChanges, OnDestroy {
   }
   get value() {
     if (this.done || this.state === 'unchanged' || this.state === 'needs_input') return 100;
-    if (this.elapsed !== undefined && this.limit) return Math.min(100, 100 * this.elapsed / this.limit);
+    const duration = this.estimate ?? this.limit;
+    if (this.elapsed !== undefined && duration) {
+      if (this.running && this.elapsed >= duration) return null;
+      return Math.min(100, 100 * this.elapsed / duration);
+    }
     return this.running ? null : 0;
   }
   ngOnChanges() {

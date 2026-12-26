@@ -28,9 +28,9 @@ for (const width of [390,1440]) {
     await expect(area.locator('strong').first()).toHaveText('Kreativ');
     await area.getByText('Erweiterte Einstellungen').click();
     await area.getByText(/Zeitlimits der Agenten/).click();
-    await expect(area.getByText('Limit 14 s')).toBeVisible();
+    await expect(area.getByText('Richtwert 14 s')).toBeVisible();
     await area.getByRole('combobox',{name:'Reserve'}).selectOption({label:'50 %'});
-    await expect(area.getByText('Limit 15 s')).toBeVisible();
+    await expect(area.getByText('Richtwert 15 s')).toBeVisible();
     await area.locator('summary').filter({hasText:'Eigene Texte'}).click();
     await expect(area.getByText('Eigener Text')).toBeVisible();
     await area.getByText(/Häufigkeiten & Verlauf/).click();

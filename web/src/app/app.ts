@@ -1690,7 +1690,10 @@ export class App implements OnInit, OnDestroy {
     const timedOut = run.nodes.find(node => this.orchestrationStepState(node) === 'timed_out');
     if (timedOut) {
       const limit = timedOut.timeoutMs ? ' von ' + clockTime(timedOut.timeoutMs) : '';
-      return '„' + agentStepName(timedOut.role) + '“ hat das Zeitlimit' + limit + ' erreicht. Mit „Schritt wiederholen“ gilt für diesen Schritt das ursprüngliche Zeitlimit.';
+      const retry = timedOut.estimateMs
+        ? 'Mit „Schritt wiederholen“ bekommt dieser Schritt das Dreifache des ersten Richtwerts, höchstens das feste Limit.'
+        : 'Du kannst den Schritt mit „Schritt wiederholen“ erneut starten.';
+      return '„' + agentStepName(timedOut.role) + '“ hat das Zeitlimit' + limit + ' erreicht. ' + retry;
     }
     if (reasons.some(reason => reason?.toLowerCase() === 'budget_exceeded:walltimems')) return 'Der Lauf hat sein Zeitlimit erreicht.';
     if (reasons.includes('budget_exceeded:tokens')) return 'Das Tokenbudget des Laufs wurde überschritten. Es liegt kein fertiges Dokument vor.';

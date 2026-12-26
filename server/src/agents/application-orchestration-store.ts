@@ -38,6 +38,7 @@ export interface ApplicationOrchestrationNodeRecord {
   status: ApplicationOrchestrationNodeStatus;
   attempts: number;
   runIds: string[];
+  estimateMs?: number;
   timeoutMs?: number;
   previousTimeoutMs?: number;
   inputDigests: Record<string, string>;

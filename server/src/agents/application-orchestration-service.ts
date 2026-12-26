@@ -452,13 +452,25 @@ export class ApplicationAgentOrchestrationService {
   }
 
   private async adaptTimeouts(plan:OrchestrationPlan,input:CreateApplicationOrchestrationInput,source?:ApplicationOrchestrationRecord) {
-    if (!this.timeouts || input.workflowId !== 'evidence-application-package') return;
-    const values = await this.timeouts(input);
+    const timing = new Map<string,{estimateMs:number; previousTimeoutMs?:number}>();
+    if (input.workflowId !== 'evidence-application-package') return timing;
+    const values = await this.timeouts?.(input);
     for (const node of plan.nodes) {
       const previous = source?.nodes.find(n=>n.nodeId === node.id);
-      if (previous && stepTimedOut(previous)) continue;
-      const ms = values[node.id];
-      if (ms && Number.isSafeInteger(ms) && ms >= 1000) node.budget.wallTimeMs = Math.min(ms,node.budget.wallTimeMs);
+      const retry = previous && stepTimedOut(previous) ? previous : undefined;
+      const maximum = node.budget.wallTimeMs;
+      const estimateMs = retry ? retry.estimateMs ?? retry.timeoutMs : values?.[node.id];
+      if (!estimateMs || !Number.isSafeInteger(estimateMs) || estimateMs < 1000 || estimateMs >= maximum) continue;
+      node.budget.wallTimeMs = Math.min(maximum, Math.ceil(estimateMs * (retry ? 3 : 1.5)));
+      timing.set(node.id,{estimateMs,...(retry?.timeoutMs ? {previousTimeoutMs:retry.timeoutMs} : {})});
+    }
+    return timing;
+  }
+
+  private restoreTimeouts(plan:OrchestrationPlan,record:ApplicationOrchestrationRecord) {
+    for (const node of plan.nodes) {
+      const saved = record.nodes.find(n=>n.nodeId === node.id)?.timeoutMs;
+      if (saved && Number.isSafeInteger(saved) && saved > 0) node.budget.wallTimeMs = Math.min(saved,node.budget.wallTimeMs);
     }
   }
 
@@ -530,7 +542,7 @@ export class ApplicationAgentOrchestrationService {
     this.validateScope(workflow, input.scope);
     const plan = workflow.plan(input.providerId);
     const source = reuseFrom ? await this.required(reuseFrom) : undefined;
-    await this.adaptTimeouts(plan,input,source);
+    const timing = await this.adaptTimeouts(plan,input,source);
     const gateResolution = await this.resolveGates(workflow, plan, input);
     const createdAt = nowIso(this.now);
     const id = this.id();
@@ -550,7 +562,7 @@ export class ApplicationAgentOrchestrationService {
       if (previous && node.id !== 'finalizer') return clone(previous);
       return {
         nodeId: node.id,
-        ...(previous && stepTimedOut(previous) && previous.timeoutMs ? {previousTimeoutMs:previous.timeoutMs} : {}),
+        ...timing.get(node.id),
         role: node.role,
         timeoutMs: node.budget.wallTimeMs,
         dependsOn: [...node.dependsOn],
@@ -685,6 +697,7 @@ export class ApplicationAgentOrchestrationService {
       nextInput.scope = { ...nextInput.scope, documentRevisionId: reviewConfirmation.documentRevisionId };
     }
     const plan = workflow.plan(current.providerId);
+    this.restoreTimeouts(plan,current);
     const continuationBudgetFailure = this.continuationBudgetFailure(current, plan);
     if (continuationBudgetFailure) {
       await this.stopForBudget(id, continuationBudgetFailure);
@@ -755,6 +768,7 @@ export class ApplicationAgentOrchestrationService {
     const workflow = APPLICATION_AGENT_WORKFLOWS.find((candidate) => candidate.id === current.workflowId);
     if (!workflow || workflow.version !== current.workflowVersion) throw new Error('application_orchestration_workflow_contract_changed');
     const plan = workflow.plan(current.providerId);
+    this.restoreTimeouts(plan,current);
     const continuationBudgetFailure = this.continuationBudgetFailure(current, plan);
     if (continuationBudgetFailure) {
       await this.stopForBudget(id, continuationBudgetFailure);
@@ -982,7 +996,8 @@ export class ApplicationAgentOrchestrationService {
       }
       await this.recordUsage(orchestrationId, plan, request.node, { iterations: 1 });
       const materialized = await this.materializeInputs(orchestrationId, input, request);
-      const resolutionInputs = this.conflictResolutionInputs(await this.required(orchestrationId), request.node);
+      const snapshot = await this.required(orchestrationId);
+      const resolutionInputs = this.conflictResolutionInputs(snapshot, request.node);
       if (input.comparisonDrafts?.length) {
         resolutionInputs.push({ reference: 'comparison_drafts',
           content: JSON.stringify(input.comparisonDrafts).replaceAll('<', '\\u003c') });
@@ -1012,7 +1027,7 @@ export class ApplicationAgentOrchestrationService {
       const { task, restore } = prepareDocumentTask(rawTask, input.documentPrivacy,
         caseSchema.safeParse(application).data?.identity, input.scope.identityMode === 'incognito');
       const rootToolsSupported = await this.rootToolsAvailable(request.node.providerId, input.runtimeTarget);
-      const runRequest = this.agentRunRequest(orchestrationId, input, workflow, request, inputDigests, task, rootToolsSupported);
+      const runRequest = this.agentRunRequest(snapshot, input, workflow, request, inputDigests, task, rootToolsSupported);
       const evidence = materialized.sections.find(section => section.reference === 'candidate_evidence');
       const ids = evidence ? evidenceIdsFromSnapshot(evidence.content) : undefined;
       if (ids) runRequest.metadata = {...runRequest.metadata, allowedEvidenceIds: [...ids.claimIds, ...ids.evidenceRefs]};
@@ -1323,7 +1338,7 @@ export class ApplicationAgentOrchestrationService {
   }
 
   private agentRunRequest(
-    orchestrationId: string,
+    snapshot: ApplicationOrchestrationRecord,
     input: CreateApplicationOrchestrationInput,
     workflow: ApplicationAgentWorkflowTemplate,
     request: OrchestrationNodeExecutionRequest,
@@ -1331,6 +1346,8 @@ export class ApplicationAgentOrchestrationService {
     task: string,
     rootToolsSupported: boolean,
   ): AgentRunRequest {
+    const orchestrationId = snapshot.id;
+    const adaptive = snapshot.nodes.find(node => node.nodeId === request.node.id)?.estimateMs !== undefined;
     const metadataBase = {
       workflowId: workflow.id,
       identityMode: input.scope.identityMode,
@@ -1352,7 +1369,7 @@ export class ApplicationAgentOrchestrationService {
       companyKey: input.scope.companyKey,
       limits: {
         wallTimeMs: request.node.budget.wallTimeMs,
-        idleTimeMs: Math.min(request.node.budget.wallTimeMs, 2 * 60_000),
+        idleTimeMs: adaptive ? request.node.budget.wallTimeMs : Math.min(request.node.budget.wallTimeMs, 2 * 60_000),
         stdoutBytes: 2 * 1024 * 1024,
         stderrBytes: 512 * 1024,
         totalOutputBytes: 3 * 1024 * 1024,
@@ -1739,7 +1756,7 @@ export class ApplicationAgentOrchestrationService {
         input.roleSettings = freezeCareerRoles(input);
         input.roleSettings.finalizer = {...input.roleSettings.finalizer, reasoning: reasoningOverride};
       }
-      await this.adaptTimeouts(plan,input,source);
+      const timing = await this.adaptTimeouts(plan,input,source);
       const affected = new Set<string>([nodeId]);
       for (let grew = true; grew;) {
         grew = false;
@@ -1760,7 +1777,7 @@ export class ApplicationAgentOrchestrationService {
         return {
           nodeId: candidate.id,
           timeoutMs: candidate.budget.wallTimeMs,
-          ...(previous && stepTimedOut(previous) && previous.timeoutMs ? {previousTimeoutMs:previous.timeoutMs} : {}),
+          ...timing.get(candidate.id),
           role: candidate.role,
           dependsOn: [...candidate.dependsOn],
           status: 'pending' as const,

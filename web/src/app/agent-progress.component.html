@@ -7,6 +7,7 @@
   <span class="time">
     @if (elapsed !== undefined) { {{ time(elapsed!) }} verstrichen · }
     @if (previousTimeoutMs && limit && limit>previousTimeoutMs) { Zeitlimit von {{ time(previousTimeoutMs) }} auf {{ time(limit) }} erhöht }
+    @else if (estimate) { Richtwert {{ time(estimate) }} }
     @else if (limit) { Zeitlimit {{ time(limit!) }} } @else if (running) { Zeitlimit wird ermittelt }
     @else if (elapsed === undefined) { Analyse öffnen }
   </span>

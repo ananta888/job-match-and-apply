@@ -1182,7 +1182,7 @@ export interface AgentOrchestrationRecord {
   unresolvedGates: Array<{ nodeId: string; gate: AgentOrchestrationGate }>;
   conflicts?: AgentOrchestrationConflict[];
   nodes: Array<{
-    nodeId: string; role: string; dependsOn: string[]; status: AgentOrchestrationNodeStatus; timeoutMs?: number; previousTimeoutMs?: number; budget?: {wallTimeMs:number}; attempts: number; runIds: string[];
+    nodeId: string; role: string; dependsOn: string[]; status: AgentOrchestrationNodeStatus; estimateMs?: number; timeoutMs?: number; previousTimeoutMs?: number; budget?: {wallTimeMs:number}; attempts: number; runIds: string[];
     inputDigests: Record<string, string>; artifacts: AgentOrchestrationArtifactReference[]; failureCategory?: string; reason?: string;
   }>;
   nodeRunIds: Record<string, string[]>; artifactRefs: AgentOrchestrationArtifactReference[];

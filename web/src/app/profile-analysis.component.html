@@ -72,7 +72,7 @@
     </details>
     <details>
       <summary>Zeitlimits der Agenten · {{ data.settings.margin }} % Reserve</summary>
-      <p>Pro Anbieter, Modell, Laufzeit, Dokumentart und Schritt zählt der mittlere Wert der letzten fünf erfolgreichen Ausführungen. Wenn in den letzten fünf Versuchen ein Zeitlimit zu knapp war, nehmen wir mindestens das höchste erreichte Limit als Basis. Dazu kommt die Reserve, auf volle Sekunden aufgerundet. Wiederverwendete Schritte zählen nur einmal.</p>
+      <p>Pro Anbieter, Modell, Laufzeit, Dokumentart und Schritt zählt der mittlere Wert der letzten fünf erfolgreichen Ausführungen. Wenn in den letzten fünf Versuchen ein Zeitlimit zu knapp war, nehmen wir mindestens das höchste erreichte Limit als Basis. Mit der gewählten Reserve ergibt das den angezeigten Richtwert, auf volle Sekunden aufgerundet. Wiederverwendete Schritte zählen nur einmal.</p>
       <div class="settings">
         <label>Zeitlimits
           <select [ngModel]="data.settings.timing" (ngModelChange)="set('timing',$event)">
@@ -85,7 +85,7 @@
           </select>
         </label>
       </div>
-      <p>Ohne Messwerte, bei pausierter Automatik und beim Wiederholen nach einer Zeitüberschreitung gilt das ursprüngliche Limit. Die Daten stammen aus den Bewerbungsfällen und bleiben vom Löschen des Lernverlaufs unberührt.</p>
+      <p>Der Schritt kann über den Richtwert hinaus weiterlaufen. Nach einem Timeout kannst du ihn mit dem Dreifachen des ursprünglichen Richtwerts wiederholen. Die feste Obergrenze gilt immer. Ohne Messwerte oder bei pausierter Automatik gelten die festen Limits. Die Daten stammen aus den Bewerbungsfällen und bleiben vom Löschen des Lernverlaufs unberührt.</p>
       @for (group of timings(); track group[0]) {
         <h3>{{ group[0] }}</h3>
         @for (row of group[1]; track $index) {
@@ -95,7 +95,9 @@
             <span>@if (row.median != null) { Median {{ seconds(row.median) }} }
               @if (row.timeoutFloor) { <span class="overrun">Zeitlimit erreicht bei {{ seconds(row.timeoutFloor) }}</span> }
             </span>
-            <b>Limit {{ seconds(data.settings.mode === 'auto' && data.settings.timing ? row.limit : row.maximum) }}</b>
+            @if (data.settings.mode === 'auto' && data.settings.timing && row.limit < row.maximum) {
+              <b>Richtwert {{ seconds(row.limit) }}</b>
+            } @else { <b>Limit {{ seconds(row.maximum) }}</b> }
           </div>
         }
       } @empty { <p>Noch keine abgeschlossenen Schritte für dieses Profil.</p> }

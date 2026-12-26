@@ -64,14 +64,32 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
     });
   }
 
+  test('keeps a step live beyond its displayed estimate without showing a timeout or a retry',async ({page,agentApi})=>{
+    const run=agentApi.seedFinalizerRound();
+    delete run.finalizerQuestions;
+    run.status='running';
+    const node=run.nodes.find(n=>n.nodeId==='finalizer')!;
+    Object.assign(node,{status:'running',estimateMs:14000,timeoutMs:21000,failureCategory:undefined});
+    await page.route('**/api/agent-orchestrations',route=>route.fulfill({json:{orchestrations:[run]}}));
+    await page.route('**/api/diagnostics/runs',route=>route.fulfill({json:[
+      {id:node.runIds[0],elapsedMs:16000,timeoutMs:21000,state:'running'}
+    ]}));
+    await openPipelineWorkbench(page);
+    const step = page.getByRole('button',{name:/Abschluss · Läuft/});
+    await expect(step).toContainText('0:16 verstrichen · Richtwert 0:14');
+    await expect(step).not.toContainText('0:21');
+    await expect(step.locator('progress')).not.toHaveAttribute('value');
+    await expect(page.getByTestId('node-retry-finalizer')).toHaveCount(0);
+  });
+
   test('explains the longer time limit on the repeated final step',async ({page,agentApi})=>{
     const run=agentApi.seedFinalizerRound();
     delete run.finalizerQuestions;
-    Object.assign(run.nodes.find(n=>n.nodeId==='finalizer')!,{status:'succeeded',timeoutMs:900000,previousTimeoutMs:25000,budget:{wallTimeMs:24626}});
+    Object.assign(run.nodes.find(n=>n.nodeId==='finalizer')!,{status:'succeeded',estimateMs:14000,timeoutMs:42000,previousTimeoutMs:21000,budget:{wallTimeMs:24626}});
     await page.route('**/api/agent-orchestrations',route=>route.fulfill({json:{orchestrations:[run]}}));
     await page.route('**/api/diagnostics/runs',route=>route.fulfill({json:[]}));
     await openPipelineWorkbench(page);
-    await expect(page.getByText('Zeitlimit von 0:25 auf 15:00 erhöht',{exact:false}).first()).toBeVisible();
+    await expect(page.getByText('Zeitlimit von 0:21 auf 0:42 erhöht',{exact:false}).first()).toBeVisible();
   });
 
   test('shows the actual style timeout and offers a retry only for that step',async ({page,agentApi})=>{

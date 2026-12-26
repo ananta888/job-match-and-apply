@@ -1444,7 +1444,20 @@ export class App implements OnInit, OnDestroy {
   agentOrchestrationWorkflow(): AgentWorkflow | undefined {
     return this.agentWorkflows.find((item) => item.id === this.agentOrchestrationForm.workflowId);
   }
-  createAgentOrchestration(allowClarifications = true, revision?: DocumentRevisionRequest): void {
+  readonly finalizerWishes = new Map<string,string>();
+
+  finalizerSource(studio: boolean): AgentOrchestrationRecord | undefined {
+    const application = studio ? this.cvSelectedApplicationCase() : this.selectedApplicationCase();
+    const run = studio ? this.cvAgentOrchestration() : this.applicationAgentOrchestration();
+    if (!application || application.documentType === 'email' || application.identityMode !== 'real'
+      || application.identityId !== this.config?.activeIdentityId || !run || run.scope.applicationCaseId !== application.id
+      || run.workflowId !== 'evidence-application-package' || (studio && run.finalizerQuestions)
+      || !['succeeded','failed','orphaned'].includes(run.status)
+      || !['evidence','author','ats','style'].every(id => run.nodes.some(node => node.nodeId === id && node.status === 'succeeded'))) return;
+    return run;
+  }
+
+  createAgentOrchestration(allowClarifications = true, revision?: DocumentRevisionRequest, reuseFrom?: string): void {
     const form = this.agentOrchestrationForm;
     const workflow = this.agentOrchestrationWorkflow();
     const installation = this.selectedAgentOrchestrationInstallation();
@@ -1460,11 +1473,16 @@ export class App implements OnInit, OnDestroy {
       return;
     }
     const boundCase = this.applicationCases.find((item) => item.id === form.applicationCaseId);
+    const round = reuseFrom && this.applicationAgentOrchestration()?.id === reuseFrom ? this.applicationFinalizerRound() : undefined;
+    const wish = reuseFrom ? this.finalizerWishes.get(reuseFrom)?.trim() : undefined;
     const request: AgentOrchestrationCreateRequest = {
       workflowId: workflow.id, providerId: form.providerId, runtimeTarget: installation.runtimeTarget,
-      prompt: revision ? prompt + '\n\nÄnderungswunsch für die neue Fassung:\n' + revision.instruction : prompt,
+      prompt: revision ? prompt + '\n\nÄnderungswunsch für die neue Fassung:\n' + revision.instruction
+        : wish ? prompt + '\n\nÄnderungswunsch für den Abschluss:\n' + wish : prompt,
+      ...(reuseFrom ? {reuseFrom, answerTone:this.answerTone} : {}),
+      ...(round ? {finalizerAnswers:{...this.finalizerAnswerDrafts}} : {}),
       ...(revision ? { variants: revision.variants } : {}),
-      ...(allowClarifications && boundCase?.documentType === 'cover_letter' ? { clarifications: true, answerTone:this.answerTone } : {}),
+      ...(!reuseFrom && allowClarifications && boundCase?.documentType === 'cover_letter' ? { clarifications: true, answerTone:this.answerTone } : {}),
       ...(installation.runtimeTarget === 'wsl' && installation.distribution ? { wslDistribution: installation.distribution } : {}),
       ...(installation.version && installation.executable ? { installation: { version: installation.version, executable: installation.executable } } : {}),
       ...(form.applicationCaseId ? { applicationCaseId: form.applicationCaseId } : {}),
@@ -1484,6 +1502,11 @@ export class App implements OnInit, OnDestroy {
           && created.scope.applicationCaseId === this.cvSelectedApplicationCaseId) this.cvAgentOrchestrationId = created.id;
         if (this.section === 'applications' && created.workflowId === 'evidence-application-package'
           && created.scope.applicationCaseId === this.selectedApplicationCaseId) this.applicationAgentOrchestrationId = created.id;
+        if (reuseFrom) {
+          this.finalizerWishes.delete(reuseFrom);
+          if (round) this.finalizerDraftsByRun.delete(round.runId);
+          if (wish) this.learning.text('revision',wish);
+        }
         this.agentOrchestrationForm.prompt = '';
         this.agentOrchestrationForm.userInputConfirmed = false;
         this.notice = created.workflowId === 'evidence-application-package'
@@ -3313,7 +3336,7 @@ export class App implements OnInit, OnDestroy {
     }).sort((a,b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
   }
 
-  startApplicationAgentOrchestration(revision?: DocumentRevisionRequest): void {
+  startApplicationAgentOrchestration(revision?: DocumentRevisionRequest, reuseFrom?: string): void {
     const application = this.selectedApplicationCase();
     const unavailable = this.applicationAgentStartUnavailableReason();
     if (unavailable || !application) { this.agentOrchestrationError = unavailable; this.refreshView(); return; }
@@ -3340,7 +3363,7 @@ export class App implements OnInit, OnDestroy {
           if (this.selectedApplicationCaseId === updated.id && this.selectedApplicationCase() === updated
             && JSON.stringify(topics.submitted) === JSON.stringify(answers)
             && JSON.stringify(updated.topicAnswers) === JSON.stringify(answers)) {
-            this.startApplicationAgentOrchestration(revision);
+            this.startApplicationAgentOrchestration(revision, reuseFrom);
           }
           this.refreshView();
         },
@@ -3360,7 +3383,7 @@ export class App implements OnInit, OnDestroy {
         ? { wslDistribution: this.agentOrchestrationForm.wslDistribution } : {}),
       applicationCaseId: application.id, userInputConfirmed: false
     };
-    this.createAgentOrchestration(topics.clarifications, revision);
+    this.createAgentOrchestration(topics.clarifications, revision, reuseFrom);
   }
 
   applicationAgentStartUnavailableReason(): string {
@@ -5657,7 +5680,7 @@ export class App implements OnInit, OnDestroy {
     this.refreshView();
   }
 
-  startCvAgentOrchestration(revision?: DocumentRevisionRequest): void {
+  startCvAgentOrchestration(revision?: DocumentRevisionRequest, reuseFrom?: string): void {
     const application = this.cvSelectedApplicationCase();
     const unavailable = this.cvAgentStartUnavailableReason();
     if (unavailable || !application) { this.cvError = unavailable; this.refreshView(); return; }
@@ -5673,7 +5696,7 @@ export class App implements OnInit, OnDestroy {
         ? { wslDistribution: this.agentOrchestrationForm.wslDistribution } : {}),
       applicationCaseId: application.id, userInputConfirmed: false
     };
-    this.createAgentOrchestration(true, revision);
+    this.createAgentOrchestration(true, revision, reuseFrom);
   }
 
   cvAgentStartUnavailableReason(): string {

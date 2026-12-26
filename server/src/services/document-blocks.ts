@@ -170,7 +170,7 @@ export class DocumentDraftStore {
   }
 }
 
-const toneInstructions:Record<z.infer<typeof answerToneSchema>,string> = {
+export const toneInstructions:Record<z.infer<typeof answerToneSchema>,string> = {
   Sachlich:'Schreibe nüchtern und präzise. Nenne zuerst die konkrete Tätigkeit und dann ihren Bezug zur Stelle. Verzichte auf Wertungen und Bilder.',
   Kreativ:'Öffne mit einem überraschenden, konkreten Bild oder einer ungewöhnlichen Perspektive aus dem beschriebenen Arbeitsalltag. Löse das Bild im weiteren Text auf.',
   Förmlich:'Verwende einen förmlichen Geschäftsbriefstil, vollständige Satzgefüge und bei direkter Ansprache die Höflichkeitsform. Ersetze Umgangssprache durch präzise Formulierungen.',

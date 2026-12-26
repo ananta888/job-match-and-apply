@@ -1,5 +1,6 @@
 import { careerCompletionTokenLimit, freezeCareerRoles, validateCareerSettings, type CareerReasoning, type CareerRoleSettings, type CareerNodeId } from './career-role-settings.js';
 import { evidenceIdsFromSnapshot } from '../services/candidate-evidence-prompt.js';
+import { isDeepStrictEqual } from 'node:util';
 import { createHash, randomUUID } from 'node:crypto';
 import type { AgentEvent, AgentRun, AgentRunRequest, RuntimeTarget } from '../ports/agent-runner.js';
 import type { AgentControlCenter } from './agent-control-center.js';
@@ -245,6 +246,30 @@ function recordValue(value: unknown): Record<string, unknown> | undefined {
     ? value as Record<string, unknown> : undefined;
 }
 
+function sameCaseBinding(a: ApplicationOrchestrationScope, b: ApplicationOrchestrationScope): boolean {
+  return a.applicationCaseId === b.applicationCaseId && a.identityMode === b.identityMode
+    && a.jobId === b.jobId && a.companyKey === b.companyKey && a.workspaceRootId === b.workspaceRootId
+    && a.documentRevisionId === b.documentRevisionId && a.mailId === b.mailId;
+}
+
+// Case-local answers can change between versions. Permanent claims, the bound CV,
+// identity and vacancy must still match the four retained reviews.
+function reviewBasis(sections: readonly MaterializedInputSection[]) {
+  const application = recordValue(parsedSection(sections,'application_case'));
+  const evidence = recordValue(parsedSection(sections,'candidate_evidence'));
+  if (!application || !Array.isArray(evidence?.claims)) throw new Error('application_review_basis_invalid');
+  const claims = evidence.claims.flatMap(item => {
+    const claim = recordValue(item);
+    const [id,category,statement,refs] = Array.isArray(item) ? item : [claim?.id,claim?.category,claim?.statement,claim?.evidenceRefs];
+    if (typeof id !== 'string') throw new Error('application_review_claim_invalid');
+    if (/^claim-case-[a-f0-9]{24}$/.test(id)) return [];
+    const legend = recordValue(evidence.legend);
+    return [[id,category,statement,refs ?? legend?.evidenceRefs,claim?.status ?? legend?.status,claim?.allowedOutputs ?? legend?.allowedOutputs]];
+  });
+  const {revision, state, sourceReference, ...binding} = application;
+  return {binding, job:parsedSection(sections,'job'), claims, records:evidence.records};
+}
+
 function collectSourceReferences(value: unknown): string[] {
   const references = new Set<string>();
   let nodes = 0;
@@ -437,7 +462,66 @@ export class ApplicationAgentOrchestrationService {
     }
   }
 
-  async create(input: CreateApplicationOrchestrationInput): Promise<ApplicationOrchestrationRecord> {
+  private async verifyRetainedArtifacts(source: ApplicationOrchestrationRecord, affected: Set<string>) {
+    for (const candidate of source.nodes) {
+      if (!affected.has(candidate.nodeId) && candidate.status === 'succeeded') {
+        for (const reference of candidate.artifacts) {
+          const artifact = await this.artifacts.read(reference.artifactId);
+          if (artifact.record.sha256 !== reference.sha256
+            || artifact.record.provenance.runId !== reference.runId
+            || artifact.record.provenance.workflowId !== source.workflowId
+            || artifact.record.provenance.workflowVersion !== source.workflowVersion
+            || artifact.record.lifecycle !== 'proposed') {
+            throw Object.assign(new Error('application_orchestration_reused_artifact_invalid'), { statusCode: 409 });
+          }
+        }
+      }
+    }
+  }
+
+  private async prepareFinalizerUpdate(
+    id: string, input: CreateApplicationOrchestrationInput, plan: OrchestrationPlan,
+    source: ApplicationOrchestrationRecord, controller: AbortController,
+  ) {
+    const unavailable = () => Object.assign(new Error(
+      'Die vier Vorarbeiten passen nicht mehr zu dieser Stelle, dem Profil oder dem Lebenslauf. Bitte alle fünf Agenten neu starten.'
+    ), {statusCode:409});
+    const finalizer = plan.nodes.find(node => node.id === 'finalizer');
+    const previous = plan.nodes.filter(node => node.id !== 'finalizer');
+    if (!finalizer || previous.length !== 4 || plan.id !== 'evidence-application-package'
+      || source.workflowId !== plan.id || source.workflowVersion !== plan.version
+      || !['succeeded','failed','orphaned'].includes(source.status) || (!!source.finalizerQuestions !== !!input.finalizerRefinement?.answers)
+      || source.unresolvedGates.length || source.conflicts?.some(item => item.status === 'unresolved')
+      || input.scope.identityMode !== 'real' || !input.scope.applicationCaseId
+      || !sameCaseBinding(source.scope, input.scope)
+      || previous.some(node => {
+        const saved = source.nodes.find(item => item.nodeId === node.id);
+        return !saved || saved.status !== 'succeeded' || saved.role !== node.role
+          || saved.artifacts.length !== node.outputRefs.length
+          || !node.outputRefs.every(ref => saved.artifacts.some(a => a.outputRef === ref && saved.runIds.includes(a.runId)));
+      })) throw unavailable();
+    await this.verifyRetainedArtifacts(source, new Set(['finalizer']));
+    const checkpoint = await this.retryContext(source, plan);
+    const request = { workflowId:plan.id, workflowVersion:plan.version, node:finalizer,
+      attempt:1, inputs:{}, signal:controller.signal };
+    const current = await Promise.all(['application_case','job','candidate_evidence'].map(async reference => ({
+      reference, content:(await this.resolveWorkflowInput(id,input,request,reference)).content,
+    })));
+    if (!isDeepStrictEqual(reviewBasis(current), reviewBasis(checkpoint.sections))) throw unavailable();
+    // Preserve the token namespace used in the four reviews. Fresh privacy rules still apply.
+    if (input.documentPrivacy && checkpoint.input.documentPrivacy) {
+      input.documentPrivacy.key = checkpoint.input.documentPrivacy.key;
+    }
+    if (!input.finalizerRefinement && checkpoint.input.finalizerRefinement?.answers) {
+      input.finalizerRefinement = {instructions:'Aktuelle Änderungswünsche haben Vorrang.',
+        answers:clone(checkpoint.input.finalizerRefinement.answers)};
+    }
+    if (!input.comparisonDrafts && checkpoint.input.comparisonDrafts) {
+      input.comparisonDrafts = clone(checkpoint.input.comparisonDrafts);
+    }
+  }
+
+  async create(input: CreateApplicationOrchestrationInput, reuseFrom?: string): Promise<ApplicationOrchestrationRecord> {
     await this.initialize();
     this.validateCreateInput(input);
     input = {...clone(input), roleSettings: freezeCareerRoles(input)};
@@ -445,23 +529,39 @@ export class ApplicationAgentOrchestrationService {
     if (!workflow) throw Object.assign(new Error('application_orchestration_workflow_unknown'), { statusCode: 404 });
     this.validateScope(workflow, input.scope);
     const plan = workflow.plan(input.providerId);
-    await this.adaptTimeouts(plan,input);
+    const source = reuseFrom ? await this.required(reuseFrom) : undefined;
+    await this.adaptTimeouts(plan,input,source);
     const gateResolution = await this.resolveGates(workflow, plan, input);
     const createdAt = nowIso(this.now);
     const id = this.id();
     assertSafeId(id, 'id', true);
-    const nodes = plan.nodes.map((node) => ({
-      nodeId: node.id,
-      role: node.role,
-      timeoutMs: node.budget.wallTimeMs,
-      dependsOn: [...node.dependsOn],
-      status: 'pending' as const,
-      attempts: 0,
-      runIds: [],
-      inputDigests: {},
-      artifacts: [],
-      budget: { ...EMPTY_BUDGET },
-    }));
+    const controller = new AbortController();
+    if (source) {
+      if (gateResolution.unresolved.length) throw Object.assign(new Error('Bitte die aktuellen Belege prüfen und alle fünf Agenten neu starten.'), {statusCode:409});
+      try {
+        await this.prepareFinalizerUpdate(id,input,plan,source,controller);
+      } catch (error) {
+        this.resolvedInputCache.delete(id);
+        throw error;
+      }
+    }
+    const nodes: ApplicationOrchestrationRecord['nodes'] = plan.nodes.map(node => {
+      const previous = source?.nodes.find(item => item.nodeId === node.id);
+      if (previous && node.id !== 'finalizer') return clone(previous);
+      return {
+        nodeId: node.id,
+        ...(previous && stepTimedOut(previous) && previous.timeoutMs ? {previousTimeoutMs:previous.timeoutMs} : {}),
+        role: node.role,
+        timeoutMs: node.budget.wallTimeMs,
+        dependsOn: [...node.dependsOn],
+        status: 'pending' as const,
+        attempts: 0,
+        runIds: [],
+        inputDigests: {},
+        artifacts: [],
+        budget: { ...EMPTY_BUDGET },
+      };
+    });
     const executionInput: CreateApplicationOrchestrationInput = {
       ...clone(input),
       reviewIds: [...new Set([
@@ -501,8 +601,9 @@ export class ApplicationAgentOrchestrationService {
       resolvedGates: gateResolution.resolved,
       unresolvedGates: gateResolution.unresolved,
       nodes,
-      nodeRunIds: Object.fromEntries(nodes.map((node) => [node.nodeId, []])),
-      artifactRefs: [],
+      ...(source ? {reusedFrom:source.id} : {}),
+      nodeRunIds: Object.fromEntries(nodes.map((node) => [node.nodeId, [...node.runIds]])),
+      artifactRefs: nodes.flatMap(node => node.artifacts),
       conflicts: [],
       budget: { ...EMPTY_BUDGET },
       createdAt,
@@ -510,7 +611,6 @@ export class ApplicationAgentOrchestrationService {
     };
     const stored = await this.store.create(record);
     this.pendingInputs.set(id, clone(executionInput));
-    const controller = new AbortController();
     this.controllers.set(id, controller);
     void this.run(stored.id, clone(executionInput), workflow, plan, gateResolution.resolved, controller)
       .catch((error) => this.failClosed(stored.id, error))
@@ -812,7 +912,8 @@ export class ApplicationAgentOrchestrationService {
     resolvedGates: ResolvedApplicationOrchestrationGate[],
     controller: AbortController,
   ): Promise<void> {
-    await this.mutate(id, (record) => ({ ...record, status: 'running', updatedAt: nowIso(this.now) }));
+    const running = await this.mutate(id, (record) => ({ ...record, status: 'running', updatedAt: nowIso(this.now) }));
+    if (running.reusedFrom) return this.runPendingNodes(id, input, workflow, plan, controller);
     const runner = new OrchestrationRunner({
       execute: (request) => this.executeNode(id, input, workflow, request),
     });
@@ -1649,20 +1750,7 @@ export class ApplicationAgentOrchestrationService {
           }
         }
       }
-      for (const candidate of source.nodes) {
-        if (!affected.has(candidate.nodeId) && candidate.status === 'succeeded') {
-          for (const reference of candidate.artifacts) {
-            const artifact = await this.artifacts.read(reference.artifactId);
-            if (artifact.record.sha256 !== reference.sha256
-              || artifact.record.provenance.runId !== reference.runId
-              || artifact.record.provenance.workflowId !== source.workflowId
-              || artifact.record.provenance.workflowVersion !== source.workflowVersion
-              || artifact.record.lifecycle !== 'proposed') {
-              throw Object.assign(new Error('application_orchestration_reused_artifact_invalid'), { statusCode: 409 });
-            }
-          }
-        }
-      }
+      await this.verifyRetainedArtifacts(source, affected);
       const createdAt = nowIso(this.now);
       const newId = this.id();
       assertSafeId(newId, 'id', true);
@@ -1703,6 +1791,7 @@ export class ApplicationAgentOrchestrationService {
         ...(source.providerInstallation ? { providerInstallation: structuredClone(source.providerInstallation) } : {}),
         runConfig: retryRunConfig,
         retryOf: { orchestrationId: source.id, nodeId },
+        ...(source.reusedFrom && nodeId === 'finalizer' ? {reusedFrom:source.reusedFrom} : {}),
         ...(refinement ? { refinement: refinementBinding(refinement) } : {}),
         ...(source.clarifications ? { clarifications: true as const } : {}),
         producesSuggestionsOnly: true,

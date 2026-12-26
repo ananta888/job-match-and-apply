@@ -109,8 +109,16 @@ for (const cv of [false,true]) for (const width of [390,1440]) {
     expect(audit.violations).toEqual([]);
     {
       const first=loaded[0];
-      await page.getByTestId(cv?'cv-agent-start':'application-agent-start').click();
+      const update=page.getByTestId('finalizer-update');
+      await expect(page.getByRole('button',{name:'Alle fünf neu starten'})).toBeVisible();
+      await update.getByLabel('Schreibstil für den Abschluss').selectOption('Kreativ');
+      await update.getByLabel('Änderungswunsch').fill('Meine Projekte hervorheben');
+      await update.getByRole('button',{name:'Nur Abschluss aktualisieren'}).click();
       await expect.poll(()=>loaded.at(-1)).not.toBe(first);
+      await expect(page.locator('app-agent-progress .status-text').filter({hasText:'Übernommen'})).toHaveCount(4);
+      expect(agentApi.orchestrationCreateRequests[1]).toMatchObject({
+        reuseFrom:first,answerTone:'Kreativ',prompt:expect.stringContaining('Meine Projekte hervorheben')
+      });
       const versions=page.locator('app-document-versions');
       await versions.getByRole('button',{name:/Versionen vergleichen/}).click();
       const dialog=versions.getByRole('dialog');

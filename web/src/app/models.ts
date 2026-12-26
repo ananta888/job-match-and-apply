@@ -1195,6 +1195,7 @@ export interface AgentOrchestrationRecord {
     workflowVersion: string; providerId: string; runtimeTarget: AgentRuntimeTarget; wslDistribution?: string;
     model?: string; profile?: string; frozenAt: string;
   };
+  reusedFrom?: string;
   retryOf?: { orchestrationId: string; nodeId: string };
   clarifications?: true;
   finalizerQuestions?: {
@@ -1232,6 +1233,8 @@ export type DocumentVariantReference =
   | (DocumentPair & {slot:'Mitte';id:string;revision:number});
 export interface DocumentRevisionRequest { variants: DocumentVariantReference[]; instruction: string }
 export interface AgentOrchestrationCreateRequest {
+  reuseFrom?: string;
+  finalizerAnswers?: Record<string,string>;
   variants?: DocumentVariantReference[];
   workflowId: AgentWorkflow['id']; providerId: string; prompt: string; runtimeTarget: AgentRuntimeTarget; wslDistribution?: string;
   /** Exact UI-selected installation; validated server-side against live discovery. */

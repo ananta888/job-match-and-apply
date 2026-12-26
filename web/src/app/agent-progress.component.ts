@@ -48,6 +48,7 @@ export class AgentProgressComponent implements OnChanges, OnDestroy {
   @Input() recordedMs?: number;
   @Input() started?: string;
   @Input() attempts?: number;
+  @Input() retained = false;
   readonly summary = signal<RunSummary | undefined>(undefined);
   readonly now = signal(Date.now());
   readonly opened = signal(false);
@@ -57,7 +58,7 @@ export class AgentProgressComponent implements OnChanges, OnDestroy {
   private request?: Subscription;
 
   get title() { return agentStepName(this.roleName); }
-  get status() { return labels[this.state] ?? this.state; }
+  get status() { return this.retained ? 'Übernommen' : labels[this.state] ?? this.state; }
   get done() { return ['succeeded','suggestions_ready','applied'].includes(this.state); }
   get failed() { return ['timed_out','failed','orphaned','policy_blocked','expired'].includes(this.state); }
   get running() {

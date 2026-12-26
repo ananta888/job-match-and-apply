@@ -2032,6 +2032,7 @@ export class AgentApiStub {
         ]
       : [{ nodeId: 'next-actions', role: 'application_coordinator', dependsOn: [], status: 'running', attempts: 1, runIds: [], inputDigests: {}, artifacts: [] }];
     return {
+      ...(request.reuseFrom ? {reusedFrom:request.reuseFrom} : {}),
       schemaVersion: 1, id, revision: 1, workflowId: request.workflowId, workflowVersion: evidenceWorkflow ? '1.1.0' : '1.0.0', providerId: request.providerId,
       status: evidenceWorkflow ? 'succeeded' : unresolvedGates.length ? 'waiting_for_gate' : 'running', producesSuggestionsOnly: true, promptSha256: '4'.repeat(64),
       redactedSummary: `${WORKFLOWS.find((item) => item.id === request.workflowId)?.title ?? request.workflowId} · ${evidenceWorkflow ? 5 : mailWorkflow ? 3 : genericNodes.length} getrennte Rollen · nur Vorschläge`,

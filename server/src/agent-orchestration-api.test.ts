@@ -588,6 +588,53 @@ describe('public agent orchestration API', { timeout: 20_000 }, () => {
     finally { await pdf.destroy(); }
   }
 
+  it.each(['cover_letter','cv'] as const)('updates only the finalizer of a %s with current inputs and the saved draft',async documentType=>{
+    const provider = new RoleAwareFakeProvider({
+      evidence:[successScript('Matrix')],author:[successScript('Entwurf')],ats:[successScript('ATS')],style:[successScript('Stil')],
+      finalizer:['Erste Fassung','Zweite Fassung','Dritte Fassung'].map(text =>
+        successScript('<!doctype html><html><body><h1>Dokument</h1><p>'+text+'</p></body></html>'))
+    });
+    const {app,workspace}=await apiFixture({real:true,provider,isolated:true});
+    const item={...application(),documentType};
+    await workspace.saveApplicationCase(item);
+    const path='/api/agent-orchestrations';
+    const base={workflowId:'evidence-application-package',providerId:'fake',prompt:'Dokument erstellen',runtimeTarget,applicationCaseId:item.id};
+    const first=await request(app).post(path).send(base).expect(202);
+    const original=(await waitForStatus(app,first.body.id)).body;
+    expect(original.status).toBe('succeeded');
+    const sha256=original.artifactRefs.find((r:{outputRef:string})=>r.outputRef==='final_html').sha256;
+    await request(app).put(path+'/'+original.id+'/document').send({sha256,index:1,revision:0,text:'Manuelle Korrektur'}).expect(200);
+    const update={...base,reuseFrom:original.id,prompt:'Projekt hervorheben',answerTone:'Kreativ'};
+    const other={...item,id:'88888888-8888-4888-8888-888888888888'};
+    await workspace.saveApplicationCase(other);
+    await request(app).post(path).send({...update,applicationCaseId:other.id}).expect(409);
+    expect(provider.requests).toHaveLength(5);
+    const edited={...item,revision:item.revision+1,topicAnswers:[
+      {requirementId:'req-1-rabbitmq',mode:'add' as const,statement:'Ich betreue verteilte Warteschlangen.'}
+    ]};
+    await workspace.saveApplicationCase(edited);
+    const next=await request(app).post(path).send(update).expect(202);
+    const result=(await waitForStatus(app,next.body.id)).body;
+    expect(result.status).toBe('succeeded');
+    expect(result.reusedFrom).toBe(original.id);
+    expect(result.scope.applicationCaseRevision).toBe(edited.revision);
+    expect(result.nodes.slice(0,4)).toEqual(original.nodes.slice(0,4));
+    expect(result.nodeRunIds.finalizer).not.toEqual(original.nodeRunIds.finalizer);
+    expect(provider.requests).toHaveLength(6);
+    const task=provider.requests[5]!.task;
+    expect(task).toContain('Ich betreue verteilte Warteschlangen.');
+    for(const text of ['Node: finalizer;', 'Manuelle Korrektur','Projekt hervorheben','Kreativ','Matrix','Entwurf','ATS','Stil']) expect(task).toContain(text);
+    const again=await request(app).post(path).send({...update,reuseFrom:result.id,prompt:'Noch kürzer'}).expect(202);
+    expect((await waitForStatus(app,again.body.id)).body.status).toBe('succeeded');
+    expect(provider.requests).toHaveLength(7);
+    expect(provider.requests[6]!.task).toContain('Zweite Fassung');
+    expect(provider.requests[6]!.task).not.toContain('Manuelle Korrektur');
+    expect((await request(app).get(path+'/'+original.id+'/document').query({sha256})).body.blocks[1].text).toBe('Manuelle Korrektur');
+    await workspace.saveApplicationCase({...edited,job:{...item.job,description:'Andere Anforderungen'}});
+    await request(app).post(path).send(update).expect(409);
+    expect(provider.requests).toHaveLength(7);
+  });
+
   it('rewrites just one letter block with the pinned finalizer and saves separately from the verified original',async()=>{
     const letter = '<!doctype html><html><body><h1>Bewerbung</h1><p>Erster Absatz.</p><p>Mein Projekt.</p><p>Letzter Absatz.</p></body></html>';
     const provider = new RoleAwareFakeProvider({
@@ -824,6 +871,16 @@ describe('public agent orchestration API', { timeout: 20_000 }, () => {
     // The source round stays persisted and untouched.
     const sourceAgain = await request(value.app).get(`/api/agent-orchestrations/${asked.body.id}`).expect(200);
     expect(sourceAgain.body.finalizerQuestions.questions[0].id).toBe('q1');
+    const before = provider.requests.length;
+    const update = {workflowId:'evidence-application-package',providerId:'fake',prompt:'Kürzer schreiben',
+      runtimeTarget,applicationCaseId:application().id,reuseFrom:asked.body.id};
+    await request(value.app).post('/api/agent-orchestrations').send(update).expect(409);
+    const changed = await request(value.app).post('/api/agent-orchestrations').send({
+      ...update,finalizerAnswers:{q1:'Prozessanalyse zuerst.'}
+    }).expect(202);
+    expect((await waitForStatus(value.app,changed.body.id)).body.status).toBe('succeeded');
+    expect(provider.requests).toHaveLength(before+1);
+    expect(provider.requests.at(-1)?.task).toContain('Prozessanalyse zuerst.');
   }, 30_000);
 
   it('retries one failed node selectively with frozen config and bounded attempts', async () => {
@@ -850,6 +907,10 @@ describe('public agent orchestration API', { timeout: 20_000 }, () => {
     const atsNode = failed.body.nodes.find((node: { nodeId: string }) => node.nodeId === 'ats');
     expect(atsNode.status).toBe('failed');
 
+    await request(value.app).post('/api/agent-orchestrations').send({
+      workflowId:'evidence-application-package',providerId:'fake',prompt:'Nur Abschluss',
+      runtimeTarget,applicationCaseId:application().id,reuseFrom:failed.body.id
+    }).expect(409);
     const forbiddenOverride = await request(value.app)
       .post(`/api/agent-orchestrations/${failed.body.id}/nodes/ats/retry`).send({confirmed: true, reasoning: 'off'});
     expect(forbiddenOverride.status).toBe(409);

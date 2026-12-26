@@ -132,6 +132,7 @@ export interface ApplicationOrchestrationRecord {
     frozenAt: string;
   };
   /** Fork binding: this record retries exactly one failed node of its parent. */
+  reusedFrom?: string;
   retryOf?: { orchestrationId: string; nodeId: string };
   /** Opaque refinement binding (instructions/answers hashes), never raw answers. */
   refinement?: { instructionsSha256: string; answersSha256?: string; previousArtifactSha256?: string };
@@ -240,6 +241,7 @@ function validateRecord(value: ApplicationOrchestrationRecord): ApplicationOrche
       throw new Error('application_orchestration_run_config_invalid');
     }
   }
+  if (value.reusedFrom !== undefined && !ID.test(value.reusedFrom)) throw new Error('application_orchestration_reuse_invalid');
   if (value.retryOf !== undefined
     && (!ID.test(value.retryOf.orchestrationId) || !ID.test(value.retryOf.nodeId))) {
     throw new Error('application_orchestration_retry_of_invalid');

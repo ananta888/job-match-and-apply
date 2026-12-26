@@ -5,7 +5,7 @@ import { ProfileLearningStore, learningChange } from './services/profile-learnin
 import { answerToneSchema } from './agents/finalizer-questions.js';
 import { clarificationDraftRequest, clarificationDraftSchema, answerRequest, answerRewriteSchema, runPrivateAnalysis, topicRequest, topicErrorCode, topicContextSchema } from './services/application-topic-groups.js';
 import { maskPrompt, prepareDocumentTask } from './agents/prompt-privacy.js';
-import { DocumentDraftStore, blockTask, decodeBlock, documentSave, documentRewrite, mergePair, mergeSave } from './services/document-blocks.js';
+import { DocumentDraftStore, toneInstructions, blockTask, decodeBlock, documentSave, documentRewrite, mergePair, mergeSave } from './services/document-blocks.js';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -1711,6 +1711,8 @@ export function createApp(
     installation: installationPinSchema.optional(),
     clarifications: z.boolean().optional(),
     answerTone: answerToneSchema.optional(),
+    reuseFrom: z.string().uuid().optional(),
+    finalizerAnswers: z.record(z.string().regex(/^q[1-3]$/),z.string().trim().max(1500)).optional(),
     variants: z.array(z.union([
       z.object({slot:z.enum(['A','B']),id:z.string().uuid(),sha256:mergePair.shape.sha256}).strict(),
       mergePair.extend({slot:z.literal('Mitte'),id:z.string().uuid(),revision:z.number().int().positive()})
@@ -1983,6 +1985,11 @@ export function createApp(
       throw Object.assign(new Error('Dieser Workflow benoetigt einen expliziten Bewerbungsfall.'), { statusCode: 400 });
     }
     if (payload.documentRevisionId && !application) throw Object.assign(new Error('Eine Dokumentrevision benoetigt einen Bewerbungsfall.'), { statusCode: 400 });
+    if (payload.reuseFrom && (workflow.id !== 'evidence-application-package' || payload.variants || !application
+      || application.identityMode !== 'real' || application.identityId !== configuration.activeIdentityId
+      || !['cover_letter', 'cv'].includes(application.documentType))) {
+      throw Object.assign(new Error('Öffne den Bewerbungsfall mit dem zugehörigen persönlichen Profil.'), {statusCode:409});
+    }
     if (payload.workflowId === 'employer-response-triage' && !payload.mailId) {
       throw Object.assign(new Error('Die Antworttriage benoetigt eine explizit ausgewaehlte Mail.'), { statusCode: 400 });
     }
@@ -2042,6 +2049,36 @@ export function createApp(
       identityMode: application?.identityMode ?? identity.mode,
     } as const;
     const comparisonDrafts = [];
+    let prompt = payload.prompt;
+    let finalizerRefinement;
+    if (payload.finalizerAnswers && !payload.reuseFrom) {
+      throw Object.assign(new Error('Antworten benötigen einen zugehörigen Lauf.'), {statusCode:400});
+    }
+    if (payload.reuseFrom) {
+      const source = await orchestrationService.get(payload.reuseFrom);
+      if (!source || source.scope.applicationCaseId !== application?.id || source.workflowId !== workflow.id) {
+        throw Object.assign(new Error('Der vorherige Lauf gehört nicht zu diesem Bewerbungsfall.'), {statusCode:409});
+      }
+      const questions = source.finalizerQuestions?.questions;
+      if (!!questions !== !!payload.finalizerAnswers || Object.keys(payload.finalizerAnswers ?? {}).some(id => !questions?.some(q => q.id === id))) {
+        throw Object.assign(new Error('Bitte die aktuellen Rückfragen öffnen und die Antworten prüfen.'), {statusCode:409});
+      }
+      if (questions) {
+        finalizerRefinement = {instructions:'', answers:questions.map(({id,question}) => ({
+          id,question,answer:payload.finalizerAnswers?.[id] || 'Keine Ergänzung'
+        }))};
+      }
+      const result = source.artifactRefs.find(ref => ref.outputRef === 'final_html');
+      if (result) {
+        const draft = await loadDocumentDraft(source.id, result.sha256);
+        comparisonDrafts.push({slot:'A' as const, id:source.id, sha256:result.sha256,
+          revision:draft.view.revision, text:documentVariantText(draft.render())});
+      }
+      prompt += '\nÜberarbeite die letzte Fassung gezielt. Bewahre passende Formulierungen und manuelle Korrekturen. '
+        + 'Die vier Vorarbeiten beziehen sich auf den früheren Stand. Aktuelle Vorgaben, Belege und Zuordnungen haben Vorrang. '
+        + 'Streiche Aussagen ohne aktuellen Beleg. Liefere das vollständige Dokument.'
+        + (payload.answerTone ? '\nSchreibstil „'+payload.answerTone+'“. '+toneInstructions[payload.answerTone] : '');
+    }
     if (payload.variants) {
       const originals = payload.variants.filter(item=>item.slot!=='Mitte');
       const middle = payload.variants.find(item=>item.slot==='Mitte');
@@ -2078,11 +2115,11 @@ export function createApp(
       roleSettings: orchestrationProvider.providerProfile?.roleSettings,
       profile: orchestrationProvider.profile?.profileId,
       approvalMode: orchestrationProvider.providerProfile?.approvalMode,
-      ownerId: 'local-user', prompt: payload.prompt,
+      ownerId: 'local-user', prompt,
       correlationId: response.locals.correlationId,
       ...(payload.clarifications === true ? { clarifications: true, answerTone: payload.answerTone ?? 'Sachlich' } : {}),
-      scope, claimIds, confirmations: [], documentPrivacy,
-    });
+      scope, claimIds, confirmations: [], documentPrivacy, finalizerRefinement,
+    }, payload.reuseFrom);
     response.setHeader('cache-control', 'no-store');
     response.status(202).json(orchestration);
   }));

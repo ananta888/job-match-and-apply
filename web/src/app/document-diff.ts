@@ -1,8 +1,8 @@
-import type { LetterDraft, LetterMerge } from './models';
+import type { DocumentDraft, DocumentMerge } from './models';
 
 export type Side = 'A'|'B';
 export type Column = Side|'Mitte';
-export type Cell = LetterMerge['blocks'][number] & {tag:string};
+export type Cell = DocumentMerge['blocks'][number] & {tag:string};
 export type Row = Partial<Record<Column,Cell>>;
 export type Mark = {text:string;changed:boolean};
 
@@ -58,7 +58,7 @@ export function wordDiff(left:string,right:string) {
   return result;
 }
 
-export function alignLetters(drafts:Record<Side,LetterDraft>,merge:LetterMerge):Row[] {
+export function alignDocuments(drafts:Record<Side,DocumentDraft>,merge:DocumentMerge):Row[] {
   const cells = (side:Side)=>drafts[side].blocks.map(({text,tag,original},index)=>({
     cell:{side,index,text,tag},original,words:new Set(original.toLowerCase().match(/[\p{L}\p{N}]+/gu))
   }));

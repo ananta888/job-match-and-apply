@@ -407,7 +407,7 @@ export class ApplicationAgentOrchestrationService {
     this.timeouts = options.timeouts;
   }
 
-  async letterContext(source: ApplicationOrchestrationRecord) {
+  async documentContext(source: ApplicationOrchestrationRecord) {
     const workflow = APPLICATION_AGENT_WORKFLOWS.find(item => item.id === 'evidence-application-package')!;
     const {input,sections} = await this.retryContext(source,workflow.plan(source.providerId));
     const evidence = recordValue(parsedSection(sections,'candidate_evidence'));

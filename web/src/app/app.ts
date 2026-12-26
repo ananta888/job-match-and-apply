@@ -1,4 +1,5 @@
-import { LetterEditorComponent } from './letter-editor.component';
+import { documentPresentations } from './models';
+import { DocumentEditorComponent } from './document-editor.component';
 import { answerTones, type AnswerTone } from './models';
 import { DocumentVersionsComponent, type DocumentVersion } from './document-versions.component';
 import type { DocumentRevisionRequest } from './models';
@@ -96,7 +97,7 @@ function emptyMailAccount() {
 
 @Component({
   selector: 'app-root',
-  imports: [CommonModule, FormsModule, AgentProgressComponent, LetterEditorComponent, FinalizerAnswersComponent, DocumentVersionsComponent, CvFactsEditorComponent, OverviewHomeComponent, ApplicationTopicsComponent, JobImportComponent, SearchProfileComponent, TechnicalDiagnosticsComponent],
+  imports: [CommonModule, FormsModule, AgentProgressComponent, DocumentEditorComponent, FinalizerAnswersComponent, DocumentVersionsComponent, CvFactsEditorComponent, OverviewHomeComponent, ApplicationTopicsComponent, JobImportComponent, SearchProfileComponent, TechnicalDiagnosticsComponent],
   templateUrl: './app.html',
   styleUrl: './app.scss'
 })
@@ -3271,21 +3272,31 @@ export class App implements OnInit, OnDestroy {
     return candidate ? { caseId: candidate.caseId, revisionId: candidate.revisionId, sha256: candidate.sha256 } : undefined;
   }
 
-  editableLetter(run:AgentOrchestrationRecord) {
+  editableDocumentCase(run:AgentOrchestrationRecord) {
     if (run.scope.identityMode !== 'real' || this.agentOrchestrationResultArtifact(run)?.outputRef !== 'final_html') return undefined;
-    return this.applicationCases.find(item => item.id === run.scope.applicationCaseId && item.documentType === 'cover_letter'
+    return this.applicationCases.find(item => item.id === run.scope.applicationCaseId && (item.documentType === 'cover_letter' || item.documentType === 'cv')
       && item.identityId === this.config?.activeIdentityId && item.identityMode === 'real');
   }
 
-  openLetterVersion(id:string) {
+  documentPresentation(run:AgentOrchestrationRecord) {
+    const item=this.editableDocumentCase(run);
+    return item && item.documentType!=='email' ? documentPresentations[item.documentType] : undefined;
+  }
+
+  openDocumentVersion(id:string) {
     const run = this.agentOrchestrations.find(item=>item.id===id) ?? (this.selectedAgentOrchestration?.id===id ? this.selectedAgentOrchestration : undefined);
-    const application = run && this.editableLetter(run);
+    const application = run && this.editableDocumentCase(run);
     if (!application) return;
-    if (this.section !== 'applications') this.select('applications');
-    this.selectApplicationCase(application);
-    this.applicationAgentOrchestrationId = id;
+    if (this.section==='cv' && application.documentType==='cv') {
+      this.cvSelectedApplicationCaseId=application.id;
+      this.cvAgentOrchestrationId=id;
+    } else {
+      if (this.section!=='applications') this.select('applications');
+      this.selectApplicationCase(application);
+      this.applicationAgentOrchestrationId=id;
+    }
     this.refreshView();
-    setTimeout(()=>document.getElementById('letter-workspace')?.scrollIntoView({block:'start'}),0);
+    setTimeout(()=>document.getElementById('document-workspace')?.scrollIntoView({block:'start'}),0);
   }
 
   documentVersions(application: ApplicationCase): DocumentVersion[] {
@@ -3298,7 +3309,7 @@ export class App implements OnInit, OnDestroy {
         || run.scope.identityMode !== application.identityMode || run.scope.jobId !== application.job.id) return [];
       const artifact = this.agentOrchestrationResultArtifact(run);
       const url = artifact && this.agentOrchestrationResultUrl(run);
-      return url ? [{ id:run.id, canEditLetter:!!this.editableLetter(run), sha256:artifact.sha256, createdAt:run.createdAt, provider:run.runConfig?.model || this.cvAiProviderLabel(run.providerId), url }] : [];
+      return url ? [{ id:run.id, editing:this.documentPresentation(run), sha256:artifact.sha256, createdAt:run.createdAt, provider:run.runConfig?.model || this.cvAiProviderLabel(run.providerId), url }] : [];
     }).sort((a,b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
   }
 
@@ -3516,7 +3527,7 @@ export class App implements OnInit, OnDestroy {
   }
 
   applicationDocumentLabel(type: string): string {
-    return ({ cv: 'Lebenslauf', cover_letter: 'Anschreiben', email: 'E-Mail', application_email: 'E-Mail' } as Record<string, string>)[type] ?? type;
+    return ({ cv: documentPresentations.cv.name, cover_letter: documentPresentations.cover_letter.name, email: 'E-Mail', application_email: 'E-Mail' } as Record<string, string>)[type] ?? type;
   }
   applicationStateLabel(state: string): string {
     return ({

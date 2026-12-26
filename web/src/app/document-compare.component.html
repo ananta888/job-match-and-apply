@@ -17,8 +17,8 @@
       <button [disabled]="locked || !!preview || !state.future.length" (click)="history(false)">Wiederholen</button>
       @if (download) {
         <button (click)="toggleLayout()" [disabled]="locked">{{ preview ? 'Zum Vergleich' : 'Mitte ansehen' }}</button>
-        <a [href]="pdf" download="Anschreiben-Mitte.pdf">Als PDF speichern</a>
-        <a [href]="download" download="Anschreiben.html">HTML speichern</a>
+        <a [href]="pdf" download="{{ presentation.name }}-Mitte.pdf">Als PDF speichern</a>
+        <a [href]="download" download="{{ presentation.name }}-Mitte.html">HTML speichern</a>
       } @else {
         <button class="primary" [disabled]="locked || !hasMiddle" (click)="save()">{{ saving() ? 'Speichert …' : 'Mitte speichern' }}</button>
       }
@@ -29,11 +29,11 @@
     <span role="status">{{ message() }}</span>
   </div>
   @if (preview) {
-    <iframe [src]="preview" sandbox title="Zusammengeführtes Anschreiben"></iframe>
+    <iframe [src]="preview" sandbox title="{{ presentation.name }} · Mitte"></iframe>
   } @else {
     <div class="columns headings">
       <div><strong>A · Links</strong><button [disabled]="locked" (click)="copy('A','Mitte')">Alles aus A → Mitte</button></div>
-      <div class="middle"><strong>Mitte · Dein Anschreiben</strong>
+      <div class="middle"><strong>Mitte · Dein {{ presentation.name }}</strong>
         <span>{{ !hasMiddle ? 'Leer' : !dirty ? 'Gespeichert' : !state.saved.revision && !state.past.length ? 'Start mit A' : 'Ungespeichert' }}</span>
       </div>
       <div><strong>B · Rechts</strong><button [disabled]="locked" (click)="copy('B','Mitte')">Alles aus B → Mitte</button></div>
@@ -69,7 +69,7 @@
         @if (editor.row===item.index) {
           <div class="editor">
             <strong>{{ editor.column }} · Abschnitt {{ item.index+1 }} bearbeiten</strong>
-            <app-letter-editor [runId]="editor.source.id" [sha256]="editor.source.sha256" [original]="editor.source.url"
+            <app-document-editor [presentation]="presentation" [runId]="editor.source.id" [sha256]="editor.source.sha256" [original]="editor.source.url"
               [provider]="editor.source.provider" [tone]="tone" [inline]="editor.block" (accepted)="accept($event)"
               (dismiss)="editing=undefined" (diagnostics)="diagnostics.emit()" />
           </div>

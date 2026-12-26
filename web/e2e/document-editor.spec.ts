@@ -1,30 +1,32 @@
 import AxeBuilder from '@axe-core/playwright';
 import {test,expect} from './support/agent-api.fixture';
 
-for (const width of [390,1440]) {
-  test('edits a single completed letter block with one request and restores it at '+width,async ({page,agentApi})=>{
-    agentApi.seedPipelineCase();
+for (const cv of [false,true]) for (const width of [390,1440]) {
+  const name=cv ? 'Lebenslauf' : 'Anschreiben';
+  test('edits a single completed '+(cv?'CV':'letter')+' block with one request and restores it at '+width,async ({page,agentApi})=>{
+    const application=cv ? agentApi.seedCvPipelineCase() : agentApi.seedPipelineCase();
+    if (cv) agentApi.seedCvImport();
     await page.setViewportSize({width,height:960});
     await page.addInitScript(()=>localStorage.setItem('jobmatch.topicProvider','off'));
-    const blocks = ['Bewerbung','Mein Einstieg.','Mein Projekt.','Mein Schluss.'].map((text,i)=>({tag:i?'p':'h1',text,original:text}));
+    const blocks = [name,'Mein Einstieg.','Mein Projekt.','Mein Schluss.'].map((text,i)=>({tag:i===0?'h1':cv&&i===2?'li':'p',text,original:text}));
     test.setTimeout(60000);
     let revision=0;
     let merge={revision:0,blocks:[] as {text:string}[]};
     const loaded:string[]=[];
     const calls:Record<string,unknown>[]=[];
-    await page.route('**/api/agent-orchestrations/*/letter**', async route=>{
+    await page.route('**/api/agent-orchestrations/*/document**', async route=>{
       const req=route.request();
       if (req.url().includes('.pdf?')) {
-        return route.fulfill({contentType:'application/pdf',headers:{'Content-Disposition':'attachment; filename=Anschreiben.pdf'},body:'%PDF-test'});
+        return route.fulfill({contentType:'application/pdf',headers:{'Content-Disposition':'attachment; filename='+name+'.pdf'},body:'%PDF-test'});
       }
-      if (req.url().includes('/letter/merge.html')) {
+      if (req.url().includes('/document/merge.html')) {
         return route.fulfill({contentType:'text/html',body:merge.blocks.map(b=>'<p>'+b.text+'</p>').join('')});
       }
-      if (req.url().includes('/letter/merge')) {
+      if (req.url().includes('/document/merge')) {
         if (req.method()==='PUT') merge={revision:merge.revision+1,blocks:req.postDataJSON().blocks};
         return route.fulfill({json:merge});
       }
-      if (req.url().includes('/letter.html')) return route.fulfill({contentType:'text/html',body:'<p>'+blocks[2].text+'</p>'});
+      if (req.url().includes('/document.html')) return route.fulfill({contentType:'text/html',body:'<p>'+blocks[2].text+'</p>'});
       if (req.method()==='GET') {
         loaded.push(new URL(req.url()).pathname.split('/').at(-2)!);
         if (loaded.at(-1)!==loaded[0]) {
@@ -51,10 +53,22 @@ for (const width of [390,1440]) {
     const toggle=page.locator('.sidebar').getByRole('button',{name:'Inkognito'});
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-pressed','false');
-    await page.locator('nav[aria-label="Hauptnavigation"]').getByRole('button',{name:'Bewerbung',exact:true}).click();
-    await page.locator('.application-docs button.compact').first().click();
-    await page.getByTestId('application-agent-start').click();
-    const area=page.locator('app-letter-editor');
+    const navigation=page.locator('nav[aria-label="Hauptnavigation"]');
+    if (cv) {
+      await navigation.getByRole('button',{name:'Lebenslauf',exact:true}).click();
+      await page.locator('.cv-import-inventory').getByRole('button',{name:'Öffnen'}).click();
+      await page.getByTestId('cv-confirm-adopt').click();
+      await page.getByRole('navigation',{name:'Lebenslauf-Schritte'}).getByRole('button',{name:/Zielstelle/}).click();
+      await page.getByTestId('cv-case-select').selectOption(application.id);
+      await page.getByRole('button',{name:'Agentenkette öffnen →',exact:true}).click();
+    } else {
+      await navigation.getByRole('button',{name:'Bewerbung',exact:true}).click();
+      await page.locator('.application-docs button.compact').first().click();
+    }
+    await page.getByTestId(cv?'cv-agent-start':'application-agent-start').click();
+    const area=page.locator('app-document-editor');
+    await expect(area.getByRole('heading',{name,exact:true})).toBeVisible();
+    if (cv) await expect(area.getByRole('button',{name:/Listenpunkt 3 bearbeiten/})).toBeVisible();
     await area.getByText('Mein Projekt.',{exact:true}).click({timeout:15000});
     await area.getByLabel('Was soll sich ändern?').fill('Den Nutzen kurz erklären');
     await area.getByRole('button',{name:'Kreativ',exact:true}).click();
@@ -91,16 +105,17 @@ for (const width of [390,1440]) {
     expect(calls[5]).toMatchObject({mode:'regenerate',index:2,revision:2});
     expect(agentApi.orchestrationCreateRequests).toHaveLength(1);
     expect(await area.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
-    const audit=await new AxeBuilder({page}).include('app-letter-editor').withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
+    const audit=await new AxeBuilder({page}).include('app-document-editor').withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
     expect(audit.violations).toEqual([]);
     {
       const first=loaded[0];
-      await page.getByTestId('application-agent-start').click();
+      await page.getByTestId(cv?'cv-agent-start':'application-agent-start').click();
       await expect.poll(()=>loaded.at(-1)).not.toBe(first);
       const versions=page.locator('app-document-versions');
       await versions.getByRole('button',{name:/Versionen vergleichen/}).click();
       const dialog=versions.getByRole('dialog');
-      const compare=dialog.locator('app-letter-compare');
+      const compare=dialog.locator('app-document-compare');
+      await expect(compare.getByText('Mitte · Dein '+name,{exact:true})).toBeVisible();
       await expect(compare.locator('del')).toHaveText(['Mehr Kontext.','Dein']);
       await expect(compare.locator('ins')).toHaveText('Mein');
       expect(await dialog.getByLabel('Version B').inputValue()).toBe(first);
@@ -122,7 +137,7 @@ for (const width of [390,1440]) {
       await expect(compare.locator('.line')).toHaveCount(1);
       await compare.getByLabel(/Nur Unterschiede/).uncheck();
       await button('Mitte · Abschnitt 4 bearbeiten, Mein Projekt.').click();
-      const inline=compare.locator('app-letter-editor');
+      const inline=compare.locator('app-document-editor');
       await inline.getByRole('button',{name:'Kreativ',exact:true}).click();
       await expect(inline.getByLabel(/Neuer Text/)).toHaveValue('Ein konkretes Projekt.');
       expect(calls.at(-1)).toMatchObject({index:2,revision:2,draft:'Mein Projekt.',tone:'Kreativ',
@@ -137,9 +152,10 @@ for (const width of [390,1440]) {
       await expect(dialog.getByLabel('Mitte verwenden')).toBeChecked();
       await expect(dialog.getByLabel('A verwenden')).not.toBeChecked();
       await expect(dialog.getByLabel('B verwenden')).not.toBeChecked();
-      await expect(dialog.frameLocator('iframe[title="Anschreiben · Mitte"]').getByText('Ein konkretes Projekt.')).toBeVisible();
+      await expect(dialog.frameLocator('iframe[title="'+name+' · Mitte"]').getByText('Ein konkretes Projekt.')).toBeVisible();
       const pdf=dialog.locator('.center').getByRole('link',{name:'Als PDF speichern'});
-      await expect(pdf).toHaveAttribute('href',/letter\/merge\.pdf\?.*revision=1/);
+      await expect(pdf).toHaveAttribute('download',name+'-Mitte.pdf');
+      await expect(pdf).toHaveAttribute('href',/document\/merge\.pdf\?.*revision=1/);
       const downloaded=page.waitForEvent('download');
       await pdf.click();
       expect((await downloaded).suggestedFilename()).toMatch(/\.pdf$/);
@@ -150,7 +166,7 @@ for (const width of [390,1440]) {
       await expect(button('B · Abschnitt 4 bearbeiten, Mein Projekt.')).toBeVisible();
       expect(agentApi.orchestrationCreateRequests).toHaveLength(2);
       expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
-      const review=await new AxeBuilder({page}).include('app-letter-compare').withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
+      const review=await new AxeBuilder({page}).include('app-document-compare').withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
       expect(review.violations).toEqual([]);
       await button('Alles aus B → Mitte').click();
       await dialog.getByRole('button',{name:'Layout & Prompt'}).click();

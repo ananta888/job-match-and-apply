@@ -4,8 +4,8 @@ import { FormsModule } from '@angular/forms';
 import type { SafeResourceUrl } from '@angular/platform-browser';
 import { Subscription } from 'rxjs';
 import { ApiService } from './api.service';
-import { LetterCompareComponent } from './letter-compare.component';
-import type { AnswerTone, DocumentRevisionRequest, DocumentVariantReference } from './models';
+import { DocumentCompareComponent } from './document-compare.component';
+import type { AnswerTone, DocumentPresentation, DocumentRevisionRequest, DocumentVariantReference } from './models';
 
 export interface DocumentVersion {
   id: string;
@@ -13,12 +13,12 @@ export interface DocumentVersion {
   createdAt: string;
   provider: string;
   url: SafeResourceUrl;
-  canEditLetter?: boolean;
+  editing?: DocumentPresentation;
 }
 
 @Component({
   selector: 'app-document-versions',
-  imports: [DatePipe, FormsModule, LetterCompareComponent],
+  imports: [DatePipe, FormsModule, DocumentCompareComponent],
   templateUrl: './document-versions.component.html',
   styleUrl: './document-versions.component.scss'
 })
@@ -31,10 +31,10 @@ export class DocumentVersionsComponent implements OnDestroy {
   @Input() busy = false;
   @Input() tone:AnswerTone='Sachlich';
   readonly diagnostics=output<void>();
-  @ViewChild('compare') compare?:LetterCompareComponent;
+  @ViewChild('compare') compare?:DocumentCompareComponent;
   layout=false;
   readonly revise = output<DocumentRevisionRequest>();
-  readonly editLetter = output<string>();
+  readonly editDocument = output<string>();
   readonly opened = signal(false);
   readonly prompts = signal<Record<string, string>>({});
   private readonly api = inject(ApiService);
@@ -74,14 +74,14 @@ export class DocumentVersionsComponent implements OnDestroy {
       }
       this.readPrompt(this.selected[slot]);
     }
-    if (this.version('A')?.canEditLetter && this.version('B')?.canEditLetter) this.choice=undefined;
+    if (this.version('A')?.editing && this.version('B')?.editing) this.choice=undefined;
     this.layout=false;
     this.opened.set(true);
     dialog.showModal();
   }
 
   pdfUrl(source:DocumentVersion) {
-    return this.api.letterPdfUrl(source.id,source.sha256);
+    return this.api.documentPdfUrl(source.id,source.sha256);
   }
 
   version(slot: 'A'|'B') { return this.versions.find(v => v.id === this.selected[slot]); }
@@ -110,7 +110,7 @@ export class DocumentVersionsComponent implements OnDestroy {
     const other = slot === 'A' ? 'B' : 'A';
     if (this.selected[other] === id) this.selected[other] = this.selected[slot];
     this.selected[slot] = id;
-    if (this.choice?.Mitte || (this.version('A')?.canEditLetter && this.version('B')?.canEditLetter)) this.choice=undefined;
+    if (this.choice?.Mitte || (this.version('A')?.editing && this.version('B')?.editing)) this.choice=undefined;
     this.readPrompt(id);
   }
 

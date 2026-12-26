@@ -84,6 +84,37 @@
         } @else { <small>Standard</small> }
       </div>
     </ng-template>
+    <ng-template #versionPicker let-application let-studio="studio">
+      @for (item of [application]; track item.id) {
+        @let versions = documentVersions(item);
+        @if (versions.length) {
+          <app-document-versions [versions]="versions" [documentName]="applicationDocumentLabel(item.documentType)"
+            [job]="item.job.title + ' · ' + item.job.company" [provider]="cvAiProviderLabel(agentOrchestrationForm.providerId)"
+            [tone]="answerTone" [busy]="agentOrchestrationBusy"
+            [blocked]="studio ? cvAgentStartUnavailableReason() : applicationAgentStartUnavailableReason()"
+            (revise)="studio ? startCvAgentOrchestration($event) : startApplicationAgentOrchestration($event)"
+            (editDocument)="openDocumentVersion($event)" (diagnostics)="select('diagnostics')" />
+        }
+      }
+    </ng-template>
+    <ng-template #documentResult let-run let-url="url" let-studio="studio">
+      @if (documentPresentation(run); as presentation) {
+        @defer (on immediate) {
+          <section class="agent-final-html" [attr.aria-label]="presentation.name+' bearbeiten'" id="document-workspace">
+            <app-document-editor [presentation]="presentation" [runId]="run.id" [sha256]="agentOrchestrationResultArtifact(run)!.sha256"
+              [original]="url" [provider]="orchestrationProviderLabel(run)" [tone]="answerTone" (diagnostics)="select('diagnostics')" />
+          </section>
+        } @placeholder { <p role="status">{{ presentation.name }} wird geöffnet …</p> }
+      } @else {
+        <section class="agent-final-html" [class.cv-agent-final-html]="studio" aria-label="Finale HTML-Version">
+          <div><span class="kicker">FÜNFTER AGENT · FERTIG</span><h4>Finale HTML-Version</h4>
+            @if (studio) { <p>Das Ergebnis ist vollständig und wird direkt angezeigt.</p> }
+          </div>
+          <iframe [attr.data-testid]="studio ? 'cv-agent-html-result' : 'application-agent-html-result'" [src]="url" sandbox
+            [title]="studio ? 'Finale HTML-Version des Lebenslaufs' : 'Finale HTML-Version des Bewerbungsdokuments'"></iframe>
+        </section>
+      }
+    </ng-template>
     <ng-template #diagnosticLink>
       @if (section !== 'diagnostics') { <button type="button" class="text-button" (click)="select('diagnostics')">Technik &amp; Tests öffnen</button> }
     </ng-template>
@@ -1025,25 +1056,14 @@
               <article><span>2</span><div><h3>HTML automatisch ansehen</h3><p>Nach dem fünften Agenten wird das Ergebnis direkt unten eingeblendet. JSON-Pakete, Reviews und Freigaben müssen für die Anzeige nicht geöffnet werden.</p>@if (cvAgentOrchestration(); as currentRun) { <span class="status" [class.ok]="!!agentOrchestrationResultArtifact(currentRun)">{{ agentOrchestrationResultArtifact(currentRun) ? 'HTML bereit' : agentOrchestrationStatusLabel(currentRun.status) }}</span> }</div></article>
             </div>
             @if (cvSelectedApplicationCase(); as application) {
-              @for (item of [application]; track item.id) {
-                @let versions = documentVersions(item);
-                @if (versions.length) {
-                  <app-document-versions [versions]="versions" [documentName]="applicationDocumentLabel(item.documentType)"
-                    [job]="item.job.title + ' · ' + item.job.company" [provider]="cvAiProviderLabel(agentOrchestrationForm.providerId)"
-                    [busy]="agentOrchestrationBusy" [blocked]="cvAgentStartUnavailableReason()"
-                    (revise)="startCvAgentOrchestration($event)" />
-                }
-              }
+              <ng-container *ngTemplateOutlet="versionPicker;context:{$implicit:application,studio:true}"/>
             }
             @if (cvAgentOrchestration(); as orchestration) {
               <section class="cv-agent-progress" aria-labelledby="cv-agent-progress-heading"><div class="panel-head"><div><span class="kicker">ROOT-ORCHESTRIERUNG</span><h3 id="cv-agent-progress-heading">Agentenlauf {{ orchestration.status }}</h3></div><div class="cv-inline-actions"><button class="secondary compact" type="button" (click)="refreshCvAgentStatus()" [disabled]="cvAgentStatusBusy()">Status aktualisieren</button><button class="secondary compact" type="button" (click)="openCvAgentOrchestration()">Im Agent Center öffnen</button></div></div>
                 <p class="snapshot-time" data-testid="career-run-origin">Gestartet: {{ orchestration.createdAt | date:'dd.MM.yyyy HH:mm' }} · Anbieter: {{ orchestrationProviderLabel(orchestration) }}</p>
                 <ol>@for (node of orchestration.nodes; track node.nodeId) { <li><app-agent-progress [roleName]="node.role" [state]="orchestrationStepState(node)" [runId]="latestAgentOrchestrationNodeRun(node)" [timeoutMs]="node.timeoutMs" [previousTimeoutMs]="node.previousTimeoutMs ?? previousTimeout(orchestration,node.nodeId)" [recordedMs]="node.budget?.wallTimeMs" [attempts]="node.attempts" />@if (node.failureCategory !== 'needs_input' && (node.status === 'failed' || node.status === 'policy_blocked')) { <button class="primary compact" type="button" [attr.data-testid]="'node-retry-' + node.nodeId" [disabled]="applicationRetryBusy" (click)="retryOrchestrationNode(orchestration, node.nodeId)">Schritt wiederholen</button> }</li> }</ol>
                 @if (agentOrchestrationResultUrl(orchestration); as resultUrl) {
-                  <section class="agent-final-html cv-agent-final-html" aria-labelledby="cv-agent-final-html-heading">
-                    <div><span class="kicker">FÜNFTER AGENT · FERTIG</span><h4 id="cv-agent-final-html-heading">Finale HTML-Version</h4><p>Das Ergebnis ist vollständig und wird direkt angezeigt.</p></div>
-                    <iframe data-testid="cv-agent-html-result" [src]="resultUrl" sandbox title="Finale HTML-Version des Lebenslaufs"></iframe>
-                  </section>
+                  <ng-container *ngTemplateOutlet="documentResult;context:{$implicit:orchestration,url:resultUrl,studio:true}" />
                 } @else { @if (['failed', 'cancelled', 'cancelling', 'waiting_for_gate', 'orphaned'].includes(orchestration.status)) { <div class="warning-box" role="status" data-testid="cv-agent-notices"><strong>Hinweis</strong><p>{{ agentOrchestrationFailureLabel(orchestration) }} Fertige Schritte bleiben erhalten. Du kannst einzelne Schritte wiederholen.</p><ng-container *ngTemplateOutlet="diagnosticLink" />@if (canRetryFinalizerQuickly(orchestration)) { <button class="secondary" data-testid="finalizer-fast-retry" type="button" (click)="retryFinalizerQuickly(orchestration)" [disabled]="applicationRetryBusy">Nur Abschluss schnell wiederholen · Reasoning Aus</button> }</div> } @else { <p role="status">Die Agenten arbeiten. Sobald der Finalizer abgeschlossen ist, erscheint die HTML-Seite hier automatisch.</p> } }
               </section>
             }
@@ -1174,16 +1194,7 @@
                     [autoStart]="!caseTopicPlan(application).reviewOnly && (!selectedMatch || selectedMatch.job.id !== application.job.id || caseShowsTopics(selectedMatch)) && !['approved','exported','dry_run','submitted','closed'].includes(application.state)"
                     [identityId]="application.identityId" [plan]="caseTopicPlan(application)" (openProfile)="select('identity')" />
                 }
-              @for (item of [application]; track item.id) {
-                @let versions = documentVersions(item);
-                @if (versions.length) {
-                  <app-document-versions [versions]="versions" [documentName]="applicationDocumentLabel(item.documentType)"
-                    [job]="item.job.title + ' · ' + item.job.company" [provider]="cvAiProviderLabel(agentOrchestrationForm.providerId)"
-                    [busy]="agentOrchestrationBusy" [blocked]="applicationAgentStartUnavailableReason()"
-                    (revise)="startApplicationAgentOrchestration($event)" (editLetter)="openLetterVersion($event)"
-                    [tone]="answerTone" (diagnostics)="select('diagnostics')" />
-                }
-              }
+              <ng-container *ngTemplateOutlet="versionPicker;context:{$implicit:application,studio:false}"/>
                 <section class="cv-agent-progress" data-testid="application-agent-chain" aria-labelledby="application-agent-heading">
                   <div class="panel-head"><div><span class="kicker">FÜNF AGENTEN · {{ application.documentType === 'cv' ? 'LEBENSLAUF' : (application.documentType === 'cover_letter' ? 'ANSCHREIBEN' : 'E-MAIL') }}</span><h4 id="application-agent-heading">Agentenlauf für diesen Fall</h4><p>Evidence, Author, ATS, Recruiter/Style und Finalizer laufen automatisch durch. Anschreiben und E-Mail bauen logisch auf dem gebundenen Lebenslauf auf.</p></div><span class="status" [class.ok]="!!application.sourceCv">{{ application.sourceCv ? 'CV-gebunden' : 'ohne CV-Bindung' }}</span></div>
                   @if (application.sourceCv; as boundCv) { <p class="info-box">Basis: CV-Fall <code>{{ boundCv.caseId }}</code> · Revision <code>{{ boundCv.revisionId }}</code></p> }
@@ -1225,18 +1236,7 @@
                       </section>
                     }
                     @if (agentOrchestrationResultUrl(orchestration); as resultUrl) {
-                      @let letter = agentOrchestrationResultArtifact(orchestration);
-                      @if (application.documentType === 'cover_letter' && application.identityMode === 'real'
-                        && application.identityId === config?.activeIdentityId && letter?.outputRef === 'final_html') {
-                        @defer (on immediate) {
-                          <section class="agent-final-html" aria-label="Anschreiben bearbeiten" id="letter-workspace">
-                            <app-letter-editor [runId]="orchestration.id" [sha256]="letter!.sha256" [original]="resultUrl"
-                              [provider]="orchestrationProviderLabel(orchestration)" [tone]="answerTone" (diagnostics)="select('diagnostics')" />
-                          </section>
-                        } @placeholder { <p role="status">Anschreiben wird geöffnet …</p> }
-                      } @else {
-                      <section class="agent-final-html" aria-labelledby="application-agent-html-heading"><div><span class="kicker">FÜNFTER AGENT · FERTIG</span><h4 id="application-agent-html-heading">Finale HTML-Version</h4></div><iframe data-testid="application-agent-html-result" [src]="resultUrl" sandbox title="Finale HTML-Version des Bewerbungsdokuments"></iframe></section>
-                      }
+                      <ng-container *ngTemplateOutlet="documentResult;context:{$implicit:orchestration,url:resultUrl,studio:false}" />
                     } @else if (orchestration.status === 'running' || orchestration.status === 'queued') { <p role="status">Die Agenten arbeiten. Sobald der Finalizer abgeschlossen ist, erscheint die HTML-Seite hier automatisch.</p> }
                   }
                 </section>
@@ -1725,8 +1725,8 @@
                   @if (agentOrchestrationResultUrl(orchestration); as resultUrl) {
                     <section class="agent-final-html" aria-labelledby="agent-final-html-heading">
                       <div><span class="kicker">FINALER AGENT · HTML</span><h4 id="agent-final-html-heading">Fertige HTML-Version</h4><p>Alle fünf Agenten sind abgeschlossen. Die finale Fassung wird automatisch und ohne zusätzliche Freigabe angezeigt.</p></div>
-                      @if (editableLetter(orchestration)) {
-                        <button class="secondary compact" (click)="openLetterVersion(orchestration.id)">Abschnitte bearbeiten</button>
+                      @if (editableDocumentCase(orchestration)) {
+                        <button class="secondary compact" (click)="openDocumentVersion(orchestration.id)">Abschnitte bearbeiten</button>
                       }
                       <iframe data-testid="agent-orchestration-html-result" [src]="resultUrl" sandbox title="Finale HTML-Version des fünften Agenten"></iframe>
                     </section>

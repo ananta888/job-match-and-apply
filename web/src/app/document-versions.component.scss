@@ -47,14 +47,14 @@ textarea { display:block; width:100%; resize:vertical; margin:7px 0 12px; font-w
 .text-preview { height:clamp(300px,49dvh,800px); overflow:auto; background:white; padding:16px; }
 .text-preview p { margin-bottom:12px; white-space:pre-wrap; overflow-wrap:anywhere; }
 .pdf { display:inline-block; padding:10px 14px; font-weight:650; color:#503899; text-underline-offset:3px; }
-.edit-letter { margin:12px 14px 0; color:#413273; font-weight:600; }
+.edit-document { margin:12px 14px 0; color:#413273; font-weight:600; }
 
 .switch { display:flex; gap:5px; flex-wrap:wrap; justify-content:center; flex:0 1 auto; }
 .switch [aria-pressed=true] { color:white; background:#523bb4; }
 .compact { padding:8px 16px; }
 .compact .tools { padding:5px 10px; }
 .compact select { flex:1; border:none; padding:6px; }
-app-letter-compare[hidden] { display:none; }
+app-document-compare[hidden] { display:none; }
 @media(max-width:760px) {
   header { position:static; }
   .switch { order:3; flex-basis:100%; font-size:12px; }

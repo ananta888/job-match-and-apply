@@ -30,7 +30,7 @@ export async function exportDocument(content: string, format: ExportFormat): Pro
   return { mimeType: 'application/pdf', extension: 'pdf', data: await completed };
 }
 
-function letterParts(html:string) {
+function documentParts(html:string) {
   const parts:{kind:string;text:string}[]=[];
   let depth=0,article=0;
   let kind='',value='';
@@ -65,20 +65,20 @@ function letterParts(html:string) {
     }
   });
   parser.end(html);
-  if (!parts.length) throw Object.assign(new Error('Dieses Anschreiben enthält keinen lesbaren Text.'),{statusCode:409});
+  if (!parts.length) throw Object.assign(new Error('Dieses Dokument enthält keinen lesbaren Text.'),{statusCode:409});
   return parts;
 }
 
-export async function exportLetterPdf(html:string):Promise<Buffer> {
+export async function exportDocumentPdf(html:string,title:string):Promise<Buffer> {
   assertFinal(html);
-  const parts=letterParts(html);
+  const parts=documentParts(html);
   const [regular,bold]=[
     ['C:/Windows/Fonts/arial.ttf','C:/Windows/Fonts/arialbd.ttf'],
     ['/System/Library/Fonts/Supplemental/Arial.ttf','/System/Library/Fonts/Supplemental/Arial Bold.ttf'],
     ...['liberation2','liberation'].map(dir=>['Regular','Bold'].map(style=>'/usr/share/fonts/truetype/'+dir+'/LiberationSans-'+style+'.ttf')),
     ['/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf','/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf']
   ].find(pair=>pair.every(file=>existsSync(file))) ?? ['Helvetica','Helvetica-Bold'];
-  const pdf=new PDFDocument({size:'A4',margin:52,info:{Title:'Anschreiben'}});
+  const pdf=new PDFDocument({size:'A4',margin:52,info:{Title:title}});
   const chunks:Buffer[]=[];
   pdf.on('data',(chunk:Buffer)=>chunks.push(chunk));
   const result=new Promise<Buffer>((resolve,reject)=>{

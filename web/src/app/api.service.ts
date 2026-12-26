@@ -1,4 +1,4 @@
-import type { ImportedJob, JobImportResult, LetterDraft, LetterPair, LetterMerge, LetterRewrite, LetterTarget } from './models';
+import type { ImportedJob, JobImportResult, DocumentDraft, DocumentPair, DocumentMerge, DocumentRewrite, DocumentTarget } from './models';
 import type { LearningData } from './profile-learning';
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
@@ -417,30 +417,30 @@ export class ApiService {
     return this.http.get<{prompt: string; sources?: {slot:string; id:string; peer?:string; revision?:number}[]}>(
       '/api/agent-orchestrations/' + encodeURIComponent(id) + '/result-prompt', {params: {sha256}});
   }
-  private letterPath(id:string) { return '/api/agent-orchestrations/'+encodeURIComponent(id)+'/letter'; }
-  letter(id:string,sha256:string) {
-    return this.http.get<LetterDraft>(this.letterPath(id),{params:{sha256}});
+  private documentPath(id:string) { return '/api/agent-orchestrations/'+encodeURIComponent(id)+'/document'; }
+  documentDraft(id:string,sha256:string) {
+    return this.http.get<DocumentDraft>(this.documentPath(id),{params:{sha256}});
   }
-  letterMerge(id:string,pair:LetterPair) {
-    return this.http.get<LetterMerge>(this.letterPath(id)+'/merge',{params:pair});
+  documentMerge(id:string,pair:DocumentPair) {
+    return this.http.get<DocumentMerge>(this.documentPath(id)+'/merge',{params:pair});
   }
-  saveLetterMerge(id:string,pair:LetterPair,merge:LetterMerge) {
-    return this.http.put<LetterMerge>(this.letterPath(id)+'/merge',{...pair,...merge});
+  saveDocumentMerge(id:string,pair:DocumentPair,merge:DocumentMerge) {
+    return this.http.put<DocumentMerge>(this.documentPath(id)+'/merge',{...pair,...merge});
   }
-  letterMergeUrl(id:string,pair:LetterPair,revision:number) {
-    return this.letterPath(id)+'/merge.html?'+new URLSearchParams({...pair,revision:String(revision)});
+  documentMergeUrl(id:string,pair:DocumentPair,revision:number) {
+    return this.documentPath(id)+'/merge.html?'+new URLSearchParams({...pair,revision:String(revision)});
   }
-  letterPdfUrl(id:string,sha256:string,revision?:number) {
-    return this.letterPath(id)+'.pdf?sha256='+encodeURIComponent(sha256)+(revision===undefined ? '' : '&revision='+revision);
+  documentPdfUrl(id:string,sha256:string,revision?:number) {
+    return this.documentPath(id)+'.pdf?sha256='+encodeURIComponent(sha256)+(revision===undefined ? '' : '&revision='+revision);
   }
-  letterUrl(id:string,sha256:string,revision:number) {
-    return this.letterPath(id)+'.html?sha256='+encodeURIComponent(sha256)+'&revision='+revision;
+  documentUrl(id:string,sha256:string,revision:number) {
+    return this.documentPath(id)+'.html?sha256='+encodeURIComponent(sha256)+'&revision='+revision;
   }
-  rewriteLetter(id:string,request:LetterRewrite,trace:string) {
-    return this.http.post<{text:string;analysisId:string}>(this.letterPath(id)+'/rewrite',request,{headers:{'X-Analysis-Id':trace}});
+  rewriteDocumentBlock(id:string,request:DocumentRewrite,trace:string) {
+    return this.http.post<{text:string;analysisId:string}>(this.documentPath(id)+'/rewrite',request,{headers:{'X-Analysis-Id':trace}});
   }
-  saveLetter(id:string,request:LetterTarget & {text:string|null}) {
-    return this.http.put<LetterDraft>(this.letterPath(id),request);
+  saveDocumentBlock(id:string,request:DocumentTarget & {text:string|null}) {
+    return this.http.put<DocumentDraft>(this.documentPath(id),request);
   }
   agentOrchestrationResultHtmlUrl(orchestrationId: string, sha256: string): string {
     return `/api/agent-orchestrations/${encodeURIComponent(orchestrationId)}/result.html?sha256=${encodeURIComponent(sha256)}`;

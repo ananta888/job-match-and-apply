@@ -4,7 +4,7 @@ import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
 import type { Subscription } from 'rxjs';
 import { AgentProgressComponent } from './agent-progress.component';
 import { ApiService } from './api.service';
-import { answerTones, type AnswerTone, type LetterDraft } from './models';
+import { answerTones, type AnswerTone, type DocumentDraft, type DocumentPresentation } from './models';
 import { ProfileLearning } from './profile-learning';
 
 export interface InlineBlock {
@@ -30,12 +30,13 @@ interface Edit {
 }
 
 @Component({
-  selector:'app-letter-editor',
+  selector:'app-document-editor',
   imports:[FormsModule,AgentProgressComponent],
-  templateUrl:'./letter-editor.component.html',
-  styleUrl:'./letter-editor.component.scss'
+  templateUrl:'./document-editor.component.html',
+  styleUrl:'./document-editor.component.scss'
 })
-export class LetterEditorComponent implements OnChanges,OnDestroy {
+export class DocumentEditorComponent implements OnChanges,OnDestroy {
+  @Input({required:true}) presentation!:DocumentPresentation;
   @Input({required:true}) runId = '';
   @Input({required:true}) sha256 = '';
   @Input({required:true}) original!:SafeResourceUrl;
@@ -50,7 +51,7 @@ export class LetterEditorComponent implements OnChanges,OnDestroy {
   private sanitizer = inject(DomSanitizer);
   private request?:Subscription;
   readonly tones = answerTones;
-  readonly draft = signal<LetterDraft|undefined>(undefined);
+  readonly draft = signal<DocumentDraft|undefined>(undefined);
   readonly error = signal('');
   readonly pending = signal<'saving'|'generating'|''>('');
   readonly changed = signal('');
@@ -85,7 +86,7 @@ export class LetterEditorComponent implements OnChanges,OnDestroy {
     this.changed.set('');
     this.mode = 'edit';
     this.active = -1;
-    this.request = this.api.letter(this.runId,this.sha256).subscribe({
+    this.request = this.api.documentDraft(this.runId,this.sha256).subscribe({
       next:data=>{
         this.edits = data.blocks.map(()=>({instruction:'',tone:this.tone}));
         this.update(data);
@@ -93,16 +94,16 @@ export class LetterEditorComponent implements OnChanges,OnDestroy {
       error:()=>this.error.set('Die Abschnittsbearbeitung ist nicht verfügbar. Das Original bleibt erhalten.')
     });
   }
-  private update(data:LetterDraft) {
-    const url = this.api.letterUrl(this.runId,this.sha256,data.revision);
+  private update(data:DocumentDraft) {
+    const url = this.api.documentUrl(this.runId,this.sha256,data.revision);
     this.layout = this.sanitizer.bypassSecurityTrustResourceUrl(url);
-    this.pdf = this.api.letterPdfUrl(this.runId,this.sha256,data.revision);
-    this.originalPdf = this.api.letterPdfUrl(this.runId,this.sha256);
+    this.pdf = this.api.documentPdfUrl(this.runId,this.sha256,data.revision);
+    this.originalPdf = this.api.documentPdfUrl(this.runId,this.sha256);
     this.download = url+'&download=1';
     this.draft.set(data);
   }
   label(tag:string,i:number) {
-    return (tag==='h1' ? 'Betreff' : tag.startsWith('h') ? 'Überschrift' : tag==='li' ? 'Listenpunkt' : 'Absatz')+' '+(i+1);
+    return (tag==='h1' ? this.presentation.titleLabel : tag.startsWith('h') ? 'Überschrift' : tag==='li' ? 'Listenpunkt' : 'Absatz')+' '+(i+1);
   }
   select(i:number) {
     if (this.pending()) return;
@@ -127,7 +128,7 @@ export class LetterEditorComponent implements OnChanges,OnDestroy {
     this.changed.set('');
     this.pending.set('generating');
     this.learning.record('action',mode==='rewrite'?'rewrite_block':'new_block');
-    this.request = this.api.rewriteLetter(this.runId,{
+    this.request = this.api.rewriteDocumentBlock(this.runId,{
       sha256:this.sha256,revision:data.revision,index:this.inline?.index ?? i,tone:edit.tone,mode,instruction:edit.instruction.trim(),
       ...(this.inline ? {draft:this.inline.text,neighbours:this.inline.neighbours} : {}),
       variation,...(mode==='rewrite' && draft ? {draft} : {})
@@ -172,7 +173,7 @@ export class LetterEditorComponent implements OnChanges,OnDestroy {
     const edit = this.edits[i];
     if (!data || !edit || this.pending() || (text!==null && !text.trim())) return;
     if (this.inline && text) {
-      if (edit.typed) this.learning.text('letter_block',text);
+      if (edit.typed) this.learning.text(this.presentation.learningKey,text);
       this.learning.record('action','apply_block');
       this.accepted.emit(text.trim());
       return;
@@ -180,9 +181,9 @@ export class LetterEditorComponent implements OnChanges,OnDestroy {
     this.pending.set('saving');
     this.changed.set('');
     edit.error = '';
-    this.request = this.api.saveLetter(this.runId,{sha256:this.sha256,revision:data.revision,index:i,text}).subscribe({
+    this.request = this.api.saveDocumentBlock(this.runId,{sha256:this.sha256,revision:data.revision,index:i,text}).subscribe({
       next:result=>{
-        if (edit.typed && text && !undo) this.learning.text('letter_block',text);
+        if (edit.typed && text && !undo) this.learning.text(this.presentation.learningKey,text);
         this.learning.record('action',undo || text===null ? 'undo':'apply_block');
         edit.previous = undo ? undefined : data.blocks[i].text;
         this.discard(edit);

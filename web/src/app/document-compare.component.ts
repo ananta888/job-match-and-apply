@@ -3,27 +3,28 @@ import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
 import { forkJoin, type Subscription } from 'rxjs';
 import { ApiService } from './api.service';
 import type { DocumentVersion } from './document-versions.component';
-import { LetterEditorComponent, type InlineBlock } from './letter-editor.component';
-import { alignLetters, wordDiff, type Column, type Mark, type Row, type Side } from './letter-diff';
-import type { AnswerTone, LetterDraft, LetterMerge } from './models';
+import { DocumentEditorComponent, type InlineBlock } from './document-editor.component';
+import { alignDocuments, wordDiff, type Column, type Mark, type Row, type Side } from './document-diff';
+import type { AnswerTone, DocumentDraft, DocumentMerge, DocumentPresentation } from './models';
 
 type Workspace = {
-  drafts:Record<Side,LetterDraft>;
+  drafts:Record<Side,DocumentDraft>;
   rows:Row[];
   past:Row[][];
   future:Row[][];
-  saved:LetterMerge;
+  saved:DocumentMerge;
 };
 type Edit = {source:DocumentVersion;row:number;column:Column;block:InlineBlock};
 const comparisons:[Column,Column][]=[['A','B'],['A','Mitte'],['Mitte','B']];
 
 @Component({
-  selector:'app-letter-compare',
-  imports:[LetterEditorComponent],
-  templateUrl:'./letter-compare.component.html',
-  styleUrl:'./letter-compare.component.scss'
+  selector:'app-document-compare',
+  imports:[DocumentEditorComponent],
+  templateUrl:'./document-compare.component.html',
+  styleUrl:'./document-compare.component.scss'
 })
-export class LetterCompareComponent implements OnChanges,OnDestroy {
+export class DocumentCompareComponent implements OnChanges,OnDestroy {
+  @Input({required:true}) presentation!:DocumentPresentation;
   @Input({required:true}) a!:DocumentVersion;
   @Input({required:true}) b!:DocumentVersion;
   @Input() tone:AnswerTone='Sachlich';
@@ -74,13 +75,13 @@ export class LetterCompareComponent implements OnChanges,OnDestroy {
     this.workspace.set(existing);
     if (existing) { this.refresh(); return; }
     this.request=forkJoin({
-      A:this.api.letter(this.a.id,this.a.sha256),B:this.api.letter(this.b.id,this.b.sha256),
-      saved:this.api.letterMerge(this.a.id,this.pair)
+      A:this.api.documentDraft(this.a.id,this.a.sha256),B:this.api.documentDraft(this.b.id,this.b.sha256),
+      saved:this.api.documentMerge(this.a.id,this.pair)
     }).subscribe({
       next:({A,B,saved})=>{
         const drafts={A,B};
         try {
-          const state={drafts,saved,rows:alignLetters(drafts,saved),past:[],future:[]};
+          const state={drafts,saved,rows:alignDocuments(drafts,saved),past:[],future:[]};
           this.workspaces.set(this.key,state);
           this.workspace.set(state);
           this.refresh();
@@ -89,7 +90,7 @@ export class LetterCompareComponent implements OnChanges,OnDestroy {
       error:()=>this.error.set('Die Abschnitte konnten nicht geladen werden. Die Originale findest du unter Layout & Prompt.')
     });
   }
-  private blocks(rows:Row[]):LetterMerge['blocks'] {
+  private blocks(rows:Row[]):DocumentMerge['blocks'] {
     return rows.flatMap(({Mitte})=>Mitte ? [{side:Mitte.side,index:Mitte.index,text:Mitte.text}] : []);
   }
   refresh() {
@@ -106,7 +107,7 @@ export class LetterCompareComponent implements OnChanges,OnDestroy {
     });
     this.hasMiddle=state.rows.some(row=>row.Mitte);
     this.dirty=JSON.stringify(this.blocks(state.rows))!==JSON.stringify(state.saved.blocks);
-    const url=state.saved.revision && !this.dirty ? this.api.letterMergeUrl(this.a.id,this.pair,state.saved.revision) : '';
+    const url=state.saved.revision && !this.dirty ? this.api.documentMergeUrl(this.a.id,this.pair,state.saved.revision) : '';
     this.pdf=url.replace('/merge.html?', '/merge.pdf?');
     this.download=url ? url+'&download=1' : '';
     this.middle.set({id:this.a.id,peer:this.b.id,revision:state.saved.revision,
@@ -160,7 +161,7 @@ export class LetterCompareComponent implements OnChanges,OnDestroy {
     if (!blocks.length || this.saving()) return;
     this.saving.set(true);
     this.error.set('');
-    this.request=this.api.saveLetterMerge(this.a.id,this.pair,{blocks,revision:state.saved.revision}).subscribe({
+    this.request=this.api.saveDocumentMerge(this.a.id,this.pair,{blocks,revision:state.saved.revision}).subscribe({
       next:saved=>{
         state.saved=saved;
         this.saving.set(false);
@@ -176,6 +177,6 @@ export class LetterCompareComponent implements OnChanges,OnDestroy {
   }
   toggleLayout() {
     const revision=this.workspace()!.saved.revision;
-    this.preview=this.preview ? undefined : this.sanitizer.bypassSecurityTrustResourceUrl(this.api.letterMergeUrl(this.a.id,this.pair,revision));
+    this.preview=this.preview ? undefined : this.sanitizer.bypassSecurityTrustResourceUrl(this.api.documentMergeUrl(this.a.id,this.pair,revision));
   }
 }

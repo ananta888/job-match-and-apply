@@ -3,28 +3,28 @@ import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {blockTask,letterContent,LetterDraftStore,letterRewrite} from './letter-blocks.js';
+import {blockTask,documentContent,DocumentDraftStore,documentRewrite} from './document-blocks.js';
 
 it('keeps sender, signature, line breaks, accents and unchanged markup intact across restarts',async()=>{
   const html = '<article class="agent-document"><header><p>Name</p></header><h1>Über mich</h1><section><p>Hallo<br>Welt</p><p>A &amp; B</p><ul><li>Erfahrung</li></ul></section><footer>Name</footer></article>';
-  const content = letterContent(html,{revision:0,changes:{}});
+  const content = documentContent(html,{revision:0,changes:{}});
   expect(content.view.blocks.map(b=>b.text)).toEqual(['Über mich','Hallo\nWelt','A & B','Erfahrung']);
   const root = await mkdtemp(join(tmpdir(),'jma-letter-'));
   const id = randomUUID();
   const sha256 = 'f'.repeat(64);
   try {
-    const store = new LetterDraftStore(root);
+    const store = new DocumentDraftStore(root);
     const save = () => store.access(id,sha256,html,0,{sha256,index:2,text:'Eigene Formulierung',revision:0});
     const results = await Promise.allSettled([save(),save()]);
     expect(results.map(r=>r.status)).toEqual(['fulfilled','rejected']);
     expect(await readFile(join(root,'agent-runs',id,'letter-draft.vault'),'utf8')).not.toContain('Eigene Formulierung');
-    const draft = await new LetterDraftStore(root).access(id,sha256,html,1);
+    const draft = await new DocumentDraftStore(root).access(id,sha256,html,1);
     expect(draft.render()).toBe(html.replace('A &amp; B','Eigene Formulierung'));
     const pair = {sha256,peer:randomUUID(),peerHash:'e'.repeat(64)};
     const sources = {A:draft.view,B:draft.view};
     await store.merge(id,pair,html,sources,0,[{side:'B',index:3,text:'Kombinierte Fassung'}]);
     expect(await readFile(join(root,'agent-runs',id,'letter-merge-'+pair.peer+'.vault'),'utf8')).not.toContain('Kombinierte Fassung');
-    const restored = await new LetterDraftStore(root).merge(id,pair,html,sources,1);
+    const restored = await new DocumentDraftStore(root).merge(id,pair,html,sources,1);
     expect(restored.render()).toContain('<header><p>Name</p></header><ul><li>Kombinierte Fassung</li></ul><footer>Name</footer>');
   } finally { await rm(root,{force:true,recursive:true}); }
 });
@@ -38,16 +38,16 @@ it('directs each tone explicitly, varies repeat attempts and distinguishes local
     Selbstbewusst:'aktive Verben',Überheblich:'Übertreibung','Kurz und direkt':'kürze'
   };
   for (const [tone,signal] of Object.entries(directions)) {
-    const prompt = blockTask(blocks,letterRewrite.parse({...base,tone}),job,[]);
+    const prompt = blockTask(blocks,documentRewrite.parse({...base,tone}),job,[]);
     const instruction = prompt.split('{"stelle"')[0]!;
     expect(instruction).toContain(tone);
     expect(instruction).toContain(signal);
     expect(JSON.parse(prompt.split('\n').at(-1)!)).toMatchObject({ton:tone,abschnitt:blocks[0]!.text});
   }
-  const first = blockTask(blocks,letterRewrite.parse({...base,tone:'Lustig'}),job,[]);
-  const again = blockTask(blocks,letterRewrite.parse({...base,tone:'Lustig',variation:1}),job,[]);
+  const first = blockTask(blocks,documentRewrite.parse({...base,tone:'Lustig'}),job,[]);
+  const again = blockTask(blocks,documentRewrite.parse({...base,tone:'Lustig',variation:1}),job,[]);
   expect(first).not.toBe(again);
-  const own = blockTask(blocks,letterRewrite.parse({...base,tone:'Kreativ',draft:'Meine eigene Fassung.'}),job,[]);
+  const own = blockTask(blocks,documentRewrite.parse({...base,tone:'Kreativ',draft:'Meine eigene Fassung.'}),job,[]);
   expect(own).toContain('Meine eigene Fassung.');
   expect(own).not.toContain(blocks[0]!.text);
 });

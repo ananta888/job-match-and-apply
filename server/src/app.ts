@@ -5,7 +5,7 @@ import { ProfileLearningStore, learningChange } from './services/profile-learnin
 import { answerToneSchema } from './agents/finalizer-questions.js';
 import { clarificationDraftRequest, clarificationDraftSchema, answerRequest, answerRewriteSchema, runPrivateAnalysis, topicRequest, topicErrorCode, topicContextSchema } from './services/application-topic-groups.js';
 import { maskPrompt, prepareDocumentTask } from './agents/prompt-privacy.js';
-import { LetterDraftStore, blockTask, decodeBlock, letterSave, letterRewrite, mergePair, mergeSave } from './services/letter-blocks.js';
+import { DocumentDraftStore, blockTask, decodeBlock, documentSave, documentRewrite, mergePair, mergeSave } from './services/document-blocks.js';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -51,7 +51,7 @@ function discoverySettingsFrom(profile: SearchProfile) {
 import { LocalCandidateProfileAdapter } from './adapters/local-candidate-profile.js';
 import { transitionApplicationCase } from './services/application-case.js';
 import { createApplicationPackage, createSubmissionDryRun } from './services/application-package.js';
-import { exportDocument, exportLetterPdf, validateExport } from './services/document-export.js';
+import { exportDocument, exportDocumentPdf, validateExport } from './services/document-export.js';
 import { LocalLanguageChecker } from './services/language-check.js';
 import { importProfileDocument } from './services/profile-import.js';
 import { dataInventory, portableExport } from './services/data-management.js';
@@ -1838,103 +1838,106 @@ export function createApp(
     });
     return { html, orchestration };
   };
-  const letterDrafts = new LetterDraftStore(store instanceof MemoryConfigStore ? undefined : resolve(process.cwd(),'..','.local-data'));
-  const loadLetter = async (id:string,digest:string,revision?:number,edit?:z.infer<typeof letterSave>) => {
+  const documentDrafts = new DocumentDraftStore(store instanceof MemoryConfigStore ? undefined : resolve(process.cwd(),'..','.local-data'));
+  const loadDocumentDraft = async (id:string,digest:string,revision?:number,edit?:z.infer<typeof documentSave>) => {
     const {html,orchestration:source} = await readDocumentResult(z.string().uuid().parse(id),digest);
     const application = source.scope.applicationCaseId ? await workspace.getApplicationCase(source.scope.applicationCaseId) : undefined;
     const config = await store.load();
     const identity = config.identities.find(item=>item.id===config.activeIdentityId);
     const final = source.artifactRefs.find(ref=>ref.outputRef==='final_html');
-    if (!final || !application || application.documentType!=='cover_letter' || application.identityMode!=='real'
+    if (!final || !application || (application.documentType!=='cover_letter' && application.documentType!=='cv') || application.identityMode!=='real'
       || identity?.mode!=='real' || identity.id!==application.identityId || source.scope.identityMode!=='real'
       || source.scope.jobId!==application.job.id) {
-      throw Object.assign(new Error('Öffne das Anschreiben mit dem zugehörigen persönlichen Profil.'),{statusCode:409});
+      throw Object.assign(new Error('Öffne das Dokument mit dem zugehörigen persönlichen Profil.'),{statusCode:409});
     }
-    const draft = await letterDrafts.access(final.runId,digest,html,revision,edit);
-    return {source,job:application.job,identity,html,runId:final.runId,...draft};
+    const draft = await documentDrafts.access(final.runId,digest,html,revision,edit);
+    const documentType = application.documentType;
+    const name = documentType==='cv' ? 'Lebenslauf' : 'Anschreiben';
+    return {source,job:application.job,identity,html,runId:final.runId,documentType,name,...draft} as const;
   };
   const resultQuery = z.object({ sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
-  const letterPath = '/api/agent-orchestrations/:orchestrationId/letter';
-  app.get(letterPath,asyncRoute(async (request,response)=>{
+  const documentPaths = (...suffixes:string[]) => ['document','letter'].flatMap(segment=>
+    suffixes.map(suffix=>'/api/agent-orchestrations/:orchestrationId/'+segment+suffix));
+  app.get(documentPaths(''),asyncRoute(async (request,response)=>{
     response.setHeader('cache-control','no-store');
-    const {view} = await loadLetter(String(request.params.orchestrationId),resultQuery.parse(request.query).sha256);
+    const {view} = await loadDocumentDraft(String(request.params.orchestrationId),resultQuery.parse(request.query).sha256);
     response.json(view);
   }));
-  app.put(letterPath,asyncRoute(async (request,response)=>{
+  app.put(documentPaths(''),asyncRoute(async (request,response)=>{
     response.setHeader('cache-control','no-store');
-    const edit = letterSave.parse(request.body);
-    const {view} = await loadLetter(String(request.params.orchestrationId),edit.sha256,edit.revision,edit);
+    const edit = documentSave.parse(request.body);
+    const {view} = await loadDocumentDraft(String(request.params.orchestrationId),edit.sha256,edit.revision,edit);
     response.json(view);
   }));
   const loadMerge = async (id:string,pair:z.infer<typeof mergePair>,revision?:number,blocks?:z.infer<typeof mergeSave>['blocks'])=>{
-    const a = await loadLetter(id,pair.sha256);
-    const b = await loadLetter(pair.peer,pair.peerHash);
-    if (id===pair.peer || a.identity.id!==b.identity.id || a.job.id!==b.job.id || a.job.sourceId!==b.job.sourceId) {
-      throw Object.assign(new Error('Wähle zwei Anschreiben für dieselbe Stelle und dasselbe Profil.'),{statusCode:409});
+    const a = await loadDocumentDraft(id,pair.sha256);
+    const b = await loadDocumentDraft(pair.peer,pair.peerHash);
+    if (id===pair.peer || a.documentType!==b.documentType || a.identity.id!==b.identity.id || a.job.id!==b.job.id || a.job.sourceId!==b.job.sourceId) {
+      throw Object.assign(new Error('Wähle zwei Fassungen derselben Dokumentart für dieselbe Stelle und dasselbe Profil.'),{statusCode:409});
     }
-    return letterDrafts.merge(a.runId,pair,a.html,{A:a.view,B:b.view},revision,blocks);
+    const draft=await documentDrafts.merge(a.runId,pair,a.html,{A:a.view,B:b.view},revision,blocks);
+    return {...draft,name:a.name};
   };
-  app.get(letterPath+'/merge',asyncRoute(async (request,response)=>{
+  app.get(documentPaths('/merge'),asyncRoute(async (request,response)=>{
     response.setHeader('cache-control','no-store');
     const {view} = await loadMerge(String(request.params.orchestrationId),mergePair.parse(request.query));
     response.json(view);
   }));
-  app.put(letterPath+'/merge',asyncRoute(async (request,response)=>{
+  app.put(documentPaths('/merge'),asyncRoute(async (request,response)=>{
     response.setHeader('cache-control','no-store');
     const edit = mergeSave.parse(request.body);
     const {view} = await loadMerge(String(request.params.orchestrationId),edit,edit.revision,edit.blocks);
     response.json(view);
   }));
-  app.get([letterPath+'.pdf',letterPath+'/merge.pdf'],asyncRoute(async (request,response)=>{
+  const revision=z.coerce.number().int().nonnegative();
+  const download=z.literal('1').optional();
+  app.get(documentPaths('.pdf','/merge.pdf','.html','/merge.html'),asyncRoute(async (request,response)=>{
     const id=String(request.params.orchestrationId);
-    const revision=z.coerce.number().int().nonnegative();
-    const merged=request.path.endsWith('/merge.pdf');
+    const pdf=request.path.endsWith('.pdf');
+    const merged=request.path.endsWith(pdf ? '/merge.pdf' : '/merge.html');
     let html:string;
+    let name:string;
     if (merged) {
-      const pair=mergePair.extend({revision}).parse(request.query);
-      html=(await loadMerge(id,pair,pair.revision)).render();
+      const pair=mergePair.extend({revision,download}).parse(request.query);
+      const draft=await loadMerge(id,pair,pair.revision);
+      html=draft.render();
+      name=draft.name+'-Mitte';
     } else {
-      const query=resultQuery.extend({revision:revision.optional()}).parse(request.query);
-      const letter=await loadLetter(id,query.sha256,query.revision);
-      html=query.revision===undefined ? letter.html : letter.render();
+      const query=resultQuery.extend({revision:pdf ? revision.optional() : revision,download}).parse(request.query);
+      const draft=await loadDocumentDraft(id,query.sha256,query.revision);
+      html=query.revision===undefined ? draft.html : draft.render();
+      name=draft.name;
     }
-    const pdf=await exportLetterPdf(html);
     response.setHeader('cache-control','no-store');
     response.setHeader('x-content-type-options','nosniff');
-    response.attachment(merged ? 'Anschreiben-Mitte.pdf' : 'Anschreiben.pdf').type('application/pdf').send(pdf);
-  }));
-  app.get([letterPath+'.html',letterPath+'/merge.html'],asyncRoute(async (request,response)=>{
-    const options = {revision:z.coerce.number().int().nonnegative(),download:z.literal('1').optional()};
-    const query = z.object(options).parse(request.query);
-    const id = String(request.params.orchestrationId);
-    const letter = request.path.endsWith('/merge.html')
-      ? await loadMerge(id,mergePair.extend(options).parse(request.query),query.revision)
-      : await loadLetter(id,resultQuery.extend(options).parse(request.query).sha256,query.revision);
-    response.setHeader('cache-control','no-store');
+    if (pdf) {
+      const data=await exportDocumentPdf(html,name);
+      response.attachment(name+'.pdf').type('application/pdf').send(data);
+      return;
+    }
     response.setHeader('content-security-policy',"default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; sandbox");
-    response.setHeader('x-content-type-options','nosniff');
     response.setHeader('x-frame-options','SAMEORIGIN');
-    if (query.download) response.attachment('Anschreiben.html');
-    response.type('html').send(letter.render());
+    if (request.query['download']) response.attachment(name+'.html');
+    response.type('html').send(html);
   }));
-  app.post(letterPath+'/rewrite',asyncRoute(async (request,response)=>{
+  app.post(documentPaths('/rewrite'),asyncRoute(async (request,response)=>{
     response.setHeader('cache-control','no-store');
-    const edit = letterRewrite.parse(request.body);
+    const edit = documentRewrite.parse(request.body);
     const cancelled = new AbortController();
     response.once('close',()=>cancelled.abort());
-    const {view,source,identity,job} = await loadLetter(String(request.params.orchestrationId),edit.sha256,edit.revision);
+    const {view,source,identity,job,documentType} = await loadDocumentDraft(String(request.params.orchestrationId),edit.sha256,edit.revision);
     const pin = source.providerInstallation;
     if (!pin || !source.runConfig) throw Object.assign(new Error('Die ursprüngliche Agentenkonfiguration fehlt.'),{statusCode:409});
     const runtimeTarget = orchestrationCreateSchema.shape.runtimeTarget.parse(pin.runtimeTarget);
     const provider = await resolveAnalysisProvider('topics',source.providerId,runtimeTarget,pin.wslDistribution,pin);
-    const context = await orchestrationService.letterContext(source);
+    const context = await orchestrationService.documentContext(source);
     const current = provider.profile?.privacy ?? {name:true,address:true,contact:true,extra:''};
     const prior = context.privacy?.rules;
     const rules = {name:current.name || !!prior?.name,address:current.address || !!prior?.address,
       contact:current.contact || !!prior?.contact,extra:[current.extra,prior?.extra].filter(Boolean).join('\n')};
     const privacy = {key:randomBytes(32).toString('hex'),rules,facts:[...(context.privacy?.facts ?? []),
       ...profilePrivacyFacts({full_name:identity.fullName,location:identity.location,contact:{email:identity.email,phone:identity.phone,linkedin:identity.linkedin}})]};
-    const prepared = prepareDocumentTask(blockTask(view.blocks,edit,job,context.facts),privacy,context.identity ?? identity,false);
+    const prepared = prepareDocumentTask(blockTask(view.blocks,edit,job,context.facts,documentType),privacy,context.identity ?? identity,false);
     let analysisId:string|undefined;
     try {
       const result = await runPrivateAnalysis(agentApi,{
@@ -1943,7 +1946,7 @@ export function createApp(
         model:source.runConfig.roleSettings?.finalizer?.model ?? source.runConfig.model,
         sandbox:'read-only',network:'disabled',approvalMode:'deny',task:prepared.task,
         limits:{wallTimeMs:Math.min(90000,provider.profile?.budgets.maxRunDurationMs ?? 90000)},
-        metadata:{workflowId:'letter-block',nodeRole:'finalizer',traceKey:request.get('X-Analysis-Id'),
+        metadata:{workflowId:documentType==='cv'?'cv-block':'letter-block',nodeRole:'finalizer',traceKey:request.get('X-Analysis-Id'),
           ownerId:'local-user',providerToolMode:'none',requiredRootMcpTools:[],expectedProviderVersion:pin.version,
           expectedProviderExecutable:pin.executable,reasoning:'off',maxOutputTokens:2048}
       },cancelled.signal);

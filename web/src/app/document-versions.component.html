@@ -6,7 +6,7 @@
   @if (opened()) {
     @let left=version('A');
     @let right=version('B');
-    @let editable=left?.canEditLetter && right?.canEditLetter;
+    @let editable=left?.editing && right?.editing;
     @let diff=editable && !layout;
     <header>
       <div><h2>{{ documentName }} · {{ versions.length > 1 ? 'Versionen vergleichen' : 'Version überarbeiten' }}</h2>
@@ -33,11 +33,11 @@
             </div>
             @if (!diff) {
             <iframe sandbox [src]="source.url" [title]="documentName + ' · Fassung ' + slot"></iframe>
-            @if (source.canEditLetter) {
-              <a class="pdf" [href]="pdfUrl(source)" [download]="'Anschreiben-'+slot+'.pdf'">Als PDF speichern</a>
+            @if (source.editing) {
+              <a class="pdf" [href]="pdfUrl(source)" [download]="documentName+'-'+slot+'.pdf'">Als PDF speichern</a>
             }
-            @if (source.canEditLetter && !editable) {
-              <button type="button" class="edit-letter" (click)="comparison.close(); editLetter.emit(source.id)">Abschnitte von {{ slot }} bearbeiten</button>
+            @if (source.editing && !editable) {
+              <button type="button" class="edit-document" (click)="comparison.close(); editDocument.emit(source.id)">Abschnitte von {{ slot }} bearbeiten</button>
             }
             <details><summary>Prompt anzeigen</summary><pre tabindex="0">{{ prompts()[source.id] || 'Auftrag wird geladen …' }}</pre></details>
             }
@@ -51,9 +51,9 @@
                   <label><input type="checkbox" [ngModel]="include.Mitte" (ngModelChange)="choose('Mitte',$event)"> Mitte verwenden</label>
                   <span>Dein Entwurf · Stand {{ draft.revision }}</span>
                 </div>
-                <iframe sandbox [src]="draft.url" title="Anschreiben · Mitte"></iframe>
-                <a class="pdf" [href]="compare?.pdf" download="Anschreiben-Mitte.pdf">Als PDF speichern</a>
-                <button class="edit-letter" (click)="layout=false">Mitte bearbeiten</button>
+                <iframe sandbox [src]="draft.url" title="{{ documentName }} · Mitte"></iframe>
+                <a class="pdf" [href]="compare?.pdf" download="{{ documentName }}-Mitte.pdf">Als PDF speichern</a>
+                <button class="edit-document" (click)="layout=false">Mitte bearbeiten</button>
                 <p>Aus A und B zusammengestellt. Die ursprünglichen Prompts findest du bei den beiden Fassungen.</p>
               } @else {
                 <div class="tools"><strong>Mitte · Entwurf</strong>
@@ -66,7 +66,7 @@
                 <div class="text-preview" tabindex="0">
                   @for (text of draft.texts;track $index) { <p>{{ text }}</p> } @empty { <p>Übernimm zuerst Abschnitte aus A oder B in die Mitte.</p> }
                 </div>
-                <button class="edit-letter" (click)="layout=false">Mitte bearbeiten</button>
+                <button class="edit-document" (click)="layout=false">Mitte bearbeiten</button>
               }
             } @else { <p role="status">{{ compare?.error() || 'Mitte wird geladen …' }}</p> }
           </section>
@@ -75,7 +75,7 @@
     </div>
     @if (editable && left && right) {
       @defer (when opened()) {
-        <app-letter-compare #compare [hidden]="layout" [a]="left" [b]="right" [tone]="tone"
+        <app-document-compare #compare [presentation]="left.editing!" [hidden]="layout" [a]="left" [b]="right" [tone]="tone"
           (diagnostics)="comparison.close();diagnostics.emit()" />
       } @placeholder { <p>Vergleich wird geöffnet …</p> }
     }

@@ -638,6 +638,52 @@ describe('public agent orchestration API', { timeout: 20_000 }, () => {
     expect((await request(app).get(path+'.html').query({sha256,revision:2})).text).toBe(before);
   },30000);
 
+  it('edits and combines CV sections, preserves lists and refuses a letter from the same job',async()=>{
+    const page=(name:string)=>'<!doctype html><html><body><h1>Lebenslauf</h1><h2>Berufspraxis</h2><ul><li>'+name+'</li><li>Montage</li></ul></body></html>';
+    const steps=()=>Array.from({length:3},()=>successScript('OK'));
+    const provider=new RoleAwareFakeProvider({
+      evidence:steps(),author:steps(),ats:steps(),style:steps(),
+      finalizer:['Projekt A','Projekt B','Anschreiben'].map(name=>successScript(page(name))),
+      unknown:[successScript('{"text":"Projektplanung"}')]
+    });
+    const {app,workspace}=await apiFixture({real:true,provider,isolated:true});
+    const cv:ApplicationCase={...application(),documentType:'cv',documentPurpose:'vacancy_cv'};
+    const letter={...application(),id:'88888888-8888-4888-8888-888888888888'};
+    await workspace.saveApplicationCase(cv);
+    await workspace.saveApplicationCase(letter);
+    async function create(item:ApplicationCase) {
+      const result=await request(app).post('/api/agent-orchestrations').send({
+        workflowId:'evidence-application-package',providerId:'fake',prompt:'Dokument erstellen',runtimeTarget,applicationCaseId:item.id
+      }).expect(202);
+      const run=await waitForStatus(app,result.body.id);
+      expect(run.body.status).toBe('succeeded');
+      return {id:run.body.id,hash:run.body.artifactRefs.find((r:{outputRef:string})=>r.outputRef==='final_html').sha256};
+    }
+    const a=await create(cv),b=await create(cv),other=await create(letter);
+    const path='/api/agent-orchestrations/'+a.id+'/document';
+    const pair={sha256:a.hash,peer:b.id,peerHash:b.hash};
+    const original=await request(app).get(path).query({sha256:a.hash}).expect(200);
+    expect(original.body.blocks.map((block:{tag:string})=>block.tag)).toEqual(['h1','h2','li','li']);
+    await request(app).get(path+'/merge').query({...pair,peer:other.id,peerHash:other.hash}).expect(409);
+    const target={sha256:a.hash,index:2,revision:0};
+    const rewrite=await request(app).post(path+'/rewrite').send({...target,mode:'rewrite',tone:'Sachlich',instruction:''}).expect(200);
+    expect(provider.requests.at(-1)?.metadata?.workflowId).toBe('cv-block');
+    expect(provider.requests.at(-1)?.task).toContain('Lebenslauf');
+    expect(provider.requests.at(-1)?.task).not.toContain('für ein Anschreiben');
+    await request(app).put(path).send({...target,text:rewrite.body.text}).expect(200);
+    const blocks=[{side:'A',index:0,text:'Lebenslauf'},{side:'A',index:1,text:'Berufspraxis'},
+      {side:'B',index:2,text:'Projekt B'},{side:'A',index:3,text:'Montage'}];
+    await request(app).put(path+'/merge').send({...pair,revision:0,blocks}).expect(200);
+    const html=await request(app).get(path+'/merge.html').query({...pair,revision:1,download:1}).expect(200);
+    expect(html.headers['content-disposition']).toContain('Lebenslauf');
+    expect(html.text).toContain('<ul><li>Projekt B</li><li>Montage</li></ul>');
+    const pdf=await request(app).get(path+'/merge.pdf').query({...pair,revision:1}).expect(200);
+    expect(pdf.headers['content-disposition']).toContain('Lebenslauf-Mitte.pdf');
+    expect(await pdfText(pdf)).toContain('Projekt B');
+    expect((await request(app).get(path).query({sha256:a.hash})).body.blocks[2].text).toBe('Projektplanung');
+    expect(provider.requests).toHaveLength(16);
+  },30000);
+
   it('combines two completed letters without changing their drafts or rerunning the agents',async()=>{
     const letter = (word:string)=>'<!doctype html><html><body><h1>Bewerbung</h1><p>'+word+'</p></body></html>';
     const steps = ()=>Array.from({length:4},()=>successScript('OK'));

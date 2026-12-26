@@ -10,8 +10,8 @@ const text = z.string().trim().min(1).max(8000).refine(s => !/<[!/?a-z][^>]*>|\b
 const change = z.object({
   sha256:z.string().regex(/^[a-f0-9]{64}$/), revision:z.number().int().nonnegative(), index:z.number().int().nonnegative()
 }).strict();
-export const letterSave = change.extend({text:text.nullable()});
-export const letterRewrite = change.extend({
+export const documentSave = change.extend({text:text.nullable()});
+export const documentRewrite = change.extend({
   mode:z.enum(['rewrite','regenerate']),tone:answerToneSchema,instruction:z.string().trim().max(1200),
   neighbours:z.object({previous:z.string().max(500),next:z.string().max(500)}).strict().optional(),
   draft:text.optional(),variation:z.number().int().min(0).max(3).optional()
@@ -64,7 +64,7 @@ function escaped(value:string) {
   return value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replace(/\r?\n/g,'<br>');
 }
 
-export function letterContent(html:string, data:Saved) {
+export function documentContent(html:string, data:Saved) {
   const original = extract(html);
   const blocks = original.map((item,index)=>({tag:item.tag,original:item.text,text:data.changes[index] ?? item.text}));
   return {
@@ -99,7 +99,7 @@ function renderMerge(html:string,parts:{tag:string;text:string}[]) {
   return html.slice(0,start.index+start[0].length)+body+html.slice(end);
 }
 
-export class LetterDraftStore {
+export class DocumentDraftStore {
   private memory = new Map<string,Saved>();
   private keys:LocalAgentVaultKeyProvider;
   private tail = Promise.resolve();
@@ -149,12 +149,12 @@ export class LetterDraftStore {
     this.tail = task.then(()=>undefined,()=>undefined);
     return task;
   }
-  access(id:string,digest:string,html:string,revision?:number,edit?:z.infer<typeof letterSave>) {
+  access(id:string,digest:string,html:string,revision?:number,edit?:z.infer<typeof documentSave>) {
     const context = 'letter/'+id+'/'+digest;
     const task = this.tail.then(async ()=>{
       const data = await this.read(id,context);
       if (revision !== undefined && data.revision !== revision) throw invalid('Die Fassung wurde inzwischen geändert. Bitte neu laden.');
-      const current = letterContent(html,data);
+      const current = documentContent(html,data);
       if (!edit) return current;
       const block = current.view.blocks[edit.index];
       if (!block) throw invalid('Dieser Abschnitt ist nicht mehr verfügbar.');
@@ -163,7 +163,7 @@ export class LetterDraftStore {
       if (Object.values(data.changes).reduce((sum,item)=>sum+item.length,0)>200000) throw invalid('Die Arbeitsfassung ist zu lang.');
       data.revision++;
       await this.write(id,context,data);
-      return letterContent(html,data);
+      return documentContent(html,data);
     });
     this.tail = task.then(()=>undefined,()=>undefined);
     return task;
@@ -187,8 +187,8 @@ const variations = [
   'Probiere einen neuen Aufbau mit einem prägnanten Auftakt und einem Kontrast im weiteren Verlauf.'
 ];
 
-export function blockTask(blocks:ReturnType<typeof letterContent>['view']['blocks'], request:z.infer<typeof letterRewrite>,
-  job:{title:string;company:string}, facts:string[]) {
+export function blockTask(blocks:ReturnType<typeof documentContent>['view']['blocks'], request:z.infer<typeof documentRewrite>,
+  job:{title:string;company:string}, facts:string[], documentType:'cover_letter'|'cv'='cover_letter') {
   const block = blocks[request.index];
   if (!block) throw invalid('Dieser Abschnitt ist nicht mehr verfügbar.');
   const source = request.draft ?? block.text;
@@ -197,7 +197,10 @@ export function blockTask(blocks:ReturnType<typeof letterContent>['view']['block
     .filter(word=>words.has(word)).length})).filter(item=>item.score>0).sort((a,b)=>b.score-a.score)
     .slice(0,5).map(item=>item.statement.slice(0,500));
   return [
-    'Du bist der Abschlussagent für ein Anschreiben. Liefere genau einen Block als JSON {"text":"..."} ohne HTML, Erklärung oder Nachbarabsätze.',
+    documentType==='cv'
+      ? 'Du bist der Abschlussagent für einen Lebenslauf. Erhalte Station, Zeitraum, Arbeitgeber, Rolle und Qualifikationen. Ein Listenpunkt bleibt ein knapper Stichpunkt ohne Aufzählungszeichen. Keine Anrede oder Grußformel.'
+      : 'Du bist der Abschlussagent für ein Anschreiben.',
+    'Liefere genau einen Block als JSON {"text":"..."} ohne HTML, Erklärung oder Nachbarabsätze.',
     request.mode==='regenerate' ? 'Schreibe den ausgewählten Block mit neuem Aufbau und passendem Schwerpunkt neu.'
       : 'Formuliere den Block in eigenen Worten um. Bewahre die Kernaussage und Funktion.',
     'Verbindlicher Schreibstil „'+request.tone+'“. '+toneInstructions[request.tone],

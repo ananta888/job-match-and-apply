@@ -322,7 +322,7 @@ export class OpenRouterHttpAgentAdapter implements AgentRunnerPort {
         const result = await this.complete(
           endpoint, messages, key, model, effectiveReasoning, controller,
           Math.max(1, deadline - Date.now()), Math.max(1, remainingOutputTokens),
-          request.metadata?.workflowId === 'application-topic-groups' || request.metadata?.workflowId === 'finalizer-answers' || request.metadata?.workflowId === 'letter-block',
+          request.metadata?.workflowId === 'application-topic-groups' || request.metadata?.workflowId === 'finalizer-answers' || request.metadata?.workflowId === 'letter-block' || request.metadata?.workflowId === 'cv-block',
         );
         effectiveReasoning = result.effectiveReasoning;
         // Missing usage cannot create a fresh allowance for a second paid call.

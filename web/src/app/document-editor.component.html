@@ -1,20 +1,20 @@
 @if (draft(); as data) {
   @if (!inline) {
   <header>
-    <div><h4>Anschreiben</h4>
+    <div><h4>{{ presentation.name }}</h4>
       <span>{{ data.revision ? 'Arbeitsfassung · lokal gespeichert' : 'Wähle einen Textblock zum Bearbeiten' }}</span>
     </div>
-    <div class="tools" role="group" aria-label="Ansicht des Anschreibens">
+    <div class="tools" role="group" aria-label="Ansicht · {{ presentation.name }}">
       <button [attr.aria-pressed]="mode==='edit'" (click)="mode='edit'">Abschnitte</button>
       <button [attr.aria-pressed]="mode==='layout'" (click)="mode='layout'">Layout</button>
       @if (data.revision) { <button [attr.aria-pressed]="mode==='original'" (click)="mode='original'">Original</button> }
-      <a [href]="mode==='original' ? originalPdf : pdf" download="Anschreiben.pdf">Als PDF speichern</a>
-      <a [href]="download" download="Anschreiben.html">HTML speichern</a>
+      <a [href]="mode==='original' ? originalPdf : pdf" download="{{ presentation.name }}.pdf">Als PDF speichern</a>
+      <a [href]="download" download="{{ presentation.name }}.html">HTML speichern</a>
     </div>
   </header>
   }
   @if (mode==='edit') {
-    <article aria-label="Abschnitte des Anschreibens">
+    <article aria-label="Abschnitte · {{ presentation.name }}">
       @for (block of data.blocks;track $index;let i=$index) {
         @let edit=edits[i];
         <div class="block" [class.selected]="active===i">
@@ -87,9 +87,9 @@
     </article>
     @if (!inline && data.revision) { <p>Die Arbeitsfassung enthält deine Änderungen. Die ursprüngliche Fassung und ihre Prüfungen bleiben separat erhalten.</p> }
   } @else {
-    <iframe [src]="mode==='original' ? original : layout" sandbox title="Layout des Anschreibens"></iframe>
+    <iframe [src]="mode==='original' ? original : layout" sandbox title="Layout · {{ presentation.name }}"></iframe>
   }
 } @else if (error()) {
   <p role="status">{{ error() }} <button (click)="load()">Erneut laden</button> <button (click)="diagnostics.emit()">Technik &amp; Tests öffnen</button></p>
-  <iframe sandbox [src]="original" title="Ursprüngliches Anschreiben"></iframe>
-} @else { <p role="status">Anschreiben wird geöffnet …</p> }
+  <iframe sandbox [src]="original" title="Original · {{ presentation.name }}"></iframe>
+} @else { <p role="status">{{ presentation.name }} wird geöffnet …</p> }

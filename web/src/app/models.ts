@@ -257,17 +257,23 @@ export interface ApplicationTopic {
 
 export const answerTones = ['Sachlich', 'Kreativ', 'Förmlich', 'Lustig', 'Defensiv', 'Selbstbewusst', 'Überheblich', 'Kurz und direkt'] as const;
 export type AnswerTone = typeof answerTones[number];
-export interface LetterDraft {
+export const documentPresentations = {
+  cv: {name:'Lebenslauf',titleLabel:'Titel',learningKey:'cv_change'},
+  cover_letter: {name:'Anschreiben',titleLabel:'Betreff',learningKey:'letter_block'}
+} as const;
+export type DocumentPresentation = typeof documentPresentations[keyof typeof documentPresentations];
+
+export interface DocumentDraft {
   revision:number;
   blocks:{tag:string;original:string;text:string}[];
 }
-export interface LetterMerge {
+export interface DocumentMerge {
   revision:number;
   blocks:{side:'A'|'B';index:number;text:string}[];
 }
-export type LetterPair = {sha256:string;peer:string;peerHash:string};
-export interface LetterTarget {sha256:string;revision:number;index:number}
-export interface LetterRewrite extends LetterTarget {
+export type DocumentPair = {sha256:string;peer:string;peerHash:string};
+export interface DocumentTarget {sha256:string;revision:number;index:number}
+export interface DocumentRewrite extends DocumentTarget {
   neighbours?:{previous:string;next:string};
   tone:AnswerTone;mode:'rewrite'|'regenerate';instruction:string;draft?:string;variation?:number;
 }
@@ -1223,7 +1229,7 @@ export interface AgentOrchestrationConflictResolutionRequest {
 
 export type DocumentVariantReference =
   | {slot:'A'|'B';id:string;sha256:string}
-  | (LetterPair & {slot:'Mitte';id:string;revision:number});
+  | (DocumentPair & {slot:'Mitte';id:string;revision:number});
 export interface DocumentRevisionRequest { variants: DocumentVariantReference[]; instruction: string }
 export interface AgentOrchestrationCreateRequest {
   variants?: DocumentVariantReference[];

@@ -1,15 +1,15 @@
 import { expect,it } from 'vitest';
-import { alignLetters, wordDiff } from './letter-diff';
+import { alignDocuments, wordDiff } from './document-diff';
 
 const draft=(...texts:string[])=>({revision:0,blocks:texts.map((text,i)=>({text,original:text,tag:i?'p':'h1'}))});
 
 it('aligns additional paragraphs without shifting the closing and restores edited text from B',()=>{
   const drafts={A:draft('Betreff','Mein Projekt.','Gruß'),B:draft('Betreff','Mehr Kontext.','Dein Projekt.','Gruß')};
-  const rows=alignLetters(drafts,{revision:0,blocks:[]});
+  const rows=alignDocuments(drafts,{revision:0,blocks:[]});
   expect(rows.map(row=>[row.A?.index,row.Mitte?.index,row.B?.index])).toEqual([
     [0,0,0],[undefined,undefined,1],[1,1,2],[2,2,3]
   ]);
-  const merged=alignLetters(drafts,{revision:2,blocks:[{side:'B',index:2,text:'Unser Projekt.'}]});
+  const merged=alignDocuments(drafts,{revision:2,blocks:[{side:'B',index:2,text:'Unser Projekt.'}]});
   expect(merged.map(row=>row.Mitte?.text)).toEqual([undefined,undefined,'Unser Projekt.',undefined]);
 });
 

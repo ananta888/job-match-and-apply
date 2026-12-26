@@ -3,7 +3,7 @@ import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {blockTask,documentContent,DocumentDraftStore,documentRewrite} from './document-blocks.js';
+import {blockTask,decodeBlock,documentContent,DocumentDraftStore,documentRewrite} from './document-blocks.js';
 
 it('keeps sender, signature, line breaks, accents and unchanged markup intact across restarts',async()=>{
   const html = '<article class="agent-document"><header><p>Name</p></header><h1>Über mich</h1><section><p>Hallo<br>Welt</p><p>A &amp; B</p><ul><li>Erfahrung</li></ul></section><footer>Name</footer></article>';
@@ -42,6 +42,7 @@ it('directs each tone explicitly, varies repeat attempts and distinguishes local
     const instruction = prompt.split('{"stelle"')[0]!;
     expect(instruction).toContain(tone);
     expect(instruction).toContain(signal);
+    expect(instruction).toContain('Keine Gedankenstriche');
     expect(JSON.parse(prompt.split('\n').at(-1)!)).toMatchObject({ton:tone,abschnitt:blocks[0]!.text});
   }
   const first = blockTask(blocks,documentRewrite.parse({...base,tone:'Lustig'}),job,[]);
@@ -50,4 +51,23 @@ it('directs each tone explicitly, varies repeat attempts and distinguishes local
   const own = blockTask(blocks,documentRewrite.parse({...base,tone:'Kreativ',draft:'Meine eigene Fassung.'}),job,[]);
   expect(own).toContain('Meine eigene Fassung.');
   expect(own).not.toContain(blocks[0]!.text);
+});
+
+it.each([
+  ['Das klären wir im Gespräch – ich bin da entspannt.', 'Das klären wir im Gespräch, ich bin da entspannt.'],
+  ['Ich habe – zum Beispiel im Smart-Meter-Gateway-Umfeld – mitgearbeitet.', 'Ich habe, zum Beispiel im Smart-Meter-Gateway-Umfeld, mitgearbeitet.'],
+  ['Ich arbeite — wie vereinbart —, bis alles fertig ist.', 'Ich arbeite, wie vereinbart, bis alles fertig ist.'],
+  ['Der Plan steht – Wir legen los.', 'Der Plan steht. Wir legen los.'],
+  ['Der Plan steht. – Wir legen los.', 'Der Plan steht. Wir legen los.'],
+  ['Die Einführung - gut vorbereitet – lief nach Plan.', 'Die Einführung, gut vorbereitet, lief nach Plan.'],
+  ['Es lief—wie geplant—gut.', 'Es lief, wie geplant, gut.'],
+  ['Mein Beitrag\u202f–\u00a0der Aufbau.', 'Mein Beitrag, der Aufbau.'],
+])('removes sentence dashes in generated blocks: %s',(input,expected)=>{
+  expect(decodeBlock(JSON.stringify({text:input}),value=>value)).toBe(expected);
+});
+
+it('retains dates, numbers, compounds and private values restored after rewriting',()=>{
+  const input='IT-Projektleitung (1998–2001), 2002 – 2004, 03/2022 – heute, Mai 2021 – Juni 2022, 10 - 15 %, E-Mail, Aus- und Weiterbildung bei [[P_1]].';
+  expect(decodeBlock(JSON.stringify({text:input}),value=>value.replace('[[P_1]]','A – B')))
+    .toBe(input.replace('[[P_1]]','A – B'));
 });

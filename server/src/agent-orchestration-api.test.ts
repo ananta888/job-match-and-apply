@@ -691,7 +691,7 @@ describe('public agent orchestration API', { timeout: 20_000 }, () => {
     const provider=new RoleAwareFakeProvider({
       evidence:steps(),author:steps(),ats:steps(),style:steps(),
       finalizer:['Projekt A','Projekt B','Anschreiben'].map(name=>successScript(page(name))),
-      unknown:[successScript('{"text":"Projektplanung"}')]
+      unknown:[successScript('{"text":"IT-Projektplanung (1998–2001) – im Team"}')]
     });
     const {app,workspace}=await apiFixture({real:true,provider,isolated:true});
     const cv:ApplicationCase={...application(),documentType:'cv',documentPurpose:'vacancy_cv'};
@@ -716,6 +716,8 @@ describe('public agent orchestration API', { timeout: 20_000 }, () => {
     const rewrite=await request(app).post(path+'/rewrite').send({...target,mode:'rewrite',tone:'Sachlich',instruction:''}).expect(200);
     expect(provider.requests.at(-1)?.metadata?.workflowId).toBe('cv-block');
     expect(provider.requests.at(-1)?.task).toContain('Lebenslauf');
+    expect(provider.requests.at(-1)?.task).toContain('Keine Gedankenstriche');
+    expect(rewrite.body.text).toBe('IT-Projektplanung (1998–2001), im Team');
     expect(provider.requests.at(-1)?.task).not.toContain('für ein Anschreiben');
     await request(app).put(path).send({...target,text:rewrite.body.text}).expect(200);
     const blocks=[{side:'A',index:0,text:'Lebenslauf'},{side:'A',index:1,text:'Berufspraxis'},
@@ -727,7 +729,7 @@ describe('public agent orchestration API', { timeout: 20_000 }, () => {
     const pdf=await request(app).get(path+'/merge.pdf').query({...pair,revision:1}).expect(200);
     expect(pdf.headers['content-disposition']).toContain('Lebenslauf-Mitte.pdf');
     expect(await pdfText(pdf)).toContain('Projekt B');
-    expect((await request(app).get(path).query({sha256:a.hash})).body.blocks[2].text).toBe('Projektplanung');
+    expect((await request(app).get(path).query({sha256:a.hash})).body.blocks[2].text).toBe('IT-Projektplanung (1998–2001), im Team');
     expect(provider.requests).toHaveLength(16);
   },30000);
 

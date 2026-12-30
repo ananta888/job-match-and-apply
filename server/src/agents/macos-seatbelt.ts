@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { access, mkdir, mkdtemp, open, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, open, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
@@ -43,6 +43,7 @@ export const macosSeatbeltProfile = `(version 1)
       (subpath (param "WORKSPACE"))
       (subpath (param "SCRATCH"))
       (literal (param "PROVIDER"))
+      (literal "/")
       (subpath "/System")
       (subpath "/usr/bin")
       (subpath "/usr/lib")
@@ -106,10 +107,17 @@ export async function probeMacosSeatbelt(base: string, provider: string): Promis
   const inside = join(workspace, 'known.txt');
   const foreign = join(outside, 'known.txt');
   await Promise.all([writeFile(inside, 'portable-probe'), writeFile(foreign, 'outside-probe')]);
+  const outsideLink = join(workspace, 'foreign-link');
+  await symlink(foreign, outsideLink);
   const run = (command: string[]) => exec(SEATBELT, macosSeatbeltArgs(workspace, scratch, provider, command), {
     timeout: 5000, maxBuffer: 64 * 1024, env: { ...buildMinimalLocalChildEnvironment(), LC_ALL: 'C' }
   });
-  const result = await run(['/bin/cat', inside]);
+  let result: Awaited<ReturnType<typeof run>>;
+  try { result = await run(['/bin/cat', inside]); } catch (error) {
+    const e = error as { code?: unknown; signal?: string; killed?: boolean; stderr?: string };
+    const detail = String(e.stderr ?? '').replaceAll(base, '<probe>').slice(0, 400);
+    throw new Error('macos_seatbelt_positive_read_failed: code=' + String(e.code) + '; signal=' + String(e.signal) + '; killed=' + String(e.killed) + '; stderr=' + detail);
+  }
   if (result.stdout !== 'portable-probe') throw new Error('macos_seatbelt_read_probe_failed');
   await run(['/usr/bin/touch', join(scratch, 'allowed')]);
   const denied = async (command: string[]) => {
@@ -122,6 +130,7 @@ export async function probeMacosSeatbelt(base: string, provider: string): Promis
     throw new Error('macos_seatbelt_negative_probe_failed');
   };
   await denied(['/bin/cat', foreign]);
+  await denied(['/bin/cat', outsideLink]);
   await denied(['/usr/bin/touch', join(outside, 'denied')]);
   await denied(['/usr/bin/touch', join(workspace, 'denied')]);
   await access(join(scratch, 'allowed'));

@@ -15,6 +15,8 @@ describe('macOS Seatbelt experimental boundary', () => {
     expect(args[args.indexOf('-p')+1]).toBe(macosSeatbeltProfile);
     expect(args.slice(-2)).toEqual(['/bin/cat','/fixture']);
     expect(macosSeatbeltProfile).toContain('deny file-write*');
+    expect(macosSeatbeltProfile).toContain('(literal "/")');
+    expect(macosSeatbeltProfile).not.toContain('(subpath "/")');
     expect(() => macosSeatbeltArgs('relative', '/tmp', '/opt/claude', [])).toThrow();
   });
   it('keeps strict application policy and rejects YOLO, arbitrary extra tools, credentials and write requests', () => {

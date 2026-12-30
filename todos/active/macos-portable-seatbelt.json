@@ -77,7 +77,8 @@
         "Fail closed; keine Aufweichung der CV-Tool- und Provider-Gates"
       ],
       "evidence": [
-        "94 fokussierte Tests inkl. portable Origin, vorhandene Sandbox, Provider/CV, Mac-Policy bestanden; Darwin-OS-Probe und nativer Claude-Aufruf fehlen."
+        "94 fokussierte Tests inkl. portable Origin, vorhandene Sandbox, Provider/CV, Mac-Policy bestanden; Darwin-OS-Probe und nativer Claude-Aufruf fehlen.",
+        "Erster ARM64-Darwin-OS-Test fehlgeschlagen: positives Lesen; Root-Vnode-Literal und Symlink-Negativtest ergänzt, erneut CI."
       ]
     },
     {

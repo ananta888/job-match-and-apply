@@ -1366,7 +1366,8 @@ export class CvAiStructuringService {
       && ['wsl', 'linux'].includes(record.provider.runtimeTarget)
       ? `${record.provider.runtimeTarget}-bubblewrap-v1`
       : record.provider.runtimeTarget === 'darwin' && record.provider.id === 'claude-cli'
-        ? 'docker-container-v1'
+        ? (process.env.JMA_MACOS_SEATBELT_EXPERIMENTAL === '1' && data.sandboxEnforcement === 'macos-seatbelt-v1'
+          ? 'macos-seatbelt-v1' : 'docker-container-v1')
         : declaredSandbox;
     const processMatches = typeof expectedSandbox === 'string' && expectedSandbox.length > 0
       && capabilities.extensions?.networkAccessClaim === 'provider-control-plane-only'

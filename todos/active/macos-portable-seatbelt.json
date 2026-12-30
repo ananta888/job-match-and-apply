@@ -39,34 +39,45 @@
     {
       "id": "MAC-01",
       "title": "Mac-Präflight und exakte Laufzeitgrenze",
-      "status": "in_progress",
+      "status": "partial",
       "priority": "high",
       "risk": "low",
       "acceptance_criteria": [
         "Lokale Diagnose ohne Installation oder Secrets",
         "macOS-Version, Architektur, Node, Python, CLI und synthetischer Seatbelt-Test"
+      ],
+      "evidence": [
+        "Bash-Syntaxtest, auf Linux erwarteter Abbruch; echte Ziel-Mac-Daten fehlen."
       ]
     },
     {
       "id": "MAC-02",
       "title": "Portabler Start des Original-Stacks",
-      "status": "todo",
+      "status": "partial",
       "priority": "high",
       "risk": "medium",
       "acceptance_criteria": [
         "Versionierte darwin-x64/-arm64 Pakete mit verifiziertem Node-Binary",
         "Vorgebautes Angular, native Loopback-API, Doppelklick, keine globalen Installationen"
+      ],
+      "evidence": [
+        "Node 22.24.0 Angular production build und TypeScript erfolgreich.",
+        "Loopback-Vorschau Port 14201 in WSL und Windows HTTP 200, API health 200; altes 4201 unveraendert.",
+        "Echte macOS-Laufzeitprobe fehlt."
       ]
     },
     {
       "id": "MAC-03",
       "title": "Darwin-Seatbelt-Sandbox-Adapter",
-      "status": "todo",
+      "status": "partial",
       "priority": "high",
       "risk": "high",
       "acceptance_criteria": [
         "Explizite sichere Wrapper-Signatur oder projekt-eigener Sandboxpfad",
         "Fail closed; keine Aufweichung der CV-Tool- und Provider-Gates"
+      ],
+      "evidence": [
+        "94 fokussierte Tests inkl. portable Origin, vorhandene Sandbox, Provider/CV, Mac-Policy bestanden; Darwin-OS-Probe und nativer Claude-Aufruf fehlen."
       ]
     },
     {
@@ -102,9 +113,9 @@
   "tasks_status_summary": {
     "total": 5,
     "by_status": {
-      "todo": 4,
-      "in_progress": 1,
-      "partial": 0,
+      "todo": 2,
+      "in_progress": 0,
+      "partial": 3,
       "blocked": 0,
       "done": 0
     },

@@ -475,3 +475,7 @@ Der Approval-Lifecycle wird lokal append-only und ohne Rohparameter, Akteur oder
 persistiert; Bindungen, Parameter und Akteure erscheinen nur als Hash. Nach einem Serverneustart
 werden zuvor offene oder bereits erteilte, noch nicht verbrauchte Freigaben im Journal widerrufen
 und müssen neu angefordert werden.
+
+## Portable macOS (experimentell)
+
+Für einen Mac ohne globales Node/Docker: [macOS-Runbook](docs/macos-portable-seatbelt.md), zuerst `bash scripts/macos-portable-check.sh`. Ein vorhandenes Build-Artefakt entpacken und `Job Match and Apply.command` starten. Bei Quellcheckout: `bash scripts/macos-portable-prepare.sh --build` erzeugt die projektlokale verifizierte Node-Laufzeit und baut das Original. Native Claude/Seatbelt bleibt ein explizit zu prüfender, separater Pilot. Claude Code lädt die allgemein gehaltene Anleitung über `CLAUDE.md` → `AGENTS.md`.

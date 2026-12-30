@@ -77,3 +77,51 @@ npm.cmd run build
 
 Before finalizing, review the diff, submodule status, secrets, ignored personal data, Todo evidence,
 and known limitations.
+
+## Portable macOS / native Claude (no Docker required for the UI)
+
+If you are working on macOS, especially an older Intel Mac, do not assume the
+standard Windows/WSL/Docker setup applies. Read docs/macos-portable-seatbelt.md
+before making changes. First run the project-local read-only target diagnostic:
+
+```sh
+bash scripts/macos-portable-check.sh
+```
+
+Record macOS version, CPU architecture, whether the official local Node 22.24.0
+binary starts, Python version, Claude native CLI version, and whether the
+existing seatbelt-claude command is an executable, alias or shell function.
+Use `command -v seatbelt-claude` in the user's normal interactive shell to
+identify it; inspect only the command contract, never print credentials or
+private environment. Do not copy private user scripts into Git. The minimal
+Seatbelt probe is not a full agent attestation.
+
+For macOS >= 11 and x86_64/arm64, use the existing pinned and hash-checked
+project-local runtime and original application (no global Node/Brew/Docker/WSL).
+Prefer an already built matching release. In a fresh source checkout, run:
+
+```sh
+bash scripts/macos-portable-prepare.sh --build
+./"Job Match and Apply.command"
+```
+
+Reuse existing node_modules if present, do not replace user data or other
+checkouts. The optional target-side build may need network and compatible native
+dependencies. Handle missing Python MCP integration separately using the existing
+trusted-host setup and exact submodule contracts; do not make a browser or
+GPU mandatory. Check that the actual Angular app and API are available on
+127.0.0.1. Test source search with synthetic data before provider calls.
+
+Use the current Claude subscription/normal authentication if available. Preserve
+all application evidence, tool allowlists, version checks, run budgets and
+export/submission gates. Never automatically convert a user's seatbelt-claude
+wrapper into an attested sandbox: determine the exact command and test the OS
+boundary with synthetic paths, verify native CLI stdout, no extra tools and
+rejected escape attempts before enabling an experimental adapter. Existing
+Docker runner remains separate. Never weaken the guards to "make it work".
+Do not use a blanket danger-full-access/bypassPermissions mode for real applicant
+data; no automatic sending or submissions. If older macOS cannot launch the
+official binary, report the actual error and evaluate a lightweight Python
+compatibility path separately, rather than installing an obsolete insecure runtime.
+
+The repository-owned experimental Seatbelt adapter is opt-in. After verifying the target command and consent, set JMA_MACOS_SEATBELT_EXPERIMENTAL=1 and JMA_MACOS_SEATBELT_CLAUDE to the absolute native Mach-O executable (not a shell alias). Run a synthetic read-only agent action; keep the existing functioning Claude installation, do not upgrade it merely to satisfy documentation. Report genuine OS and protocol evidence separately; if authentication fails with the isolated config, stop and diagnose the native login, never disable the sandbox.

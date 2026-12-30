@@ -1,0 +1,50 @@
+name: macOS portable candidate
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/macos-portable-seatbelt
+permissions:
+  contents: read
+jobs:
+  portable:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            arch: x64
+          - runner: macos-15
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Pinned project-local Node and original application build
+        run: bash scripts/macos-portable-prepare.sh --build
+      - name: Application guardrail and portable regressions (no provider call)
+        run: |
+          export PATH="$PWD/.runtime/node/bin:$PATH"
+          cd server
+          node_modules/.bin/vitest run src/portable-app.test.ts src/agents/macos-seatbelt.test.ts src/agents/provider-sandbox.test.ts src/agents/runtime-discovery.test.ts src/agents/provider-adapters.test.ts src/services/cv-ai-structuring.test.ts --maxWorkers=1
+      - name: Stage and verify portable archive
+        run: bash scripts/package-macos-portable.sh "${{ matrix.arch }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: job-match-and-apply-macos-${{ matrix.arch }}
+          path: |
+            portable-release/job-match-and-apply-macos-${{ matrix.arch }}.tar.gz
+            portable-release/job-match-and-apply-macos-${{ matrix.arch }}.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 7
+      - name: Experimental native Darwin Seatbelt OS read-write proof (no AI)
+        continue-on-error: true
+        run: |
+          export PATH="$PWD/.runtime/node/bin:$PATH"
+          cd server
+          # Compiler/test tools were pruned during staging. Reinstall only in this clean CI checkout.
+          npm ci --no-audit --no-fund
+          node_modules/.bin/vitest run src/agents/macos-seatbelt-darwin.test.ts --maxWorkers=1

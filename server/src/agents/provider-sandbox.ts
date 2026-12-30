@@ -4,6 +4,7 @@ import { lstat, readFile, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute as isNativeAbsolute, join, posix, win32 } from 'node:path';
 import { promisify } from 'node:util';
 import type { AgentProviderInstallation, SandboxPolicy } from '../ports/agent-runner.js';
+import { planMacosSeatbelt } from './macos-seatbelt.js';
 import { buildMinimalLocalChildEnvironment } from '../services/process-environment.js';
 
 const execFileAsync = promisify(execFile);
@@ -75,7 +76,8 @@ export interface ExternalSandboxLaunchRequest {
 export interface ExternalSandboxLaunchPlan {
   executable: string;
   args: string[];
-  enforcedBy: 'wsl-bubblewrap-v1' | 'linux-bubblewrap-v1' | 'docker-container-v1';
+  enforcedBy: 'wsl-bubblewrap-v1' | 'linux-bubblewrap-v1' | 'docker-container-v1' | 'macos-seatbelt-v1';
+  cleanup?: () => Promise<void>;
   workspaceAccess: 'read_only' | 'read_write';
   /** The model control plane may use the network; agent-callable network,
    * shell, MCP and subagent tools are removed by an exact provider policy. */
@@ -216,7 +218,10 @@ export class LinuxBubblewrapSandboxBoundary implements ExternalSandboxBoundary {
       const [executableReal, shimReal] = await Promise.all([
         realpath(request.providerExecutable).catch(() => ''), realpath(shim).catch(() => 'missing'),
       ]);
-      if (executableReal !== shimReal) throw new Error('docker_shim_required');
+      if (executableReal !== shimReal) {
+        if (process.env.JMA_MACOS_SEATBELT_EXPERIMENTAL === '1') return planMacosSeatbelt(request);
+        throw new Error('docker_shim_required');
+      }
       if (request.sandbox === 'danger-full-access') throw new Error('external_sandbox_full_access_forbidden');
       if (!await probeDocker()) throw new Error('docker_not_available');
       return {

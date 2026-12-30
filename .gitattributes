@@ -1,2 +1,7 @@
 scripts/setup-integrations.sh text eol=lf
 server/scripts/imap/* text eol=lf
+
+# Portable launch scripts must retain Unix line endings.
+*.command text eol=lf
+scripts/macos-portable-*.sh text eol=lf
+scripts/package-macos-portable.sh text eol=lf

@@ -6,6 +6,7 @@ import { isAbsolute, join, posix, resolve, win32 } from 'node:path';
 import type { AgentProviderInstallation, RuntimeTarget } from '../ports/agent-runner.js';
 import { buildMinimalLocalChildEnvironment } from '../services/process-environment.js';
 import { CODEX_CONFORMED_VERSION_PATTERN } from './codex-offline-policy.js';
+import { resolveMacosNativeClaude } from './macos-seatbelt.js';
 import { CLAUDE_VERSION_PATTERN } from './claude-versions.js';
 import { isVersionApproved, type VersionApproval } from './version-approvals.js';
 
@@ -174,6 +175,10 @@ export class AgentRuntimeDiscovery {
     const searchEnv = platform === 'darwin' && definition.provider === 'claude-cli'
       ? { ...env, PATH: localBin.join(':') } : mergedEnv;
     const paths = (await Promise.all(definition.executableNames.map((name) => executableCandidates(name, searchEnv, platform)))).flat();
+    if (platform === 'darwin' && definition.provider === 'claude-cli' && env.JMA_MACOS_SEATBELT_EXPERIMENTAL === '1') {
+      const native = await resolveMacosNativeClaude(env.JMA_MACOS_SEATBELT_CLAUDE);
+      if (native) paths.push(native);
+    }
     const installations: AgentProviderInstallation[] = [];
     for (const executable of [...new Set(paths)]) {
       if (platform === 'win32' && /\.(?:cmd|bat)$/i.test(executable)) {

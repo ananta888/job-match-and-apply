@@ -32,3 +32,19 @@ Das Originalprojekt bleibt die Basis: gleiche Angular-Oberfläche, Express-API, 
 
 ## Offen
 Exakte MacOS-Version, Architektur, CLI-Version und Bedeutung des Namens seatbelt-claude; ein physischer Mac ist auf dem Framework nicht verfügbar. Bis zum echten Darwin-Test bleibt der neue Produktionsrunner gesperrt. Kein Merge nach main automatisch.
+
+## Implementierter Kandidat
+
+Der experimentelle Adapter nutzt nur eine explizit konfigurierte native Mach-O-Claude-Datei und die projekt-eigene sandbox-exec-Grenze. Eine fremde seatbelt-claude-Aliasdefinition wird nicht als Sicherheitsbeweis gewertet. Start erst nach echten synthetischen Read/Write-Positiv- und Negativproben auf Darwin. Der native Pfad akzeptiert momentan nur read-only Bewerbungsworkflows, den vorhandenen strikten Tool-/MCP-Vertrag und das Claude-Abo, keine Vault-API-Key-Injektion. Die Sandbox begrenzt Dateidaten und Schreibpfade; Netzwerk bleibt providerseitiger Tool-Policy vorbehalten, kein OS-Domainfilter. Isolierter temporärer Claude-Config-/Temp-Pfad kann auf alten CLI-Versionen eine gesonderte normale Anmeldung erfordern. Bestehende native CLI nicht blind aktualisieren.
+
+Nach Prüfung auf dem Ziel-Mac und expliziter Wahl:
+
+```sh
+export JMA_MACOS_SEATBELT_EXPERIMENTAL=1
+export JMA_MACOS_SEATBELT_CLAUDE="$(command -v claude)"
+./"Job Match and Apply.command"
+```
+
+Ein Alias oder Shell-Script ist nicht der native Binary-Pfad; der lokale Coding-Agent soll die vorhandene funktionierende Installation auflösen, nicht ersetzen. Kein physischer Darwin-Pass wird behauptet.
+
+Der GitHub-Workflow baut je ein x64- und arm64-Artefakt auf macOS 15 mit heruntergeladener, explizit gehashter Node-Laufzeit. Sein isolierter nativer Seatbelt-OS-Test verwendet ausschließlich synthetische Dateien, keinen Anbieter und kein echtes Profil. Das gepackte UI/API-Artefakt ist vom experimentellen OS-Test getrennt. macOS 11/12 und die echte abonnierte CLI sind durch macOS 15 nicht nachgewiesen.

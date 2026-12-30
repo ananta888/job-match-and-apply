@@ -12,3 +12,7 @@ dist/
 %SystemDrive%/
 uebergabe/
 .opencode/
+
+# Project-local verified runtime (not source).
+/.runtime/
+/portable-release/

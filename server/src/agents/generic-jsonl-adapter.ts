@@ -19,6 +19,7 @@ import { DEFAULT_PROCESS_LIMITS, ProcessSupervisor, type ProcessResult, type Sup
 import { assertTrustedHostJobMcpNotNestedInAgentSandbox, LinuxBubblewrapSandboxBoundary, WslBubblewrapSandboxBoundary, type ExternalSandboxBoundary } from './provider-sandbox.js';
 import { recoverOpencodeAssistantText } from './opencode-session-recover.js';
 import { providerCredentialEnv } from './provider-credentials.js';
+import { resolveMacosNativeClaude } from './macos-seatbelt.js';
 import { AgentRuntimeDiscovery, type ProviderDiscoveryDefinition } from './runtime-discovery.js';
 import {
   CODEX_OFFLINE_NETWORK_CONTRACT,
@@ -321,6 +322,7 @@ export class GenericJsonlAgentAdapter implements AgentRunnerPort {
     let networkMechanism: string | undefined;
     let networkAccessClaim: string | undefined;
     let recoverableHost: string | undefined;
+    let sandboxCleanup: (() => Promise<void>) | undefined;
     const sandboxContract = this.manifest.capabilities.extensions?.externalSandbox;
     if (sandboxContract === 'bubblewrap-v1' || sandboxContract === 'wsl-bubblewrap-v1') {
       const boundary = installation.runtimeTarget === 'wsl' ? this.externalSandbox : this.nativeSandbox;
@@ -335,6 +337,11 @@ export class GenericJsonlAgentAdapter implements AgentRunnerPort {
       // Provider-scoped vault keys reach the sandboxed runtime only through a
       // read-only NAME=VALUE file plus a constant launcher; never via argv or logs.
       const providerEnv = providerCredentialEnv(this.provider);
+      if (installation.runtimeTarget === 'darwin' && process.env.JMA_MACOS_SEATBELT_EXPERIMENTAL === '1'
+          && Object.keys(providerEnv).length > 0
+          && await resolveMacosNativeClaude(process.env.JMA_MACOS_SEATBELT_CLAUDE) === installation.executable) {
+        throw new Error('macos_seatbelt_subscription_only');
+      }
       let envDir: string | undefined;
       if (Object.keys(providerEnv).length > 0) {
         const envHost = join(workspace, '.oc-env');
@@ -363,6 +370,7 @@ export class GenericJsonlAgentAdapter implements AgentRunnerPort {
       executable = plan.executable;
       args = plan.args;
       sandboxEnforcement = plan.enforcedBy;
+      sandboxCleanup = plan.cleanup;
       networkEnforcement = plan.networkEnforcement;
       networkMechanism = plan.networkMechanism;
       networkAccessClaim = plan.networkAccessClaim;
@@ -398,7 +406,8 @@ export class GenericJsonlAgentAdapter implements AgentRunnerPort {
       }
       for (const diagnostic of batch.diagnostics) queue({ kind: 'warning', data: { code: `jsonl_${diagnostic.code}`, line: diagnostic.line, message: diagnostic.message } });
     };
-    const processHandle = this.supervisor.start({
+    let processHandle: ReturnType<ProcessSupervisor['start']>;
+    try { processHandle = this.supervisor.start({
       executable, args, cwd: request.workspaceRoot,
       env: this.environmentBuilder(this.provider, installation),
       stdin: this.manifest.command.promptTransport === 'stdin' ? request.task : undefined,
@@ -422,7 +431,10 @@ export class GenericJsonlAgentAdapter implements AgentRunnerPort {
       onStdout: (chunk) => consume(parser.feed(chunk)),
       onStderr: (chunk) => queue({ kind: 'warning', data: { code: 'provider_stderr', message: redactProgress(chunk) } }),
       onHeartbeat: () => queue({ kind: 'heartbeat', data: {} })
-    });
+    }); } catch (error) {
+      if (sandboxCleanup) await sandboxCleanup().catch(() => undefined);
+      throw error;
+    }
     this.active.set(context.runId, processHandle);
     this.contexts.set(context.runId, context);
 
@@ -447,6 +459,7 @@ export class GenericJsonlAgentAdapter implements AgentRunnerPort {
         return outcome;
       } finally {
         if (recoverableHost) await rm(recoverableHost, { recursive: true, force: true }).catch(() => undefined);
+        if (sandboxCleanup) await sandboxCleanup().catch(() => undefined);
         this.active.delete(context.runId);
         this.contexts.delete(context.runId);
       }

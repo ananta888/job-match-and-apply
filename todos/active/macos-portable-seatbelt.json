@@ -1,0 +1,133 @@
+{
+  "$schema": "../todo.track.schema.json",
+  "version": 1,
+  "owner": "ananta888",
+  "track": "macos-portable-seatbelt",
+  "purpose": "Job Match and Apply nativ auf älterem Mac",
+  "status_scale": [
+    "todo",
+    "in_progress",
+    "partial",
+    "blocked",
+    "done"
+  ],
+  "priority_scale": [
+    "high",
+    "medium",
+    "low"
+  ],
+  "risk_scale": [
+    "high",
+    "medium",
+    "low"
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Portable Mac-Integration",
+      "task_ids": [
+        "MAC-01",
+        "MAC-02",
+        "MAC-03",
+        "MAC-04",
+        "MAC-05"
+      ],
+      "status": "in_progress"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "MAC-01",
+      "title": "Mac-Präflight und exakte Laufzeitgrenze",
+      "status": "in_progress",
+      "priority": "high",
+      "risk": "low",
+      "acceptance_criteria": [
+        "Lokale Diagnose ohne Installation oder Secrets",
+        "macOS-Version, Architektur, Node, Python, CLI und synthetischer Seatbelt-Test"
+      ]
+    },
+    {
+      "id": "MAC-02",
+      "title": "Portabler Start des Original-Stacks",
+      "status": "todo",
+      "priority": "high",
+      "risk": "medium",
+      "acceptance_criteria": [
+        "Versionierte darwin-x64/-arm64 Pakete mit verifiziertem Node-Binary",
+        "Vorgebautes Angular, native Loopback-API, Doppelklick, keine globalen Installationen"
+      ]
+    },
+    {
+      "id": "MAC-03",
+      "title": "Darwin-Seatbelt-Sandbox-Adapter",
+      "status": "todo",
+      "priority": "high",
+      "risk": "high",
+      "acceptance_criteria": [
+        "Explizite sichere Wrapper-Signatur oder projekt-eigener Sandboxpfad",
+        "Fail closed; keine Aufweichung der CV-Tool- und Provider-Gates"
+      ]
+    },
+    {
+      "id": "MAC-04",
+      "title": "Native Python-MCP und fachliche Submodule",
+      "status": "todo",
+      "priority": "high",
+      "risk": "medium",
+      "acceptance_criteria": [
+        "Gepinnte Submodule, native Python-Versionen und Offline-Smoke",
+        "Keine Browserpflicht oder Portalzugriffe ohne Freigabe"
+      ]
+    },
+    {
+      "id": "MAC-05",
+      "title": "Echter Mac-Vertragstest und Release",
+      "status": "todo",
+      "priority": "high",
+      "risk": "high",
+      "acceptance_criteria": [
+        "Synthetischer E2E-Test auf echtem Darwin mit Prozessattest und read/write Grenzen",
+        "Vorhandene Linux/WSL/Docker-Tests grün; kein Main-Merge, kein Secret-Export"
+      ]
+    }
+  ],
+  "critical_path_tasks": [
+    "MAC-01",
+    "MAC-02",
+    "MAC-03",
+    "MAC-04",
+    "MAC-05"
+  ],
+  "tasks_status_summary": {
+    "total": 5,
+    "by_status": {
+      "todo": 4,
+      "in_progress": 1,
+      "partial": 0,
+      "blocked": 0,
+      "done": 0
+    },
+    "progress_percent_done": 0,
+    "by_priority": {
+      "high": 5
+    },
+    "by_risk": {
+      "low": 1,
+      "medium": 2,
+      "high": 2
+    },
+    "critical_path": {
+      "total": 5,
+      "done": 0,
+      "remaining": 5
+    },
+    "milestones": {
+      "total": 1,
+      "todo": 0,
+      "in_progress": 1,
+      "blocked": 0,
+      "done": 0
+    }
+  }
+}

@@ -53,7 +53,7 @@
     {
       "id": "MAC-02",
       "title": "Portabler Start des Original-Stacks",
-      "status": "partial",
+      "status": "done",
       "priority": "high",
       "risk": "medium",
       "acceptance_criteria": [
@@ -63,7 +63,8 @@
       "evidence": [
         "Node 22.24.0 Angular production build und TypeScript erfolgreich.",
         "Loopback-Vorschau Port 14201 in WSL und Windows HTTP 200, API health 200; altes 4201 unveraendert.",
-        "Echte macOS-Laufzeitprobe fehlt."
+        "Echte macOS-Laufzeitprobe fehlt.",
+        "CI 52769948954: beide Mac-Pakete und reale Health-/HTML-Probe erfolgreich. Archive SHA256 und 16185 Eintraege unabhaengig verifiziert."
       ]
     },
     {
@@ -78,7 +79,8 @@
       ],
       "evidence": [
         "94 fokussierte Tests inkl. portable Origin, vorhandene Sandbox, Provider/CV, Mac-Policy bestanden; Darwin-OS-Probe und nativer Claude-Aufruf fehlen.",
-        "Erster ARM64-Darwin-OS-Test fehlgeschlagen: positives Lesen; Root-Vnode-Literal und Symlink-Negativtest ergänzt, erneut CI."
+        "Erster ARM64-Darwin-OS-Test fehlgeschlagen: positives Lesen; Root-Vnode-Literal und Symlink-Negativtest ergänzt, erneut CI.",
+        "CI 52769948954: beide echten macOS-15 OS-Fixtures bestanden, auch Symlink-Negativtest. Ziel-CLI-Authentifizierung und macOS 11/12 offen."
       ]
     },
     {
@@ -95,12 +97,15 @@
     {
       "id": "MAC-05",
       "title": "Echter Mac-Vertragstest und Release",
-      "status": "todo",
+      "status": "blocked",
       "priority": "high",
       "risk": "high",
       "acceptance_criteria": [
         "Synthetischer E2E-Test auf echtem Darwin mit Prozessattest und read/write Grenzen",
         "Vorhandene Linux/WSL/Docker-Tests grün; kein Main-Merge, kein Secret-Export"
+      ],
+      "evidence": [
+        "GitHub macOS 15 Intel und ARM64 bestanden; aelterer physischer Ziel-Mac und eigene normal authentifizierte CLI fehlen."
       ]
     }
   ],
@@ -114,13 +119,13 @@
   "tasks_status_summary": {
     "total": 5,
     "by_status": {
-      "todo": 2,
+      "todo": 1,
       "in_progress": 0,
-      "partial": 3,
-      "blocked": 0,
-      "done": 0
+      "partial": 2,
+      "blocked": 1,
+      "done": 1
     },
-    "progress_percent_done": 0,
+    "progress_percent_done": 20,
     "by_priority": {
       "high": 5
     },
@@ -131,8 +136,8 @@
     },
     "critical_path": {
       "total": 5,
-      "done": 0,
-      "remaining": 5
+      "done": 1,
+      "remaining": 4
     },
     "milestones": {
       "total": 1,

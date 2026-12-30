@@ -50,3 +50,12 @@ Ein Alias oder Shell-Script ist nicht der native Binary-Pfad; der lokale Coding-
 Der GitHub-Workflow baut je ein x64- und arm64-Artefakt auf macOS 15 mit heruntergeladener, explizit gehashter Node-Laufzeit. Sein isolierter nativer Seatbelt-OS-Test verwendet ausschließlich synthetische Dateien, keinen Anbieter und kein echtes Profil. Das gepackte UI/API-Artefakt ist vom experimentellen OS-Test getrennt. macOS 11/12 und die echte abonnierte CLI sind durch macOS 15 nicht nachgewiesen.
 
 Der ARM64-CI-Build 52769071577 hat das gepackte Original und 94 Tests bestanden; der erste echte Seatbelt-Probeprozess scheiterte beim positiven Lesen, noch kein Sandbox-Pass. Native Dyld benötigt einen erlaubten Root-Vnode. Der Kandidat ergaenzt daher ausschliesslich das Literal / (kein Subtree) und prueft zusaetzlich den Zugriff ueber einen Symlink auf eine fremde synthetische Datei. Quelle: https://github.com/anthropics/sandbox-runtime/blob/main/src/sandbox/macos-sandbox-utils.ts . Keine Lockerung der ausserhalb des Workspace liegenden Dateidaten.
+
+## Verifizierte CI-Abnahme / Download
+
+Implementierungscommit 3e80c8bdeb27ae9ce5b75988122788cca9563eb7: [CI 52769948954](https://github.com/ananta888/job-match-and-apply/actions/runs/52769948954) erfolgreich auf macOS 15 Intel und ARM64. Je 94 Regressionstests, erfolgreicher Start des gepackten Originals, Health und HTML. Die getrennten echten OS-Tests bestanden in beiden Architekturen: erlaubtes Lesen und Scratch-Schreiben, blockiertes fremdes Lesen/Schreiben, blockiertes Schreiben im read-only Workspace und Symlink-Negativtest. Der lokale SHA- und Tar-Prueflauf bestaetigte beide Archive, je 16.185 Eintraege, keine lokalen Datenverzeichnisse oder externen Symlinkziele.
+
+- [Intel x64](https://github.com/ananta888/job-match-and-apply/actions/runs/52769948954/artifacts/18248278599), SHA256 `7f7818b8d71c24382547074265e29c639e8ef2c816421004c3a2bd7485fc41ce`.
+- [Apple Silicon arm64](https://github.com/ananta888/job-match-and-apply/actions/runs/52769948954/artifacts/18248619040), SHA256 `f3797d0d3ddf5e55958237821740619fdb2da10b9e93373520bb783c8bfa85da`.
+
+Entpacken und den enthaltenen Starter doppelklicken. Fuer den Coding-Agenten ist CLAUDE.md der Einstieg. Artefaktlaufzeit 7 Tage. Dies ist ein portabler Build mit OS-Sandboxnachweis auf macOS 15, kein Beweis fuer macOS 11/12, native Anmeldung, echte externe Jobsuche oder abgeschlossenen Bewerbungsworkflow auf dem Zielgeraet.

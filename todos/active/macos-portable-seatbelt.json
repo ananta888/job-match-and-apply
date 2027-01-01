@@ -40,6 +40,7 @@
       "id": "MAC-01",
       "title": "Mac-Präflight und exakte Laufzeitgrenze",
       "status": "partial",
+      "progress_percent": 50,
       "priority": "high",
       "risk": "low",
       "acceptance_criteria": [
@@ -54,6 +55,7 @@
       "id": "MAC-02",
       "title": "Portabler Start des Original-Stacks",
       "status": "done",
+      "progress_percent": 100,
       "priority": "high",
       "risk": "medium",
       "acceptance_criteria": [
@@ -71,6 +73,7 @@
       "id": "MAC-03",
       "title": "Darwin-Seatbelt-Sandbox-Adapter",
       "status": "partial",
+      "progress_percent": 50,
       "priority": "high",
       "risk": "high",
       "acceptance_criteria": [
@@ -87,6 +90,7 @@
       "id": "MAC-04",
       "title": "Native Python-MCP und fachliche Submodule",
       "status": "todo",
+      "progress_percent": 0,
       "priority": "high",
       "risk": "medium",
       "acceptance_criteria": [
@@ -98,6 +102,7 @@
       "id": "MAC-05",
       "title": "Echter Mac-Vertragstest und Release",
       "status": "blocked",
+      "progress_percent": 0,
       "priority": "high",
       "risk": "high",
       "acceptance_criteria": [
@@ -125,7 +130,7 @@
       "blocked": 1,
       "done": 1
     },
-    "progress_percent_done": 20,
+      "progress_percent_done": 40,
     "by_priority": {
       "high": 5
     },

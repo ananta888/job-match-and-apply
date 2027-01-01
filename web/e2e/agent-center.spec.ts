@@ -269,7 +269,8 @@ test.describe('Agent Center – offline browser contract', () => {
     await expect.poll(() => agentApi.orchestrationCreateRequests.length).toBe(1);
     expect(agentApi.orchestrationCreateRequests[0]).toEqual({
       workflowId: 'evidence-application-package', providerId: 'codex-exec',
-      clarifications: true, prompt: 'Getrennte Evidence- und Finalizer-Rollen synthetisch ausführen', runtimeTarget: 'windows', applicationCaseId: application.id
+      clarifications: true, answerTone: 'Sachlich',
+      prompt: 'Getrennte Evidence- und Finalizer-Rollen synthetisch ausführen', runtimeTarget: 'windows', applicationCaseId: application.id
     });
     await expect(center).toContainText('evidence_reviewer');
     await expect(center.locator('.orchestration-nodes > li')).toHaveCount(5);

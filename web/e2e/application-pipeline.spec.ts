@@ -385,9 +385,13 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
       expect(context.previous.links['req-3-test']).toBe('fixture-claim');
       expect(context.corrections).toContainEqual({ id:'req-1-test', choice:'add', statement:'Ich betreue Produktionssysteme.' });
       expect(context.feedback).toBe('Berücksichtige meine Projekte.');
-      await expect(topics.getByRole('status')).toContainText('Antwort wurde abgeschnitten');
-      await expect(topics.getByRole('status')).toContainText('Auswahl bleibt erhalten');
+      const status = topics.getByRole('status');
+      await expect(status).toContainText('Antwortlimit erreicht');
+      await expect(status).toContainText('unvollständige Antwort wurde verworfen');
+      await expect(status).toContainText('Auswahl bleibt erhalten');
       await expect(sql).toHaveValue('link');
+      await expect(topics.locator('textarea[data-answer="req-1-test"]')).toHaveValue('Ich betreue Produktionssysteme.');
+      await expect(topics.getByLabel('Was soll die KI noch einmal prüfen?')).toHaveValue('Berücksichtige meine Projekte.');
       await expectAxeClean(page, '[data-testid="application-topics"]');
       await topics.getByRole('button', { name: 'Technik & Tests öffnen' }).click();
       await expect(page.getByRole('heading', { name: 'Agent & Modell' })).toBeVisible();
@@ -708,7 +712,10 @@ test.describe('Bewerbungspipeline – offline browser contract', () => {
       await expect(page.getByTestId('style-profile-editor')).toContainText('Schreibstil sicher konfigurieren');
       await expect(page).toHaveScreenshot(`application-style-profile-${viewport.name}.png`, { fullPage: true });
       await openPipelineWorkbench(page);
-      await expect(page.getByTestId('case-pipeline-workbench')).toContainText('Signierter Pipeline-Nachweis');
+      const workbench = page.getByTestId('case-pipeline-workbench');
+      await expect(workbench.locator('.artifact-revision[data-lifecycle="approved"]')).toContainText('Signierter Pipeline-Nachweis');
+      await expect(workbench.getByTestId('manual-review')).toHaveCount(0);
+      await expect(workbench.getByTestId('application-topics').getByRole('combobox', { name: /SQL/ })).toBeVisible();
       await expect(page).toHaveScreenshot(`application-pipeline-${viewport.name}.png`, { fullPage: true });
     }
   });

@@ -24,6 +24,6 @@
     "setup:integrations:mac": "bash scripts/setup-integrations.sh"
   },
   "devDependencies": {
-    "concurrently": "^9.2.1"
+    "concurrently": "9.2.5"
   }
 }

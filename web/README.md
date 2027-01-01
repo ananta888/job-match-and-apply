@@ -36,6 +36,8 @@ ng build
 
 This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
 
+The production build warns when the initial JavaScript and CSS exceed the 1 MB optimization target and fails above 2 MB. Use the raw `Initial total` in the build output to track this budget. Review shared startup code when Angular changes how it groups chunks.
+
 ## Running unit tests
 
 To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
